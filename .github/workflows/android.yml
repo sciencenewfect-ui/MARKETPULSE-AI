@@ -1,4 +1,3 @@
-
 name: Build MARKETPULSE AI APK
 
 on:
@@ -31,7 +30,7 @@ jobs:
 
       - name: Extract project
         run: |
-          unzip -o MARKETPULSE_AI_Updated_Full_Project.zip -d project
+          unzip -o MARKETPULSE_AI_FINAL_UPDATED_PROJECT.zip -d project
 
       - name: Fix Android Gradle configuration
         run: |
