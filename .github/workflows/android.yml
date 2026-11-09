@@ -22,44 +22,42 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
+      - name: Set up Android SDK manually
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extract Android project ZIP
         run: |
           ZIP_FILE="MARKETPULSE_AI_Consolidated_Prototype_FIXED.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::ZIP file not found: $ZIP_FILE"
-            echo "Files in repository:"
+          test -f "$ZIP_FILE" || {
+            echo "ZIP file not found"
             ls -la
             exit 1
-          fi
-
+          }
           mkdir -p project
           unzip -o "$ZIP_FILE" -d project
 
-      - name: Align Java and Kotlin JVM targets
+      - name: Fix JVM targets
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
-          gradle_file = Path("project/app/build.gradle.kts")
+          p = Path("project/app/build.gradle.kts")
+          if not p.exists():
+              raise SystemExit("App Gradle file not found")
 
-          if not gradle_file.exists():
-              raise SystemExit("App Gradle file not found.")
-
-          text = gradle_file.read_text()
-
+          s = p.read_text()
           marker = "// MARKETPULSE_JVM_TARGETS_17"
 
-          if marker not in text:
-              text += '''
+          if marker not in s:
+              s += '''
 
           // MARKETPULSE_JVM_TARGETS_17
           tasks.withType<JavaCompile>().configureEach {
@@ -73,10 +71,7 @@ jobs:
               }
           }
           '''
-
-              gradle_file.write_text(text)
-
-          print("JVM target configuration completed.")
+              p.write_text(s)
           PY
 
       - name: Set up Gradle
@@ -84,9 +79,8 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
+      - name: Build APK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
           gradle -p project --no-daemon :app:assembleDebug
 
       - name: Upload APK
