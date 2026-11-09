@@ -1,30 +1,83 @@
-
 name: Build MARKETPULSE AI APK
 
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract Android project
-      
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
         run: |
-          unzip -o MARKETPULSE_AI_Consolidated_Prototype.zip -d project
+          yes | sdkmanager --licenses
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Extract Android project ZIP
+        run: |
+          ZIP_FILE="MARKETPULSE_AI_Consolidated_Prototype_FIXED.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::ZIP file not found: $ZIP_FILE"
+            echo "Files in repository:"
+            ls -la
+            exit 1
+          fi
+
+          mkdir -p project
+          unzip -o "$ZIP_FILE" -d project
+
+      - name: Align Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("project/app/build.gradle.kts")
+
+          if not gradle_file.exists():
+              raise SystemExit("App Gradle file not found.")
+
+          text = gradle_file.read_text()
+
+          marker = "// MARKETPULSE_JVM_TARGETS_17"
+
+          if marker not in text:
+              text += '''
+
+          // MARKETPULSE_JVM_TARGETS_17
+          tasks.withType<JavaCompile>().configureEach {
+              sourceCompatibility = JavaVersion.VERSION_17.toString()
+              targetCompatibility = JavaVersion.VERSION_17.toString()
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          '''
+
+              gradle_file.write_text(text)
+
+          print("JVM target configuration completed.")
+          PY
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -33,31 +86,8 @@ jobs:
 
       - name: Build Debug APK
         run: |
-      - name: Fix Java and Kotlin JVM targets
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("project/app/build.gradle.kts")
-          s = p.read_text()
-
-          s = s.replace(
-              ' buildFeatures { compose=true }',
-              ''' compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-              buildFeatures { compose=true }'''
-          )
-
-          p.write_text(s)
-          PY
-
           echo "ANDROID_HOME=$ANDROID_HOME"
-          gradle -p project :app:assembleDebug --no-daemon
+          gradle -p project --no-daemon :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -65,4 +95,4 @@ jobs:
           name: MARKETPULSE-AI-APK
           path: project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-# Trigger APK build again
+          retention-days: 14
