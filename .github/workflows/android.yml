@@ -22,6 +22,7 @@ jobs:
           java-version: '17'
 
       - name: Extract Android project
+      
         run: |
           unzip -o MARKETPULSE_AI_Consolidated_Prototype.zip -d project
 
@@ -32,6 +33,29 @@ jobs:
 
       - name: Build Debug APK
         run: |
+      - name: Fix Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("project/app/build.gradle.kts")
+          s = p.read_text()
+
+          s = s.replace(
+              ' buildFeatures { compose=true }',
+              ''' compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+              buildFeatures { compose=true }'''
+          )
+
+          p.write_text(s)
+          PY
+
           echo "ANDROID_HOME=$ANDROID_HOME"
           gradle -p project :app:assembleDebug --no-daemon
 
