@@ -1,3 +1,4 @@
+
 name: Build MARKETPULSE AI APK
 
 on:
@@ -25,12 +26,35 @@ jobs:
       - name: Install Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK manager not found"
+            exit 1
+          fi
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Extract project
+      - name: Verify and extract project ZIP
         run: |
-          unzip -o MARKETPULSE_AI_FINAL_UPDATED_PROJECT.zip -d project
+          ZIP_FILE="MARKETPULSE_AI_Updated_Full_Project.zip"
+
+          echo "Checking project ZIP..."
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: Required ZIP not found: $ZIP_FILE"
+            echo "Files available in repository:"
+            ls -la
+            exit 1
+          fi
+
+          unzip -t "$ZIP_FILE"
+          mkdir -p project
+          unzip -o "$ZIP_FILE" -d project
+
+          if [ ! -f "project/app/build.gradle.kts" ]; then
+            echo "ERROR: app/build.gradle.kts not found after extraction."
+            echo "Extracted project files:"
+            find project -maxdepth 4 -type f
+            exit 1
+          fi
 
       - name: Fix Android Gradle configuration
         run: |
@@ -91,7 +115,7 @@ jobs:
           '''
 
           p.write_text(s)
-          print(p.read_text())
+          print("Android Gradle configuration updated.")
           PY
 
       - name: Set up Gradle
