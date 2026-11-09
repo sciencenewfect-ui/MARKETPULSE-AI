@@ -33,7 +33,11 @@ jobs:
           fi
 
           yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Find and extract Android project
         run: |
@@ -42,6 +46,8 @@ jobs:
           ZIP_FILE=""
 
           for FILE in \
+            "MARKETPULSE_AI_CANDLE_PAN_CENTER.zip" \
+            "MARKETPULSE_AI_HD_CANDLE_CHART.zip" \
             "MARKETPULSE_AI_FIXED_CANDLE_ZOOM.zip" \
             "MARKETPULSE_AI_Updated_Full_Project.zip" \
             "MARKETPULSE_AI_FINAL_PACKAGE.zip" \
@@ -60,6 +66,7 @@ jobs:
           fi
 
           echo "Using project: $ZIP_FILE"
+
           unzip -t "$ZIP_FILE"
 
           mkdir -p project
