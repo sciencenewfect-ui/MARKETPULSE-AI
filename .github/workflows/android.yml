@@ -28,7 +28,23 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Install Gradle 8.9
+        run: |
+          GRADLE_VERSION=8.9
+
+          curl -fL \
+            "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+            -o gradle.zip
+
+          unzip -q gradle.zip -d "$HOME"
+
+          echo "$HOME/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Gradle
+        run: |
+          gradle --version
 
       - name: Check Project ZIP
         run: |
@@ -48,22 +64,18 @@ jobs:
 
       - name: Verify Project Files
         run: |
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
           test -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
           test -f app/src/main/java/com/aglayugtech/trading/MainActivity.kt
           test -f app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
 
-          echo "Project files verified."
+          echo "All project files verified."
 
       - name: Build Debug APK
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon --stacktrace :app:assembleDebug
-          else
-            echo "ERROR: Gradle wrapper (gradlew) not found in extracted project."
-            exit 1
-          fi
+          gradle --no-daemon --stacktrace :app:assembleDebug
 
       - name: Verify APK
         run: |
@@ -74,6 +86,7 @@ jobs:
             exit 1
           fi
 
+          echo "APK generated successfully."
           ls -lh "$APK_PATH"
 
       - name: Upload APK
