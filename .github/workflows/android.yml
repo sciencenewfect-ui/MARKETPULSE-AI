@@ -35,25 +35,43 @@ jobs:
           curl -fL \
             https://services.gradle.org/distributions/gradle-8.9-bin.zip \
             -o gradle.zip
-
           unzip -q gradle.zip -d "$HOME"
           echo "$HOME/gradle-8.9/bin" >> "$GITHUB_PATH"
 
-      - name: Check ZIP
+      - name: Find Project ZIP
         run: |
-          test -f MARKETPULSE_AI_AXIS_DRAG_CONTROLS.zip
+          echo "Searching for MARKETPULSE project ZIP..."
+
+          PROJECT_ZIP=$(find . -type f \
+            -iname 'MARKETPULSE_AI_AXIS_DRAG_CONTROLS*.zip' \
+            -print -quit)
+
+          if [ -z "$PROJECT_ZIP" ]; then
+            echo "ERROR: Project ZIP not found."
+            echo "Available ZIP files:"
+            find . -type f -iname "*.zip" -print
+            exit 1
+          fi
+
+          echo "Found project: $PROJECT_ZIP"
+          echo "PROJECT_ZIP=$PROJECT_ZIP" >> "$GITHUB_ENV"
 
       - name: Extract Project
         run: |
-          unzip -o MARKETPULSE_AI_AXIS_DRAG_CONTROLS.zip -d .
+          mkdir -p extracted_project
+          unzip -o "$PROJECT_ZIP" -d extracted_project
+          cp -a extracted_project/. .
 
-      - name: Verify Files
+      - name: Verify Project Files
         run: |
           test -f settings.gradle.kts
           test -f build.gradle.kts
           test -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
           test -f app/src/main/java/com/aglayugtech/trading/MainActivity.kt
+          test -f app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
+
+          echo "Project files verified."
 
       - name: Verify JVM Targets
         run: |
@@ -61,14 +79,17 @@ jobs:
           grep -q 'targetCompatibility = JavaVersion.VERSION_17' app/build.gradle.kts
           grep -q 'jvmTarget = "17"' app/build.gradle.kts
 
+          echo "Java and Kotlin JVM targets verified."
+
       - name: Build Debug APK
         run: |
           gradle --no-daemon --stacktrace :app:assembleDebug
 
       - name: Verify APK
         run: |
-          test -f app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK_PATH"
+          ls -lh "$APK_PATH"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
