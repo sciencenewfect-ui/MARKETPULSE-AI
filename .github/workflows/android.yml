@@ -26,35 +26,67 @@ jobs:
       - name: Install Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+
           if [ -z "$SDKMANAGER" ]; then
-            echo "Android SDK manager not found"
+            echo "ERROR: Android SDK manager not found"
             exit 1
           fi
+
           yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Verify and extract project ZIP
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Find and extract Android project
         run: |
-          ZIP_FILE="MARKETPULSE_AI_Updated_Full_Project.zip"
+          set -e
 
-          echo "Checking project ZIP..."
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: Required ZIP not found: $ZIP_FILE"
-            echo "Files available in repository:"
-            ls -la
+          ZIP_FILE=""
+
+          for FILE in \
+            "MARKETPULSE_AI_Updated_Full_Project.zip" \
+            "MARKETPULSE_AI_FINAL_PACKAGE.zip" \
+            "MARKETPULSE_AI_FINAL_UPDATED_PROJECT.zip"
+          do
+            if [ -f "$FILE" ]; then
+              ZIP_FILE="$FILE"
+              break
+            fi
+          done
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Project ZIP not found"
+            echo "Repository files:"
+            ls -lah
             exit 1
           fi
+
+          echo "Selected project: $ZIP_FILE"
 
           unzip -t "$ZIP_FILE"
+
           mkdir -p project
           unzip -o "$ZIP_FILE" -d project
 
           if [ ! -f "project/app/build.gradle.kts" ]; then
-            echo "ERROR: app/build.gradle.kts not found after extraction."
-            echo "Extracted project files:"
-            find project -maxdepth 4 -type f
+            echo "ERROR: Android project structure not found"
+            find project -maxdepth 6 -type f
             exit 1
           fi
+
+          if [ ! -f "project/app/src/main/java/com/aglayugtech/trading/MainActivity.kt" ]; then
+            echo "ERROR: MainActivity.kt not found"
+            exit 1
+          fi
+
+          if [ ! -f "project/app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt" ]; then
+            echo "ERROR: MarketAnalysisEngine.kt not found"
+            exit 1
+          fi
+
+          echo "Android project structure verified"
 
       - name: Fix Android Gradle configuration
         run: |
@@ -90,6 +122,7 @@ jobs:
           '''
 
           pattern = r'android\s*\{.*?\n\}'
+
           s, count = re.subn(
               pattern,
               android_block,
@@ -99,7 +132,9 @@ jobs:
           )
 
           if count != 1:
-              raise SystemExit("Could not safely replace Android configuration")
+              raise SystemExit(
+                  "ERROR: Could not safely update Android configuration"
+              )
 
           marker = "// MARKETPULSE_KOTLIN_TARGET_17"
 
@@ -115,7 +150,8 @@ jobs:
           '''
 
           p.write_text(s)
-          print("Android Gradle configuration updated.")
+
+          print("Android Gradle configuration updated")
           PY
 
       - name: Set up Gradle
@@ -123,14 +159,27 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build MARKETPULSE AI APK
         run: |
           gradle -p project --no-daemon :app:assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK="project/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK file was not generated"
+            find project/app/build/outputs -type f || true
+            exit 1
+          fi
+
+          echo "APK successfully generated:"
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MARKETPULSE-AI-APK
-          path: project/app/build/outputs/apk/debug/*.apk
+          path: project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
