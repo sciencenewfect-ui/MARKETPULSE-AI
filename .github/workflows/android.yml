@@ -39,34 +39,19 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Find and extract project
+      - name: Find and extract Android project
         run: |
           set -e
 
-          ZIP_FILE=""
+          ZIP_FILE="MARKETPULSE_AI_INDEPENDENT_AXIS_ZOOM.zip"
 
-          for FILE in \
-            "MARKETPULSE_AI_VIDEO_STYLE_CHART.zip" \
-            "MARKETPULSE_AI_CANDLE_PAN_CENTER.zip" \
-            "MARKETPULSE_AI_HD_CANDLE_CHART.zip" \
-            "MARKETPULSE_AI_FIXED_CANDLE_ZOOM.zip" \
-            "MARKETPULSE_AI_Updated_Full_Project.zip" \
-            "MARKETPULSE_AI_FINAL_PACKAGE.zip" \
-            "MARKETPULSE_AI_FINAL_UPDATED_PROJECT.zip"
-          do
-            if [ -f "$FILE" ]; then
-              ZIP_FILE="$FILE"
-              break
-            fi
-          done
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Project ZIP not found"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: Required project ZIP not found: $ZIP_FILE"
             ls -lah
             exit 1
           fi
 
-          echo "Selected ZIP: $ZIP_FILE"
+          echo "Using project: $ZIP_FILE"
           unzip -t "$ZIP_FILE"
 
           mkdir -p project
@@ -76,7 +61,7 @@ jobs:
           test -f project/app/src/main/java/com/aglayugtech/trading/MainActivity.kt
           test -f project/app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
 
-          echo "Project structure verified"
+          echo "Project files verified"
 
       - name: Fix Android Gradle configuration
         run: |
@@ -120,7 +105,7 @@ jobs:
           )
 
           if count != 1:
-              raise SystemExit("Android configuration update failed")
+              raise SystemExit("Could not update Android configuration")
 
           marker = "// MARKETPULSE_KOTLIN_TARGET_17"
 
@@ -144,7 +129,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build MARKETPULSE AI APK
         run: |
           gradle -p project --no-daemon :app:assembleDebug
 
@@ -153,7 +138,7 @@ jobs:
           APK="project/app/build/outputs/apk/debug/app-debug.apk"
 
           if [ ! -f "$APK" ]; then
-            echo "APK not generated"
+            echo "APK was not generated"
             find project/app/build/outputs -type f || true
             exit 1
           fi
