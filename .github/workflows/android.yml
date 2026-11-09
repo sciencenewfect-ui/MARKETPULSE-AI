@@ -26,21 +26,25 @@ jobs:
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager not found"
             exit 1
           fi
+
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extract Android project ZIP
         run: |
-          ZIP_FILE="MARKETPULSE_AI_Consolidated_Prototype_FIXED.zip"
-          test -f "$ZIP_FILE" || {
+          ZIP_FILE="MARKETPULSE_AI_Updated_Full_Project.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
             echo "ZIP file not found"
             ls -la
             exit 1
-          }
+          fi
+
           mkdir -p project
           unzip -o "$ZIP_FILE" -d project
 
@@ -50,8 +54,9 @@ jobs:
           from pathlib import Path
 
           p = Path("project/app/build.gradle.kts")
+
           if not p.exists():
-              raise SystemExit("App Gradle file not found")
+              raise SystemExit("App Gradle file not found inside ZIP")
 
           s = p.read_text()
           marker = "// MARKETPULSE_JVM_TARGETS_17"
