@@ -28,16 +28,12 @@ jobs:
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: Android SDK manager not found"
+            echo "Android SDK manager not found"
             exit 1
           fi
 
           yes | "$SDKMANAGER" --licenses
-
-          "$SDKMANAGER" --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Find and extract Android project
         run: |
@@ -46,6 +42,7 @@ jobs:
           ZIP_FILE=""
 
           for FILE in \
+            "MARKETPULSE_AI_FIXED_CANDLE_ZOOM.zip" \
             "MARKETPULSE_AI_Updated_Full_Project.zip" \
             "MARKETPULSE_AI_FINAL_PACKAGE.zip" \
             "MARKETPULSE_AI_FINAL_UPDATED_PROJECT.zip"
@@ -58,35 +55,21 @@ jobs:
 
           if [ -z "$ZIP_FILE" ]; then
             echo "ERROR: Project ZIP not found"
-            echo "Repository files:"
             ls -lah
             exit 1
           fi
 
-          echo "Selected project: $ZIP_FILE"
-
+          echo "Using project: $ZIP_FILE"
           unzip -t "$ZIP_FILE"
 
           mkdir -p project
           unzip -o "$ZIP_FILE" -d project
 
-          if [ ! -f "project/app/build.gradle.kts" ]; then
-            echo "ERROR: Android project structure not found"
-            find project -maxdepth 6 -type f
-            exit 1
-          fi
+          test -f project/app/build.gradle.kts
+          test -f project/app/src/main/java/com/aglayugtech/trading/MainActivity.kt
+          test -f project/app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
 
-          if [ ! -f "project/app/src/main/java/com/aglayugtech/trading/MainActivity.kt" ]; then
-            echo "ERROR: MainActivity.kt not found"
-            exit 1
-          fi
-
-          if [ ! -f "project/app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt" ]; then
-            echo "ERROR: MarketAnalysisEngine.kt not found"
-            exit 1
-          fi
-
-          echo "Android project structure verified"
+          echo "Project files verified"
 
       - name: Fix Android Gradle configuration
         run: |
@@ -121,10 +104,8 @@ jobs:
           }
           '''
 
-          pattern = r'android\s*\{.*?\n\}'
-
           s, count = re.subn(
-              pattern,
+              r'android\s*\{.*?\n\}',
               android_block,
               s,
               count=1,
@@ -132,9 +113,7 @@ jobs:
           )
 
           if count != 1:
-              raise SystemExit(
-                  "ERROR: Could not safely update Android configuration"
-              )
+              raise SystemExit("Could not update Android configuration")
 
           marker = "// MARKETPULSE_KOTLIN_TARGET_17"
 
@@ -150,8 +129,7 @@ jobs:
           '''
 
           p.write_text(s)
-
-          print("Android Gradle configuration updated")
+          print("Gradle configuration updated")
           PY
 
       - name: Set up Gradle
@@ -166,14 +144,7 @@ jobs:
       - name: Verify APK
         run: |
           APK="project/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: APK file was not generated"
-            find project/app/build/outputs -type f || true
-            exit 1
-          fi
-
-          echo "APK successfully generated:"
+          test -f "$APK"
           ls -lh "$APK"
 
       - name: Upload APK
