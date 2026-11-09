@@ -27,15 +27,8 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Packages
-        run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          packages: 'platform-tools'
 
       - name: Check Project ZIP
         run: |
@@ -43,12 +36,11 @@ jobs:
 
           if [ ! -f "$ZIP_NAME" ]; then
             echo "ERROR: Project ZIP not found: $ZIP_NAME"
-            echo "ZIP files available in repository:"
             find . -maxdepth 1 -name "*.zip" -print
             exit 1
           fi
 
-          echo "Project ZIP found successfully."
+          echo "Project ZIP found."
 
       - name: Extract Android Project
         run: |
@@ -56,18 +48,22 @@ jobs:
 
       - name: Verify Project Files
         run: |
-          test -f settings.gradle.kts
-          test -f build.gradle.kts
           test -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
           test -f app/src/main/java/com/aglayugtech/trading/MainActivity.kt
           test -f app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
 
-          echo "All required project files found."
+          echo "Project files verified."
 
       - name: Build Debug APK
         run: |
-          gradle --no-daemon --stacktrace :app:assembleDebug
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          else
+            echo "ERROR: Gradle wrapper (gradlew) not found in extracted project."
+            exit 1
+          fi
 
       - name: Verify APK
         run: |
@@ -78,7 +74,6 @@ jobs:
             exit 1
           fi
 
-          echo "APK generated successfully."
           ls -lh "$APK_PATH"
 
       - name: Upload APK
