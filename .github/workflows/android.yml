@@ -31,48 +31,68 @@ jobs:
 
       - name: Extract project
         run: |
-          ZIP_FILE="MARKETPULSE_AI_Updated_Full_Project.zip"
-          test -f "$ZIP_FILE" || { echo "ZIP NOT FOUND"; ls -la; exit 1; }
-          mkdir -p project
-          unzip -o "$ZIP_FILE" -d project
+          unzip -o MARKETPULSE_AI_Updated_Full_Project.zip -d project
 
-      - name: Fix Java and Kotlin targets
+      - name: Fix Android Gradle configuration
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           p = Path("project/app/build.gradle.kts")
-          if not p.exists():
-              raise SystemExit("app/build.gradle.kts not found")
-
           s = p.read_text()
 
-          s = s.replace(
-              "android {",
-              """android {
+          android_block = '''
+          android {
+              namespace = "com.aglayugtech.trading"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.aglayugtech.trading"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "0.1.0"
+              }
+
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
-              }"""
+              }
+
+              buildFeatures {
+                  compose = true
+              }
+          }
+          '''
+
+          pattern = r'android\s*\{.*?\n\}'
+          s, count = re.subn(
+              pattern,
+              android_block,
+              s,
+              count=1,
+              flags=re.S
           )
 
-          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
-              raise SystemExit("Could not configure Java 17")
+          if count != 1:
+              raise SystemExit("Could not safely replace Android configuration")
 
-          marker = "// MARKETPULSE_KOTLIN_JVM_17"
+          marker = "// MARKETPULSE_KOTLIN_TARGET_17"
+
           if marker not in s:
-              s += """
+              s += '''
 
-          // MARKETPULSE_KOTLIN_JVM_17
+          // MARKETPULSE_KOTLIN_TARGET_17
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
               kotlinOptions {
                   jvmTarget = "17"
               }
           }
-          """
+          '''
 
           p.write_text(s)
-          print("Java and Kotlin targets configured to 17")
+          print(p.read_text())
           PY
 
       - name: Set up Gradle
@@ -80,7 +100,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build MARKETPULSE AI APK
+      - name: Build APK
         run: |
           gradle -p project --no-daemon :app:assembleDebug
 
