@@ -21,9 +21,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Extract Android project
         run: |
           unzip -o MARKETPULSE_AI_Consolidated_Prototype.zip -d project
@@ -34,7 +31,9 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build Debug APK
-        run: gradle -p project :app:assembleDebug --no-daemon
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          gradle -p project :app:assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
