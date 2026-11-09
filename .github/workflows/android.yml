@@ -1,3 +1,4 @@
+
 name: Build MARKETPULSE AI APK
 
 on:
@@ -22,61 +23,56 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK manually
+      - name: Install Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found"
-            exit 1
-          fi
-
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Extract Android project ZIP
+      - name: Extract project
         run: |
           ZIP_FILE="MARKETPULSE_AI_Updated_Full_Project.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ZIP file not found"
-            ls -la
-            exit 1
-          fi
-
+          test -f "$ZIP_FILE" || { echo "ZIP NOT FOUND"; ls -la; exit 1; }
           mkdir -p project
           unzip -o "$ZIP_FILE" -d project
 
-      - name: Fix JVM targets
+      - name: Fix Java and Kotlin targets
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
           p = Path("project/app/build.gradle.kts")
-
           if not p.exists():
-              raise SystemExit("App Gradle file not found inside ZIP")
+              raise SystemExit("app/build.gradle.kts not found")
 
           s = p.read_text()
-          marker = "// MARKETPULSE_JVM_TARGETS_17"
 
+          s = s.replace(
+              "android {",
+              """android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }"""
+          )
+
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
+              raise SystemExit("Could not configure Java 17")
+
+          marker = "// MARKETPULSE_KOTLIN_JVM_17"
           if marker not in s:
-              s += '''
+              s += """
 
-          // MARKETPULSE_JVM_TARGETS_17
-          tasks.withType<JavaCompile>().configureEach {
-              sourceCompatibility = JavaVersion.VERSION_17.toString()
-              targetCompatibility = JavaVersion.VERSION_17.toString()
-          }
-
+          // MARKETPULSE_KOTLIN_JVM_17
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
               kotlinOptions {
                   jvmTarget = "17"
               }
           }
-          '''
-              p.write_text(s)
+          """
+
+          p.write_text(s)
+          print("Java and Kotlin targets configured to 17")
           PY
 
       - name: Set up Gradle
@@ -84,7 +80,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build MARKETPULSE AI APK
         run: |
           gradle -p project --no-daemon :app:assembleDebug
 
