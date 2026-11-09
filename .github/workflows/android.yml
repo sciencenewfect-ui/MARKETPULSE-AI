@@ -1,8 +1,10 @@
-
-name: Build MARKETPULSE AI APK
+name: MARKETPULSE AI Android Build
 
 on:
   push:
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -10,145 +12,78 @@ permissions:
 
 jobs:
   build:
+    name: Build MARKETPULSE AI APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Packages
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Android SDK manager not found"
-            exit 1
-          fi
-
-          yes | "$SDKMANAGER" --licenses
-
-          "$SDKMANAGER" --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Find and extract Android project
-        run: |
-          set -e
-
-          ZIP_FILE="MARKETPULSE_AI_INDEPENDENT_AXIS_ZOOM.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: Required project ZIP not found: $ZIP_FILE"
-            ls -lah
-            exit 1
-          fi
-
-          echo "Using project: $ZIP_FILE"
-          unzip -t "$ZIP_FILE"
-
-          mkdir -p project
-          unzip -o "$ZIP_FILE" -d project
-
-          test -f project/app/build.gradle.kts
-          test -f project/app/src/main/java/com/aglayugtech/trading/MainActivity.kt
-          test -f project/app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
-
-          echo "Project files verified"
-
-      - name: Fix Android Gradle configuration
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          p = Path("project/app/build.gradle.kts")
-          s = p.read_text()
-
-          android_block = '''
-          android {
-              namespace = "com.aglayugtech.trading"
-              compileSdk = 35
-
-              defaultConfig {
-                  applicationId = "com.aglayugtech.trading"
-                  minSdk = 26
-                  targetSdk = 35
-                  versionCode = 1
-                  versionName = "0.1.0"
-              }
-
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-
-              buildFeatures {
-                  compose = true
-              }
-          }
-          '''
-
-          s, count = re.subn(
-              r'android\s*\{.*?\n\}',
-              android_block,
-              s,
-              count=1,
-              flags=re.S
-          )
-
-          if count != 1:
-              raise SystemExit("Could not update Android configuration")
-
-          marker = "// MARKETPULSE_KOTLIN_TARGET_17"
-
-          if marker not in s:
-              s += '''
-
-          // MARKETPULSE_KOTLIN_TARGET_17
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          '''
-
-          p.write_text(s)
-          print("Gradle configuration updated")
-          PY
-
-      - name: Set up Gradle
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build MARKETPULSE AI APK
+      - name: Check Project ZIP
         run: |
-          gradle -p project --no-daemon :app:assembleDebug
+          ZIP_NAME="MARKETPULSE_AI_AXIS_DRAG_CONTROLS.zip"
 
-      - name: Verify APK
-        run: |
-          APK="project/app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "APK was not generated"
-            find project/app/build/outputs -type f || true
+          if [ ! -f "$ZIP_NAME" ]; then
+            echo "ERROR: Project ZIP not found: $ZIP_NAME"
+            echo "ZIP files available in repository:"
+            find . -maxdepth 1 -name "*.zip" -print
             exit 1
           fi
 
-          ls -lh "$APK"
+          echo "Project ZIP found successfully."
+
+      - name: Extract Android Project
+        run: |
+          unzip -o "MARKETPULSE_AI_AXIS_DRAG_CONTROLS.zip" -d .
+
+      - name: Verify Project Files
+        run: |
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/com/aglayugtech/trading/MainActivity.kt
+          test -f app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
+
+          echo "All required project files found."
+
+      - name: Build Debug APK
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
+
+          echo "APK generated successfully."
+          ls -lh "$APK_PATH"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MARKETPULSE-AI-APK
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
