@@ -1,3 +1,4 @@
+
 name: MARKETPULSE AI Android Build
 
 on:
@@ -8,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -70,7 +71,6 @@ jobs:
           test -f app/src/main/AndroidManifest.xml
           test -f app/src/main/java/com/aglayugtech/trading/MainActivity.kt
           test -f app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
-
           echo "Project files verified."
 
       - name: Verify JVM Targets
@@ -78,7 +78,6 @@ jobs:
           grep -q 'sourceCompatibility = JavaVersion.VERSION_17' app/build.gradle.kts
           grep -q 'targetCompatibility = JavaVersion.VERSION_17' app/build.gradle.kts
           grep -q 'jvmTarget = "17"' app/build.gradle.kts
-
           echo "Java and Kotlin JVM targets verified."
 
       - name: Build Debug APK
@@ -91,9 +90,13 @@ jobs:
           test -f "$APK_PATH"
           ls -lh "$APK_PATH"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: MARKETPULSE-AI-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          tag_name: marketpulse-build-${{ github.run_number }}
+          name: MARKETPULSE AI Build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: app/build/outputs/apk/debug/app-debug.apk
+          generate_release_notes: true
+          prerelease: true
+          fail_on_unmatched_files: true
