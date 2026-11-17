@@ -44,7 +44,7 @@ jobs:
           echo "Searching for MARKETPULSE project ZIP..."
 
           PROJECT_ZIP=$(find . -type f \
-            -iname 'MARKETPULSE_AI_AXIS_DRAG_CONTROLS*.zip' \
+            -iname 'MARKETPULSE_AI_FOCAL_CANDLE_ZOOM_FIXED.zip' \
             -print -quit)
 
           if [ -z "$PROJECT_ZIP" ]; then
