@@ -33,28 +33,35 @@ jobs:
 
       - name: Install Gradle 8.9
         run: |
-          curl -fL \
-            https://services.gradle.org/distributions/gradle-8.9-bin.zip \
-            -o gradle.zip
+          curl -fL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
           unzip -q gradle.zip -d "$HOME"
           echo "$HOME/gradle-8.9/bin" >> "$GITHUB_PATH"
 
       - name: Find Project ZIP
+        shell: bash
         run: |
           echo "Searching for MARKETPULSE project ZIP..."
 
-          PROJECT_ZIP=$(find . -type f \
-            -iname 'MARKETPULSE_AI_FOCAL_CANDLE_ZOOM_FIXED.zip' \
-            -print -quit)
+          mapfile -t PROJECT_ZIPS < <(
+            find . -type f -iname 'MARKETPULSE_AI_*.zip' \
+              ! -path './extracted_project/*' | sort
+          )
 
-          if [ -z "$PROJECT_ZIP" ]; then
-            echo "ERROR: Project ZIP not found."
-            echo "Available ZIP files:"
+          if [ "${#PROJECT_ZIPS[@]}" -eq 0 ]; then
+            echo "ERROR: No MARKETPULSE project ZIP found."
             find . -type f -iname "*.zip" -print
             exit 1
           fi
 
-          echo "Found project: $PROJECT_ZIP"
+          if [ "${#PROJECT_ZIPS[@]}" -gt 1 ]; then
+            echo "ERROR: Multiple project ZIP files found."
+            printf '%s\n' "${PROJECT_ZIPS[@]}"
+            echo "Keep only the latest project ZIP in the repository."
+            exit 1
+          fi
+
+          PROJECT_ZIP="${PROJECT_ZIPS[0]}"
+          echo "Found: $PROJECT_ZIP"
           echo "PROJECT_ZIP=$PROJECT_ZIP" >> "$GITHUB_ENV"
 
       - name: Extract Project
