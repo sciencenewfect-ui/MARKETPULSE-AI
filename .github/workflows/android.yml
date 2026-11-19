@@ -11,10 +11,15 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: marketpulse-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build MARKETPULSE AI APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
@@ -33,12 +38,13 @@ jobs:
 
       - name: Install Gradle 8.9
         run: |
-          curl -fL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
-          unzip -q gradle.zip -d "$HOME"
+          curl -fL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$HOME"
           echo "$HOME/gradle-8.9/bin" >> "$GITHUB_PATH"
 
       - name: Verify Android Project
         run: |
+          set -euo pipefail
           test -f settings.gradle.kts
           test -f build.gradle.kts
           test -f app/build.gradle.kts
@@ -52,26 +58,26 @@ jobs:
           gradle --no-daemon --stacktrace :app:assembleDebug
 
       - name: Verify APK
+        id: apk
         run: |
+          set -euo pipefail
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK_PATH"
+          test -s "$APK_PATH"
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "APK generated successfully:"
           ls -lh "$APK_PATH"
+          sha256sum "$APK_PATH"
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: MARKETPULSE-AI-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
-
+      # Artifact upload intentionally omitted because storage quota was exceeded.
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: marketpulse-build-${{ github.run_number }}
+          tag_name: marketpulse-build-${{ github.run_id }}-${{ github.run_attempt }}
           name: MARKETPULSE AI Build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: ${{ steps.apk.outputs.apk_path }}
           generate_release_notes: true
           prerelease: true
           fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
