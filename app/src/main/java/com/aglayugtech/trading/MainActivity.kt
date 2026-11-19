@@ -7,6 +7,8 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -18,8 +20,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -51,7 +51,6 @@ data class SetupReport(
 )
 
 class PublicMarketFeed {
-
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
@@ -114,7 +113,6 @@ class PublicMarketFeed {
                 override fun onMessage(ws: WebSocket, text: String) {
                     try {
                         val k = JSONObject(text).getJSONObject("k")
-
                         onCandle(
                             Candle(
                                 k.getLong("t"),
@@ -146,15 +144,12 @@ class PublicMarketFeed {
                 .build()
 
             client.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) {
-                    throw IOException("HTTP ${r.code}")
-                }
+                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
 
                 val a = JSONArray(r.body?.string() ?: "[]")
 
                 (0 until a.length()).map { i ->
                     val x = a.getJSONArray(i)
-
                     Candle(
                         x.getLong(0),
                         x.getString(1).toDouble(),
@@ -186,8 +181,6 @@ fun analyze(candles: List<Candle>): SetupReport {
         kotlin.math.abs(it - (candles.lastOrNull()?.close ?: it))
     }
 
-    val reason = full.explanation.joinToString(" ")
-
     return SetupReport(
         trend = full.trend,
         pressure = full.pressure,
@@ -195,7 +188,7 @@ fun analyze(candles: List<Candle>): SetupReport {
         ssl = nearestSsl,
         sweep = full.sweep,
         signal = full.signal,
-        reason = reason.ifBlank {
+        reason = full.explanation.joinToString(" ").ifBlank {
             "Insufficient candle data for analysis."
         }
     )
@@ -204,9 +197,7 @@ fun analyze(candles: List<Candle>): SetupReport {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            App()
-        }
+        setContent { App() }
     }
 }
 
@@ -234,19 +225,16 @@ fun App() {
             tf,
             { price = it },
             { incoming ->
-                candles =
-                    if (candles.lastOrNull()?.time == incoming.time) {
-                        candles.dropLast(1) + incoming
-                    } else {
-                        (candles + incoming).takeLast(200)
-                    }
+                candles = if (candles.lastOrNull()?.time == incoming.time) {
+                    candles.dropLast(1) + incoming
+                } else {
+                    (candles + incoming).takeLast(200)
+                }
             },
             { status = it }
         )
 
-        onDispose {
-            feed.close()
-        }
+        onDispose { feed.close() }
     }
 
     LaunchedEffect(symbol, tf) {
@@ -270,10 +258,7 @@ fun App() {
     MaterialTheme(colorScheme = dark) {
         Scaffold(containerColor = dark.background) { p ->
             LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(p)
-                    .padding(16.dp),
+                Modifier.fillMaxSize().padding(p).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
@@ -282,27 +267,17 @@ fun App() {
                         style = MaterialTheme.typography.headlineMedium,
                         color = dark.primary
                     )
-
                     Text(
                         "Live Market Intelligence • by AGLAYUG TECH",
-                        style = MaterialTheme.typography.labelMedium,
                         color = dark.secondary
                     )
                 }
 
                 item {
-                    Text(
-                        "CRYPTO MARKET",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Text("CRYPTO MARKET", style = MaterialTheme.typography.titleMedium)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            "BTCUSDT",
-                            "ETHUSDT",
-                            "SOLUSDT",
-                            "BNBUSDT"
-                        ).forEach { s ->
+                        listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { s ->
                             FilterChip(
                                 selected = symbol == s,
                                 onClick = {
@@ -310,34 +285,23 @@ fun App() {
                                     price = null
                                     candles = emptyList()
                                 },
-                                label = {
-                                    Text(s.removeSuffix("USDT"))
-                                }
+                                label = { Text(s.removeSuffix("USDT")) }
                             )
                         }
                     }
 
-                    Text(
-                        "Live Price: " +
-                            (price?.let {
-                                "${"%,.2f".format(it)} USDT"
-                            } ?: "—")
-                    )
+                    Text("Live Price: " + (price?.let {
+                        "%,.2f".format(it) + " USDT"
+                    } ?: "—"))
 
                     Text(
                         status,
-                        color = if (status.startsWith("LIVE")) {
-                            dark.primary
-                        } else {
-                            Color(0xFFFFC16B)
-                        }
+                        color = if (status.startsWith("LIVE")) dark.primary
+                        else Color(0xFFFFC16B)
                     )
 
                     error?.let {
-                        Text(
-                            "History error: $it",
-                            color = Color(0xFFFF7185)
-                        )
+                        Text("History error: $it", color = Color(0xFFFF7185))
                     }
                 }
 
@@ -345,10 +309,7 @@ fun App() {
                     Text("Timeframe")
 
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(
-                            "1m", "5m", "15m", "30m",
-                            "1h", "4h", "1d"
-                        ).forEach { v ->
+                        listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d").forEach { v ->
                             FilterChip(
                                 selected = tf == v,
                                 onClick = {
@@ -378,7 +339,6 @@ fun App() {
 
                 item {
                     HorizontalDivider()
-
                     Text(
                         "MASTER MARKET ANALYSIS",
                         style = MaterialTheme.typography.titleMedium,
@@ -386,47 +346,35 @@ fun App() {
                     )
 
                     val fr = fullReport
-
                     val col = when (fr.signal) {
                         "BUY SETUP WATCH" -> dark.primary
                         "SELL SETUP WATCH" -> Color(0xFFFF7185)
                         else -> Color(0xFFFFC16B)
                     }
 
-                    Text(
-                        fr.signal,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = col
-                    )
-
+                    Text(fr.signal, style = MaterialTheme.typography.headlineSmall, color = col)
                     Text("Structure: ${fr.trend}")
                     Text("Candle pressure: ${fr.pressure}")
                     Text("Trendline scenario: ${fr.scenario} • ${fr.gapState}")
                     Text("Liquidity: ${fr.sweep}")
 
-                    Text(
-                        "Potential BSL: ${
-                            fr.bsl.take(3).joinToString {
-                                "%.2f".format(it)
-                            }.ifEmpty { "Not detected" }
-                        }"
-                    )
+                    Text("Potential BSL: ${
+                        fr.bsl.take(3).joinToString { "%.2f".format(it) }
+                            .ifEmpty { "Not detected" }
+                    }")
 
-                    Text(
-                        "Potential SSL: ${
-                            fr.ssl.take(3).joinToString {
-                                "%.2f".format(it)
-                            }.ifEmpty { "Not detected" }
-                        }"
-                    )
+                    Text("Potential SSL: ${
+                        fr.ssl.take(3).joinToString { "%.2f".format(it) }
+                            .ifEmpty { "Not detected" }
+                    }")
 
                     Text(
                         if (fr.signal == "WAIT") {
                             "No confirmed setup. Entry, stop and target are hidden until the conditions align."
                         } else {
                             "Entry: ${fr.entry?.let { "%.2f".format(it) } ?: "—"} • " +
-                                "Stop: ${fr.stop?.let { "%.2f".format(it) } ?: "—"} • " +
-                                "Target: ${fr.target?.let { "%.2f".format(it) } ?: "—"}"
+                            "Stop: ${fr.stop?.let { "%.2f".format(it) } ?: "—"} • " +
+                            "Target: ${fr.target?.let { "%.2f".format(it) } ?: "—"}"
                         }
                     )
 
@@ -439,41 +387,24 @@ fun App() {
 
                 item {
                     HorizontalDivider()
-                    Text(
-                        "INDIAN MARKET",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Text(
-                        "Planned watchlists: NIFTY 50 • NIFTY F&O • AI & Technology stocks • eligible stock F&O"
-                    )
-
-                    Text(
-                        "Indian live data is not connected in this build. Exchange-authorized data source and licensing are required."
-                    )
+                    Text("INDIAN MARKET", style = MaterialTheme.typography.titleMedium)
+                    Text("Planned watchlists: NIFTY 50 • NIFTY F&O • AI & Technology stocks • eligible stock F&O")
+                    Text("Indian live data is not connected in this build. Exchange-authorized data source and licensing are required.")
                 }
 
                 item {
                     HorizontalDivider()
                     Text("CoinSwitch Affiliate")
-
                     Button(
                         onClick = {
                             context.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse(affiliateUrl)
-                                )
+                                Intent(Intent.ACTION_VIEW, Uri.parse(affiliateUrl))
                             )
                         }
                     ) {
                         Text("Continue to CoinSwitch")
                     }
-
-                    Text(
-                        "Affiliate link: ZUBQFCc",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text("Affiliate link: ZUBQFCc", style = MaterialTheme.typography.bodySmall)
                 }
 
                 item {
@@ -497,8 +428,8 @@ fun CandlestickChart(
     val grid = Color(0xFFE6E8EB)
     val bg = Color.White
 
-    var xZoom by remember { mutableStateOf(1f) }
-    var yZoom by remember { mutableStateOf(1f) }
+    var xZoom by remember { mutableFloatStateOf(1f) }
+    var yZoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
 
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -520,29 +451,17 @@ fun CandlestickChart(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(310.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .height(465.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .pointerInput(data, analysis) {
                     detectTransformGestures { _, panChange, zoomChange, _ ->
-                        if (zoomChange.isFinite() && zoomChange > 0f) {
-                            xZoom = (xZoom * zoomChange).coerceIn(0.5f, 10f)
-                            yZoom = (yZoom * zoomChange).coerceIn(0.5f, 10f)
-                        }
-
                         pan = Offset(
-                            (pan.x + panChange.x).coerceIn(
-                                -size.width * 4f,
-                                size.width * 4f
-                            ),
-                            (pan.y + panChange.y).coerceIn(
-                                -size.height * 4f,
-                                size.height * 4f
-                            )
+                            (pan.x + panChange.x).coerceIn(-size.width * 4f, size.width * 4f),
+                            (pan.y + panChange.y).coerceIn(-size.height * 4f, size.height * 4f)
                         )
                     }
                 }
         ) {
-            // Fixed background and grid
             drawRect(bg, size = size)
 
             val left = 8.dp.toPx()
@@ -553,12 +472,7 @@ fun CandlestickChart(
 
             for (i in 0..4) {
                 val yy = top + (bottom - top) * i / 4f
-                drawLine(
-                    grid,
-                    Offset(left, yy),
-                    Offset(right, yy),
-                    0.8.dp.toPx()
-                )
+                drawLine(grid, Offset(left, yy), Offset(right, yy), 0.8.dp.toPx())
             }
 
             drawLine(
@@ -577,7 +491,7 @@ fun CandlestickChart(
 
             val nearby = (analysis.bsl + analysis.ssl).filter {
                 it.isFinite() &&
-                    it in (rawMin - rawRange * 0.08)..(rawMax + rawRange * 0.08)
+                it in (rawMin - rawRange * 0.08)..(rawMax + rawRange * 0.08)
             }
 
             val minPrice = minOf(rawMin, nearby.minOrNull() ?: rawMin)
@@ -586,35 +500,20 @@ fun CandlestickChart(
 
             val maxVol = cs.maxOf { it.volume }.coerceAtLeast(1.0)
             val slot = (right - left) / cs.size
-            val candleWidth = (slot * 0.72f).coerceIn(
-                3.dp.toPx(),
-                14.dp.toPx()
-            )
+            val candleWidth = (slot * 0.72f).coerceIn(3.dp.toPx(), 14.dp.toPx())
 
             fun baseY(price: Double): Float {
-                return bottom -
-                    (((price - minPrice) / range).toFloat() * (bottom - top))
+                return bottom - (((price - minPrice) / range).toFloat() * (bottom - top))
             }
 
-            fun dataX(index: Int): Float {
-                return left + slot * (index + 0.5f)
-            }
+            fun dataX(index: Int): Float = left + slot * (index + 0.5f)
 
-            // Transform candles only. Grid and background stay fixed.
+            // Candles and volume share the same Canvas and background.
             drawContext.canvas.save()
-            drawContext.canvas.clipRect(
-                left,
-                top,
-                right,
-                size.height - 2.dp.toPx()
-            )
+            drawContext.canvas.clipRect(left, top, right, size.height - 2.dp.toPx())
 
             drawContext.transform.translate(pan.x, pan.y)
-            drawContext.transform.scale(
-                xZoom,
-                yZoom,
-                Offset(left, bottom)
-            )
+            drawContext.transform.scale(xZoom, yZoom, Offset(left, bottom))
 
             cs.forEachIndexed { i, c ->
                 val x = dataX(i)
@@ -633,10 +532,7 @@ fun CandlestickChart(
                 drawRect(
                     color,
                     Offset(x - candleWidth / 2, bodyTop),
-                    Size(
-                        candleWidth,
-                        (bodyBottom - bodyTop).coerceAtLeast(2.5f)
-                    )
+                    Size(candleWidth, (bodyBottom - bodyTop).coerceAtLeast(2.5f))
                 )
 
                 val vh = (c.volume / maxVol).toFloat() *
@@ -644,19 +540,13 @@ fun CandlestickChart(
 
                 drawRect(
                     color.copy(alpha = 0.32f),
-                    Offset(
-                        x - candleWidth / 2,
-                        size.height - vh - 4.dp.toPx()
-                    ),
+                    Offset(x - candleWidth / 2, size.height - vh - 4.dp.toPx()),
                     Size(candleWidth, vh.coerceAtLeast(1f))
                 )
             }
 
             val engineWindow = minOf(data.size, 180)
-            val indexOffset = maxOf(
-                0,
-                engineWindow - minOf(data.size, 60)
-            )
+            val indexOffset = maxOf(0, engineWindow - minOf(data.size, 60))
 
             fun drawTrend(
                 line: TrendLine?,
@@ -666,11 +556,7 @@ fun CandlestickChart(
                 if (line == null) return
 
                 val from = maxOf(line.start.index, indexOffset)
-                val to = minOf(
-                    line.end.index,
-                    indexOffset + cs.lastIndex
-                )
-
+                val to = minOf(line.end.index, indexOffset + cs.lastIndex)
                 if (from >= to) return
 
                 val a = from - indexOffset
@@ -691,27 +577,10 @@ fun CandlestickChart(
                 )
             }
 
-            drawTrend(
-                analysis.originalSupport,
-                Color(0xFF2962FF).copy(alpha = 0.65f),
-                true
-            )
-
-            drawTrend(
-                analysis.originalResistance,
-                Color(0xFFFF9800).copy(alpha = 0.65f),
-                true
-            )
-
-            drawTrend(
-                analysis.supportLine,
-                Color(0xFF089981)
-            )
-
-            drawTrend(
-                analysis.resistanceLine,
-                Color(0xFFF23645)
-            )
+            drawTrend(analysis.originalSupport, Color(0xFF2962FF).copy(alpha = 0.65f), true)
+            drawTrend(analysis.originalResistance, Color(0xFFFF9800).copy(alpha = 0.65f), true)
+            drawTrend(analysis.supportLine, up)
+            drawTrend(analysis.resistanceLine, down)
 
             val current = cs.last().close
             val above = analysis.bsl.filter { it > current }.sorted().take(2)
@@ -719,20 +588,18 @@ fun CandlestickChart(
 
             (
                 above.map { it to Color(0xFFFF9800) } +
-                    below.map { it to Color(0xFF2962FF) }
+                below.map { it to Color(0xFF2962FF) }
             ).forEach { (level, color) ->
                 if (level in minPrice..maxPrice) {
                     val yy = baseY(level)
-
                     drawLine(
                         color.copy(alpha = 0.75f),
                         Offset(left, yy),
                         Offset(right, yy),
                         1.2.dp.toPx(),
-                        pathEffect =
-                            androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                                floatArrayOf(5.dp.toPx(), 5.dp.toPx())
-                            )
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                            floatArrayOf(5.dp.toPx(), 5.dp.toPx())
+                        )
                     )
                 }
             }
@@ -740,18 +607,16 @@ fun CandlestickChart(
             drawContext.canvas.restore()
         }
 
-        // Horizontal time zoom control
+        // Independent X-axis zoom handle
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(42.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .pointerInput(xZoom) {
+                .pointerInput(Unit) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        xZoom = (
-                            xZoom + drag.x / size.width * 2.5f
-                        ).coerceIn(0.65f, 8f)
+                        xZoom = (xZoom + drag.x / size.width * 2.5f)
+                            .coerceIn(0.65f, 8f)
                     }
                 },
             contentAlignment = Alignment.Center
@@ -763,18 +628,16 @@ fun CandlestickChart(
             )
         }
 
-        // Vertical price zoom control
+        // Independent Y-axis zoom handle
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(42.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .pointerInput(yZoom) {
+                .pointerInput(Unit) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        yZoom = (
-                            yZoom - drag.y / size.height * 2.5f
-                        ).coerceIn(0.65f, 8f)
+                        yZoom = (yZoom - drag.y / size.height * 2.5f)
+                            .coerceIn(0.65f, 8f)
                     }
                 },
             contentAlignment = Alignment.Center
@@ -787,9 +650,9 @@ fun CandlestickChart(
         }
 
         Text(
-            "Chart: one-finger drag to pan • two-finger pinch to zoom • use axis handles for independent X/Y zoom",
+            "Chart: one-finger drag to pan • use separate TIME and PRICE controls for independent X/Y zoom",
             style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF2962FF)
+            color = Color(0xFF7AA7FF)
         )
     }
 }
