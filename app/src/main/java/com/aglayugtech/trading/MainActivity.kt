@@ -1,4 +1,3 @@
-
 package com.aglayugtech.trading
 
 import android.os.Bundle
@@ -11,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -197,7 +197,7 @@ fun analyze(candles: List<Candle>): SetupReport {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { App() }
+        setContent { MarketPulseCustomerFlow { App() } }
     }
 }
 
@@ -654,5 +654,338 @@ fun CandlestickChart(
             style = MaterialTheme.typography.bodySmall,
             color = Color(0xFF7AA7FF)
         )
+    }
+}
+
+
+/**
+ * Customer journey preview for MARKETPULSE AI.
+ * This is a UI-only demonstration: it does not collect money, verify a payment,
+ * activate a paid entitlement, or confirm a CoinSwitch account connection.
+ */
+private enum class CustomerFlowStep {
+    MEMBERSHIP,
+    PAYMENT,
+    PAYMENT_DEMO_SUCCESS,
+    COINSWITCH,
+    DASHBOARD
+}
+
+@Composable
+private fun MarketPulseCustomerFlow(
+    openDashboard: @Composable () -> Unit
+) {
+    var step by remember { mutableStateOf(CustomerFlowStep.MEMBERSHIP) }
+    var selectedPlan by remember { mutableStateOf(0) }
+    var selectedPayment by remember { mutableStateOf("Google Pay") }
+
+    val plans = listOf(
+        Triple("Monthly", "₹3,500", "30 days"),
+        Triple("6 Months", "₹15,000", "180 days"),
+        Triple("Yearly", "₹25,000", "365 days"),
+        Triple("Lifetime", "₹45,000", "One-time")
+    )
+
+    val colors = darkColorScheme(
+        primary = Color(0xFF55D6BE),
+        secondary = Color(0xFF7AA7FF),
+        background = Color(0xFF0B1220),
+        surface = Color(0xFF111C2E),
+        onBackground = Color(0xFFE8EEF8),
+        onSurface = Color(0xFFE8EEF8)
+    )
+
+    val plan = plans[selectedPlan]
+    val affiliateUrl = "https://coinswitch.co/pro/signup?code=ZUBQFCc"
+    val context = LocalContext.current
+
+    MaterialTheme(colorScheme = colors) {
+        when (step) {
+            CustomerFlowStep.DASHBOARD -> openDashboard()
+
+            CustomerFlowStep.MEMBERSHIP -> Scaffold(
+                containerColor = colors.background
+            ) { padding ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    item {
+                        Text(
+                            "MARKETPULSE AI",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = colors.primary
+                        )
+                        Text(
+                            "MEMBERSHIP ACCESS",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            "Choose a plan to explore the customer experience.",
+                            color = colors.secondary
+                        )
+                    }
+
+                    items(plans.size) { index ->
+                        val item = plans[index]
+                        Card(
+                            onClick = { selectedPlan = index },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selectedPlan == index)
+                                    Color(0xFF173B43) else colors.surface
+                            ),
+                            border = if (selectedPlan == index)
+                                androidx.compose.foundation.BorderStroke(1.dp, colors.primary)
+                            else null
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        item.first,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(item.third, color = colors.secondary)
+                                }
+                                Text(
+                                    item.second,
+                                    color = colors.primary,
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Button(
+                            onClick = { step = CustomerFlowStep.PAYMENT },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Continue • ${plan.second}")
+                        }
+                        Text(
+                            "Preview only — no payment is collected on this screen.",
+                            color = Color(0xFFFFC16B),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            CustomerFlowStep.PAYMENT -> Scaffold(
+                containerColor = colors.background
+            ) { padding ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    item {
+                        Text(
+                            "PAYMENT METHOD",
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = colors.surface
+                            )
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("${plan.first} Membership")
+                                    Text(plan.third, color = colors.secondary)
+                                }
+                                Text(
+                                    plan.second,
+                                    color = colors.primary,
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                            }
+                        }
+                        Text("Choose UPI app", color = colors.secondary)
+                    }
+
+                    items(listOf("Google Pay", "PhonePe", "Paytm", "Other UPI").size) { index ->
+                        val methods = listOf(
+                            "Google Pay",
+                            "PhonePe",
+                            "Paytm",
+                            "Other UPI"
+                        )
+                        val method = methods[index]
+
+                        Card(
+                            onClick = { selectedPayment = method },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selectedPayment == method)
+                                    Color(0xFF173B43) else colors.surface
+                            ),
+                            border = if (selectedPayment == method)
+                                androidx.compose.foundation.BorderStroke(1.dp, colors.primary)
+                            else null
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedPayment == method,
+                                    onClick = { selectedPayment = method }
+                                )
+                                Text(method)
+                            }
+                        }
+                    }
+
+                    item {
+                        Button(
+                            onClick = {
+                                step = CustomerFlowStep.PAYMENT_DEMO_SUCCESS
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Preview $selectedPayment payment")
+                        }
+
+                        Text(
+                            "Demo navigation only. No UPI app is launched and no money is charged.",
+                            color = Color(0xFFFFC16B),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+
+                        OutlinedButton(
+                            onClick = { step = CustomerFlowStep.MEMBERSHIP },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Back")
+                        }
+                    }
+                }
+            }
+
+            CustomerFlowStep.PAYMENT_DEMO_SUCCESS -> Scaffold(
+                containerColor = colors.background
+            ) { padding ->
+                Column(
+                    Modifier.fillMaxSize().padding(padding).padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        "PAYMENT SUCCESSFUL",
+                        color = colors.primary,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFF17352F)
+                        )
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                "✓ Demo payment confirmation",
+                                color = colors.primary
+                            )
+                            Text("${plan.first} • ${plan.second}")
+                            Text(
+                                "This is a simulated screen only. No payment was made and membership is not activated.",
+                                color = Color(0xFFFFD28A),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { step = CustomerFlowStep.COINSWITCH },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Continue to CoinSwitch screen")
+                    }
+
+                    OutlinedButton(
+                        onClick = { step = CustomerFlowStep.PAYMENT },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Back to payment")
+                    }
+                }
+            }
+
+            CustomerFlowStep.COINSWITCH -> Scaffold(
+                containerColor = colors.background
+            ) { padding ->
+                Column(
+                    Modifier.fillMaxSize().padding(padding).padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        "COINSWITCH ONBOARDING",
+                        color = colors.primary,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+
+                    Text(
+                        "Continue using the CoinSwitch referral link. Account creation and connection are completed on CoinSwitch, not verified by this preview."
+                    )
+
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = colors.surface
+                        )
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                "CoinSwitch",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                "Crypto exchange • Referral onboarding",
+                                color = colors.secondary
+                            )
+                            Button(
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse(affiliateUrl)
+                                        )
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open CoinSwitch")
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = { step = CustomerFlowStep.DASHBOARD },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Trading Dashboard (Preview)")
+                    }
+
+                    OutlinedButton(
+                        onClick = { step = CustomerFlowStep.MEMBERSHIP },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Restart customer journey")
+                    }
+                }
+            }
+        }
     }
 }
