@@ -1,8 +1,9 @@
+
 package com.aglayugtech.trading
 
-import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -10,22 +11,25 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -82,7 +86,8 @@ class PublicMarketFeed {
                     try {
                         onPrice(JSONObject(text).getString("c").toDouble())
                         onStatus("LIVE • Binance public market feed")
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) {
+                    }
                 }
 
                 override fun onFailure(
@@ -113,6 +118,7 @@ class PublicMarketFeed {
                 override fun onMessage(ws: WebSocket, text: String) {
                     try {
                         val k = JSONObject(text).getJSONObject("k")
+
                         onCandle(
                             Candle(
                                 k.getLong("t"),
@@ -123,7 +129,8 @@ class PublicMarketFeed {
                                 k.getString("v").toDouble()
                             )
                         )
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) {
+                    }
                 }
 
                 override fun onFailure(
@@ -144,12 +151,15 @@ class PublicMarketFeed {
                 .build()
 
             client.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                if (!r.isSuccessful) {
+                    throw IOException("HTTP ${r.code}")
+                }
 
                 val a = JSONArray(r.body?.string() ?: "[]")
 
                 (0 until a.length()).map { i ->
                     val x = a.getJSONArray(i)
+
                     Candle(
                         x.getLong(0),
                         x.getString(1).toDouble(),
@@ -197,7 +207,19 @@ fun analyze(candles: List<Candle>): SetupReport {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MarketPulseCustomerFlow { App() } }
+
+        setContent {
+            AuthGate { uid, email, status, plan ->
+                if (status.equals("active", ignoreCase = true)) {
+                    App()
+                } else {
+                    InactiveMembershipScreen(
+                        email = email,
+                        plan = plan
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -213,7 +235,8 @@ fun App() {
     var error by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
-    val affiliateUrl = "https://coinswitch.co/pro/signup?code=ZUBQFCc"
+    val affiliateUrl =
+        "https://coinswitch.co/pro/signup?code=ZUBQFCc"
 
     val fullReport = remember(candles) {
         MarketAnalysisEngine.analyze(candles)
@@ -234,7 +257,9 @@ fun App() {
             { status = it }
         )
 
-        onDispose { feed.close() }
+        onDispose {
+            feed.close()
+        }
     }
 
     LaunchedEffect(symbol, tf) {
@@ -256,9 +281,15 @@ fun App() {
     )
 
     MaterialTheme(colorScheme = dark) {
-        Scaffold(containerColor = dark.background) { p ->
+        Scaffold(
+            containerColor = dark.background
+        ) { padding ->
+
             LazyColumn(
-                Modifier.fillMaxSize().padding(p).padding(16.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
@@ -267,6 +298,7 @@ fun App() {
                         style = MaterialTheme.typography.headlineMedium,
                         color = dark.primary
                     )
+
                     Text(
                         "Live Market Intelligence • by AGLAYUG TECH",
                         color = dark.secondary
@@ -274,10 +306,20 @@ fun App() {
                 }
 
                 item {
-                    Text("CRYPTO MARKET", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "CRYPTO MARKET",
+                        style = MaterialTheme.typography.titleMedium
+                    )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { s ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "BTCUSDT",
+                            "ETHUSDT",
+                            "SOLUSDT",
+                            "BNBUSDT"
+                        ).forEach { s ->
                             FilterChip(
                                 selected = symbol == s,
                                 onClick = {
@@ -285,31 +327,46 @@ fun App() {
                                     price = null
                                     candles = emptyList()
                                 },
-                                label = { Text(s.removeSuffix("USDT")) }
+                                label = {
+                                    Text(s.removeSuffix("USDT"))
+                                }
                             )
                         }
                     }
 
-                    Text("Live Price: " + (price?.let {
-                        "%,.2f".format(it) + " USDT"
-                    } ?: "—"))
+                    Text(
+                        "Live Price: " + (price?.let {
+                            "%,.2f".format(it) + " USDT"
+                        } ?: "—")
+                    )
 
                     Text(
                         status,
-                        color = if (status.startsWith("LIVE")) dark.primary
-                        else Color(0xFFFFC16B)
+                        color = if (status.startsWith("LIVE")) {
+                            dark.primary
+                        } else {
+                            Color(0xFFFFC16B)
+                        }
                     )
 
                     error?.let {
-                        Text("History error: $it", color = Color(0xFFFF7185))
+                        Text(
+                            "History error: $it",
+                            color = Color(0xFFFF7185)
+                        )
                     }
                 }
 
                 item {
                     Text("Timeframe")
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d").forEach { v ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            "1m", "5m", "15m", "30m",
+                            "1h", "4h", "1d"
+                        ).forEach { v ->
                             FilterChip(
                                 selected = tf == v,
                                 onClick = {
@@ -339,6 +396,7 @@ fun App() {
 
                 item {
                     HorizontalDivider()
+
                     Text(
                         "MASTER MARKET ANALYSIS",
                         style = MaterialTheme.typography.titleMedium,
@@ -346,35 +404,47 @@ fun App() {
                     )
 
                     val fr = fullReport
+
                     val col = when (fr.signal) {
                         "BUY SETUP WATCH" -> dark.primary
                         "SELL SETUP WATCH" -> Color(0xFFFF7185)
                         else -> Color(0xFFFFC16B)
                     }
 
-                    Text(fr.signal, style = MaterialTheme.typography.headlineSmall, color = col)
+                    Text(
+                        fr.signal,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = col
+                    )
+
                     Text("Structure: ${fr.trend}")
                     Text("Candle pressure: ${fr.pressure}")
                     Text("Trendline scenario: ${fr.scenario} • ${fr.gapState}")
                     Text("Liquidity: ${fr.sweep}")
 
-                    Text("Potential BSL: ${
-                        fr.bsl.take(3).joinToString { "%.2f".format(it) }
-                            .ifEmpty { "Not detected" }
-                    }")
+                    Text(
+                        "Potential BSL: ${
+                            fr.bsl.take(3).joinToString {
+                                "%.2f".format(it)
+                            }.ifEmpty { "Not detected" }
+                        }"
+                    )
 
-                    Text("Potential SSL: ${
-                        fr.ssl.take(3).joinToString { "%.2f".format(it) }
-                            .ifEmpty { "Not detected" }
-                    }")
+                    Text(
+                        "Potential SSL: ${
+                            fr.ssl.take(3).joinToString {
+                                "%.2f".format(it)
+                            }.ifEmpty { "Not detected" }
+                        }"
+                    )
 
                     Text(
                         if (fr.signal == "WAIT") {
                             "No confirmed setup. Entry, stop and target are hidden until the conditions align."
                         } else {
                             "Entry: ${fr.entry?.let { "%.2f".format(it) } ?: "—"} • " +
-                            "Stop: ${fr.stop?.let { "%.2f".format(it) } ?: "—"} • " +
-                            "Target: ${fr.target?.let { "%.2f".format(it) } ?: "—"}"
+                                "Stop: ${fr.stop?.let { "%.2f".format(it) } ?: "—"} • " +
+                                "Target: ${fr.target?.let { "%.2f".format(it) } ?: "—"}"
                         }
                     )
 
@@ -387,24 +457,43 @@ fun App() {
 
                 item {
                     HorizontalDivider()
-                    Text("INDIAN MARKET", style = MaterialTheme.typography.titleMedium)
-                    Text("Planned watchlists: NIFTY 50 • NIFTY F&O • AI & Technology stocks • eligible stock F&O")
-                    Text("Indian live data is not connected in this build. Exchange-authorized data source and licensing are required.")
+
+                    Text(
+                        "INDIAN MARKET",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Text(
+                        "Planned watchlists: NIFTY 50 • NIFTY F&O • AI & Technology stocks • eligible stock F&O"
+                    )
+
+                    Text(
+                        "Indian live data is not connected in this build. Exchange-authorized data source and licensing are required."
+                    )
                 }
 
                 item {
                     HorizontalDivider()
+
                     Text("CoinSwitch Affiliate")
+
                     Button(
                         onClick = {
                             context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(affiliateUrl))
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(affiliateUrl)
+                                )
                             )
                         }
                     ) {
                         Text("Continue to CoinSwitch")
                     }
-                    Text("Affiliate link: ZUBQFCc", style = MaterialTheme.typography.bodySmall)
+
+                    Text(
+                        "Affiliate link: ZUBQFCc",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
 
                 item {
@@ -432,7 +521,9 @@ fun CandlestickChart(
     var yZoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
@@ -456,8 +547,14 @@ fun CandlestickChart(
                 .pointerInput(data, analysis) {
                     detectTransformGestures { _, panChange, zoomChange, _ ->
                         pan = Offset(
-                            (pan.x + panChange.x).coerceIn(-size.width * 4f, size.width * 4f),
-                            (pan.y + panChange.y).coerceIn(-size.height * 4f, size.height * 4f)
+                            (pan.x + panChange.x).coerceIn(
+                                -size.width * 4f,
+                                size.width * 4f
+                            ),
+                            (pan.y + panChange.y).coerceIn(
+                                -size.height * 4f,
+                                size.height * 4f
+                            )
                         )
                     }
                 }
@@ -472,7 +569,12 @@ fun CandlestickChart(
 
             for (i in 0..4) {
                 val yy = top + (bottom - top) * i / 4f
-                drawLine(grid, Offset(left, yy), Offset(right, yy), 0.8.dp.toPx())
+                drawLine(
+                    grid,
+                    Offset(left, yy),
+                    Offset(right, yy),
+                    0.8.dp.toPx()
+                )
             }
 
             drawLine(
@@ -487,33 +589,58 @@ fun CandlestickChart(
 
             val rawMin = cs.minOf { it.low }
             val rawMax = cs.maxOf { it.high }
-            val rawRange = (rawMax - rawMin).takeIf { it > 0.0 } ?: 1.0
+            val rawRange = (rawMax - rawMin)
+                .takeIf { it > 0.0 } ?: 1.0
 
             val nearby = (analysis.bsl + analysis.ssl).filter {
                 it.isFinite() &&
-                it in (rawMin - rawRange * 0.08)..(rawMax + rawRange * 0.08)
+                    it in (rawMin - rawRange * 0.08)..(rawMax + rawRange * 0.08)
             }
 
-            val minPrice = minOf(rawMin, nearby.minOrNull() ?: rawMin)
-            val maxPrice = maxOf(rawMax, nearby.maxOrNull() ?: rawMax)
-            val range = (maxPrice - minPrice).takeIf { it > 0.0 } ?: 1.0
+            val minPrice = minOf(
+                rawMin,
+                nearby.minOrNull() ?: rawMin
+            )
+
+            val maxPrice = maxOf(
+                rawMax,
+                nearby.maxOrNull() ?: rawMax
+            )
+
+            val range = (maxPrice - minPrice)
+                .takeIf { it > 0.0 } ?: 1.0
 
             val maxVol = cs.maxOf { it.volume }.coerceAtLeast(1.0)
             val slot = (right - left) / cs.size
-            val candleWidth = (slot * 0.72f).coerceIn(3.dp.toPx(), 14.dp.toPx())
+            val candleWidth = (slot * 0.72f)
+                .coerceIn(3.dp.toPx(), 14.dp.toPx())
 
             fun baseY(price: Double): Float {
-                return bottom - (((price - minPrice) / range).toFloat() * (bottom - top))
+                return bottom -
+                    (((price - minPrice) / range).toFloat() *
+                        (bottom - top))
             }
 
-            fun dataX(index: Int): Float = left + slot * (index + 0.5f)
+            fun dataX(index: Int): Float {
+                return left + slot * (index + 0.5f)
+            }
 
-            // Candles and volume share the same Canvas and background.
             drawContext.canvas.save()
-            drawContext.canvas.clipRect(left, top, right, size.height - 2.dp.toPx())
+
+            drawContext.canvas.clipRect(
+                left,
+                top,
+                right,
+                size.height - 2.dp.toPx()
+            )
 
             drawContext.transform.translate(pan.x, pan.y)
-            drawContext.transform.scale(xZoom, yZoom, Offset(left, bottom))
+
+            drawContext.transform.scale(
+                xZoom,
+                yZoom,
+                Offset(left, bottom)
+            )
 
             cs.forEachIndexed { i, c ->
                 val x = dataX(i)
@@ -532,7 +659,10 @@ fun CandlestickChart(
                 drawRect(
                     color,
                     Offset(x - candleWidth / 2, bodyTop),
-                    Size(candleWidth, (bodyBottom - bodyTop).coerceAtLeast(2.5f))
+                    Size(
+                        candleWidth,
+                        (bodyBottom - bodyTop).coerceAtLeast(2.5f)
+                    )
                 )
 
                 val vh = (c.volume / maxVol).toFloat() *
@@ -540,13 +670,19 @@ fun CandlestickChart(
 
                 drawRect(
                     color.copy(alpha = 0.32f),
-                    Offset(x - candleWidth / 2, size.height - vh - 4.dp.toPx()),
+                    Offset(
+                        x - candleWidth / 2,
+                        size.height - vh - 4.dp.toPx()
+                    ),
                     Size(candleWidth, vh.coerceAtLeast(1f))
                 )
             }
 
             val engineWindow = minOf(data.size, 180)
-            val indexOffset = maxOf(0, engineWindow - minOf(data.size, 60))
+            val indexOffset = maxOf(
+                0,
+                engineWindow - minOf(data.size, 60)
+            )
 
             fun drawTrend(
                 line: TrendLine?,
@@ -556,7 +692,11 @@ fun CandlestickChart(
                 if (line == null) return
 
                 val from = maxOf(line.start.index, indexOffset)
-                val to = minOf(line.end.index, indexOffset + cs.lastIndex)
+                val to = minOf(
+                    line.end.index,
+                    indexOffset + cs.lastIndex
+                )
+
                 if (from >= to) return
 
                 val a = from - indexOffset
@@ -566,7 +706,9 @@ fun CandlestickChart(
                     androidx.compose.ui.graphics.PathEffect.dashPathEffect(
                         floatArrayOf(7.dp.toPx(), 5.dp.toPx())
                     )
-                } else null
+                } else {
+                    null
+                }
 
                 drawLine(
                     color,
@@ -577,29 +719,50 @@ fun CandlestickChart(
                 )
             }
 
-            drawTrend(analysis.originalSupport, Color(0xFF2962FF).copy(alpha = 0.65f), true)
-            drawTrend(analysis.originalResistance, Color(0xFFFF9800).copy(alpha = 0.65f), true)
+            drawTrend(
+                analysis.originalSupport,
+                Color(0xFF2962FF).copy(alpha = 0.65f),
+                true
+            )
+
+            drawTrend(
+                analysis.originalResistance,
+                Color(0xFFFF9800).copy(alpha = 0.65f),
+                true
+            )
+
             drawTrend(analysis.supportLine, up)
             drawTrend(analysis.resistanceLine, down)
 
             val current = cs.last().close
-            val above = analysis.bsl.filter { it > current }.sorted().take(2)
-            val below = analysis.ssl.filter { it < current }.sortedDescending().take(2)
+
+            val above = analysis.bsl
+                .filter { it > current }
+                .sorted()
+                .take(2)
+
+            val below = analysis.ssl
+                .filter { it < current }
+                .sortedDescending()
+                .take(2)
 
             (
                 above.map { it to Color(0xFFFF9800) } +
-                below.map { it to Color(0xFF2962FF) }
-            ).forEach { (level, color) ->
+                    below.map { it to Color(0xFF2962FF) }
+                ).forEach { (level, color) ->
+
                 if (level in minPrice..maxPrice) {
                     val yy = baseY(level)
+
                     drawLine(
                         color.copy(alpha = 0.75f),
                         Offset(left, yy),
                         Offset(right, yy),
                         1.2.dp.toPx(),
-                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                            floatArrayOf(5.dp.toPx(), 5.dp.toPx())
-                        )
+                        pathEffect = androidx.compose.ui.graphics.PathEffect
+                            .dashPathEffect(
+                                floatArrayOf(5.dp.toPx(), 5.dp.toPx())
+                            )
                     )
                 }
             }
@@ -607,7 +770,6 @@ fun CandlestickChart(
             drawContext.canvas.restore()
         }
 
-        // Independent X-axis zoom handle
         Box(
             Modifier
                 .fillMaxWidth()
@@ -615,8 +777,10 @@ fun CandlestickChart(
                 .pointerInput(Unit) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        xZoom = (xZoom + drag.x / size.width * 2.5f)
-                            .coerceIn(0.65f, 8f)
+
+                        xZoom = (
+                            xZoom + drag.x / size.width * 2.5f
+                        ).coerceIn(0.65f, 8f)
                     }
                 },
             contentAlignment = Alignment.Center
@@ -628,7 +792,6 @@ fun CandlestickChart(
             )
         }
 
-        // Independent Y-axis zoom handle
         Box(
             Modifier
                 .fillMaxWidth()
@@ -636,8 +799,10 @@ fun CandlestickChart(
                 .pointerInput(Unit) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        yZoom = (yZoom - drag.y / size.height * 2.5f)
-                            .coerceIn(0.65f, 8f)
+
+                        yZoom = (
+                            yZoom - drag.y / size.height * 2.5f
+                        ).coerceIn(0.65f, 8f)
                     }
                 },
             contentAlignment = Alignment.Center
@@ -654,338 +819,5 @@ fun CandlestickChart(
             style = MaterialTheme.typography.bodySmall,
             color = Color(0xFF7AA7FF)
         )
-    }
-}
-
-
-/**
- * Customer journey preview for MARKETPULSE AI.
- * This is a UI-only demonstration: it does not collect money, verify a payment,
- * activate a paid entitlement, or confirm a CoinSwitch account connection.
- */
-private enum class CustomerFlowStep {
-    MEMBERSHIP,
-    PAYMENT,
-    PAYMENT_DEMO_SUCCESS,
-    COINSWITCH,
-    DASHBOARD
-}
-
-@Composable
-private fun MarketPulseCustomerFlow(
-    openDashboard: @Composable () -> Unit
-) {
-    var step by remember { mutableStateOf(CustomerFlowStep.MEMBERSHIP) }
-    var selectedPlan by remember { mutableStateOf(0) }
-    var selectedPayment by remember { mutableStateOf("Google Pay") }
-
-    val plans = listOf(
-        Triple("Monthly", "₹3,500", "30 days"),
-        Triple("6 Months", "₹15,000", "180 days"),
-        Triple("Yearly", "₹25,000", "365 days"),
-        Triple("Lifetime", "₹45,000", "One-time")
-    )
-
-    val colors = darkColorScheme(
-        primary = Color(0xFF55D6BE),
-        secondary = Color(0xFF7AA7FF),
-        background = Color(0xFF0B1220),
-        surface = Color(0xFF111C2E),
-        onBackground = Color(0xFFE8EEF8),
-        onSurface = Color(0xFFE8EEF8)
-    )
-
-    val plan = plans[selectedPlan]
-    val affiliateUrl = "https://coinswitch.co/pro/signup?code=ZUBQFCc"
-    val context = LocalContext.current
-
-    MaterialTheme(colorScheme = colors) {
-        when (step) {
-            CustomerFlowStep.DASHBOARD -> openDashboard()
-
-            CustomerFlowStep.MEMBERSHIP -> Scaffold(
-                containerColor = colors.background
-            ) { padding ->
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)
-                ) {
-                    item {
-                        Text(
-                            "MARKETPULSE AI",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = colors.primary
-                        )
-                        Text(
-                            "MEMBERSHIP ACCESS",
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            "Choose a plan to explore the customer experience.",
-                            color = colors.secondary
-                        )
-                    }
-
-                    items(plans.size) { index ->
-                        val item = plans[index]
-                        Card(
-                            onClick = { selectedPlan = index },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(15.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (selectedPlan == index)
-                                    Color(0xFF173B43) else colors.surface
-                            ),
-                            border = if (selectedPlan == index)
-                                androidx.compose.foundation.BorderStroke(1.dp, colors.primary)
-                            else null
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        item.first,
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(item.third, color = colors.secondary)
-                                }
-                                Text(
-                                    item.second,
-                                    color = colors.primary,
-                                    style = MaterialTheme.typography.titleLarge
-                                )
-                            }
-                        }
-                    }
-
-                    item {
-                        Button(
-                            onClick = { step = CustomerFlowStep.PAYMENT },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Continue • ${plan.second}")
-                        }
-                        Text(
-                            "Preview only — no payment is collected on this screen.",
-                            color = Color(0xFFFFC16B),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-
-            CustomerFlowStep.PAYMENT -> Scaffold(
-                containerColor = colors.background
-            ) { padding ->
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)
-                ) {
-                    item {
-                        Text(
-                            "PAYMENT METHOD",
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = colors.surface
-                            )
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text("${plan.first} Membership")
-                                    Text(plan.third, color = colors.secondary)
-                                }
-                                Text(
-                                    plan.second,
-                                    color = colors.primary,
-                                    style = MaterialTheme.typography.titleLarge
-                                )
-                            }
-                        }
-                        Text("Choose UPI app", color = colors.secondary)
-                    }
-
-                    items(listOf("Google Pay", "PhonePe", "Paytm", "Other UPI").size) { index ->
-                        val methods = listOf(
-                            "Google Pay",
-                            "PhonePe",
-                            "Paytm",
-                            "Other UPI"
-                        )
-                        val method = methods[index]
-
-                        Card(
-                            onClick = { selectedPayment = method },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (selectedPayment == method)
-                                    Color(0xFF173B43) else colors.surface
-                            ),
-                            border = if (selectedPayment == method)
-                                androidx.compose.foundation.BorderStroke(1.dp, colors.primary)
-                            else null
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = selectedPayment == method,
-                                    onClick = { selectedPayment = method }
-                                )
-                                Text(method)
-                            }
-                        }
-                    }
-
-                    item {
-                        Button(
-                            onClick = {
-                                step = CustomerFlowStep.PAYMENT_DEMO_SUCCESS
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Preview $selectedPayment payment")
-                        }
-
-                        Text(
-                            "Demo navigation only. No UPI app is launched and no money is charged.",
-                            color = Color(0xFFFFC16B),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-
-                        OutlinedButton(
-                            onClick = { step = CustomerFlowStep.MEMBERSHIP },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Back")
-                        }
-                    }
-                }
-            }
-
-            CustomerFlowStep.PAYMENT_DEMO_SUCCESS -> Scaffold(
-                containerColor = colors.background
-            ) { padding ->
-                Column(
-                    Modifier.fillMaxSize().padding(padding).padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(
-                        "PAYMENT SUCCESSFUL",
-                        color = colors.primary,
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFF17352F)
-                        )
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Text(
-                                "✓ Demo payment confirmation",
-                                color = colors.primary
-                            )
-                            Text("${plan.first} • ${plan.second}")
-                            Text(
-                                "This is a simulated screen only. No payment was made and membership is not activated.",
-                                color = Color(0xFFFFD28A),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = { step = CustomerFlowStep.COINSWITCH },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Continue to CoinSwitch screen")
-                    }
-
-                    OutlinedButton(
-                        onClick = { step = CustomerFlowStep.PAYMENT },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Back to payment")
-                    }
-                }
-            }
-
-            CustomerFlowStep.COINSWITCH -> Scaffold(
-                containerColor = colors.background
-            ) { padding ->
-                Column(
-                    Modifier.fillMaxSize().padding(padding).padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(
-                        "COINSWITCH ONBOARDING",
-                        color = colors.primary,
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-
-                    Text(
-                        "Continue using the CoinSwitch referral link. Account creation and connection are completed on CoinSwitch, not verified by this preview."
-                    )
-
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = colors.surface
-                        )
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                "CoinSwitch",
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            Text(
-                                "Crypto exchange • Referral onboarding",
-                                color = colors.secondary
-                            )
-                            Button(
-                                onClick = {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse(affiliateUrl)
-                                        )
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Open CoinSwitch")
-                            }
-                        }
-                    }
-
-                    Button(
-                        onClick = { step = CustomerFlowStep.DASHBOARD },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Open Trading Dashboard (Preview)")
-                    }
-
-                    OutlinedButton(
-                        onClick = { step = CustomerFlowStep.MEMBERSHIP },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Restart customer journey")
-                    }
-                }
-            }
-        }
     }
 }
