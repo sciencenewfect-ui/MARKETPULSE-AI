@@ -35,14 +35,18 @@ fun AuthGate(
     var status by remember { mutableStateOf("inactive") }
     var plan by remember { mutableStateOf("none") }
     var message by remember { mutableStateOf("") }
+    var reloadKey by remember { mutableIntStateOf(0) }
 
     val primary = Color(0xFF55D6BE)
     val background = Color(0xFF0B1220)
 
+    // Firebase Login State Listener
     DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener {
-            user = it.currentUser
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            user = firebaseAuth.currentUser
             profileReady = false
+            status = "inactive"
+            plan = "none"
             message = ""
         }
 
@@ -53,20 +57,43 @@ fun AuthGate(
         }
     }
 
-    LaunchedEffect(user?.uid) {
-        val currentUser = user ?: return@LaunchedEffect
+    // Live Firestore Membership Listener
+    DisposableEffect(user?.uid, reloadKey) {
+        val currentUser = user
 
-        loading = true
-        profileReady = false
+        if (currentUser == null) {
+            profileReady = false
+            loading = false
+            onDispose { }
+        } else {
+            profileReady = false
+            loading = true
+            message = ""
 
-        val document = db.collection("users")
-            .document(currentUser.uid)
+            val document = db.collection("users")
+                .document(currentUser.uid)
 
-        document.get()
-            .addOnSuccessListener { snapshot ->
+            var creatingProfile = false
+
+            val registration = document.addSnapshotListener { snapshot, error ->
+
+                if (error != null) {
+                    message = "Profile loading failed: ${error.localizedMessage}"
+                    loading = false
+                    profileReady = false
+                    return@addSnapshotListener
+                }
+
+                if (snapshot == null) {
+                    message = "Unable to load membership profile."
+                    loading = false
+                    profileReady = false
+                    return@addSnapshotListener
+                }
 
                 if (snapshot.exists()) {
                     status = snapshot.getString("subscriptionStatus")
+                        ?.lowercase()
                         ?: "inactive"
 
                     plan = snapshot.getString("plan")
@@ -74,30 +101,29 @@ fun AuthGate(
 
                     profileReady = true
                     loading = false
+                    message = ""
 
-                } else {
+                } else if (!creatingProfile) {
+                    creatingProfile = true
+
                     val initialData = mapOf(
                         "subscriptionStatus" to "inactive",
                         "plan" to "none"
                     )
 
                     document.set(initialData)
-                        .addOnSuccessListener {
-                            status = "inactive"
-                            plan = "none"
-                            profileReady = true
+                        .addOnFailureListener { exception ->
+                            message = "Profile creation failed: ${exception.localizedMessage}"
                             loading = false
-                        }
-                        .addOnFailureListener { error ->
-                            message = "Profile creation failed: ${error.message}"
-                            loading = false
+                            profileReady = false
                         }
                 }
             }
-            .addOnFailureListener { error ->
-                message = "Profile loading failed: ${error.message}"
-                loading = false
+
+            onDispose {
+                registration.remove()
             }
+        }
     }
 
     MaterialTheme(
@@ -109,183 +135,215 @@ fun AuthGate(
             onSurface = Color.White
         )
     ) {
-        if (user != null && profileReady) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "MARKETPULSE AI",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = primary
-                    )
+        val currentUser = user
 
-                    TextButton(
-                        onClick = {
-                            auth.signOut()
-                            profileReady = false
-                        }
-                    ) {
-                        Text("Logout")
-                    }
-                }
-
+        when {
+            currentUser != null && profileReady -> {
                 onAuthenticated(
-                    user!!.uid,
-                    user!!.email ?: "",
+                    currentUser.uid,
+                    currentUser.email ?: "",
                     status,
                     plan
                 )
             }
 
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    "MARKETPULSE AI",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = primary
-                )
-
-                Text(
-                    "LIVE MARKET INTELLIGENCE",
-                    color = Color(0xFF7AA7FF)
-                )
-
-                Spacer(Modifier.height(30.dp))
-
-                Text(
-                    if (isSignup) "CREATE ACCOUNT" else "WELCOME BACK",
-                    style = MaterialTheme.typography.titleLarge
-                )
-
-                Spacer(Modifier.height(18.dp))
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email Address") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                Button(
-                    onClick = {
-                        if (email.isBlank() ||
-                            password.length < 6
-                        ) {
-                            message = "Enter a valid email and password (minimum 6 characters)."
-                        } else {
-                            loading = true
-                            message = ""
-
-                            val task = if (isSignup) {
-                                auth.createUserWithEmailAndPassword(
-                                    email.trim(),
-                                    password
-                                )
-                            } else {
-                                auth.signInWithEmailAndPassword(
-                                    email.trim(),
-                                    password
-                                )
-                            }
-
-                            task.addOnCompleteListener { result ->
-                                loading = false
-
-                                if (!result.isSuccessful) {
-                                    message = result.exception?.localizedMessage
-                                        ?: "Authentication failed."
-                                }
-                            }
-                        }
-                    },
-                    enabled = !loading,
-                    modifier = Modifier.fillMaxWidth()
+            currentUser != null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        if (isSignup) "Create Account"
-                        else "Login"
+                        "MARKETPULSE AI",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = primary
                     )
-                }
 
-                TextButton(
-                    onClick = {
-                        isSignup = !isSignup
-                        message = ""
+                    Spacer(Modifier.height(24.dp))
+
+                    if (loading) {
+                        CircularProgressIndicator(color = primary)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Loading your membership...")
                     }
+
+                    if (message.isNotBlank()) {
+                        Text(
+                            message,
+                            color = Color(0xFFFFB86B)
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Button(
+                            onClick = {
+                                message = ""
+                                reloadKey++
+                            }
+                        ) {
+                            Text("Retry")
+                        }
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    TextButton(
+                        onClick = {
+                            auth.signOut()
+                        }
+                    ) {
+                        Text("Logout")
+                    }
+                }
+            }
+
+            else -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        if (isSignup)
-                            "Already have an account? Login"
-                        else
-                            "New user? Create Account"
+                        "MARKETPULSE AI",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = primary
                     )
-                }
 
-                TextButton(
-                    onClick = {
-                        if (email.isBlank()) {
-                            message = "Enter your email address first."
-                        } else {
-                            loading = true
+                    Text(
+                        "LIVE MARKET INTELLIGENCE",
+                        color = Color(0xFF7AA7FF)
+                    )
 
-                            auth.sendPasswordResetEmail(email.trim())
-                                .addOnCompleteListener { result ->
+                    Spacer(Modifier.height(30.dp))
+
+                    Text(
+                        if (isSignup) "CREATE ACCOUNT"
+                        else "WELCOME BACK",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+
+                    Spacer(Modifier.height(18.dp))
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Email Address") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Button(
+                        onClick = {
+                            if (email.isBlank() ||
+                                !email.contains("@") ||
+                                password.length < 6
+                            ) {
+                                message = "Enter a valid email and password (minimum 6 characters)."
+                            } else {
+                                loading = true
+                                message = ""
+
+                                val task = if (isSignup) {
+                                    auth.createUserWithEmailAndPassword(
+                                        email.trim(),
+                                        password
+                                    )
+                                } else {
+                                    auth.signInWithEmailAndPassword(
+                                        email.trim(),
+                                        password
+                                    )
+                                }
+
+                                task.addOnCompleteListener { result ->
                                     loading = false
-                                    message = if (result.isSuccessful) {
-                                        "Password reset email sent."
-                                    } else {
-                                        result.exception?.localizedMessage
-                                            ?: "Could not send reset email."
+
+                                    if (!result.isSuccessful) {
+                                        message = result.exception?.localizedMessage
+                                            ?: "Authentication failed."
                                     }
                                 }
+                            }
+                        },
+                        enabled = !loading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (isSignup) "Create Account"
+                            else "Login"
+                        )
+                    }
+
+                    TextButton(
+                        onClick = {
+                            isSignup = !isSignup
+                            message = ""
                         }
-                    },
-                    enabled = !loading
-                ) {
-                    Text("Forgot Password?")
-                }
+                    ) {
+                        Text(
+                            if (isSignup)
+                                "Already have an account? Login"
+                            else
+                                "New user? Create Account"
+                        )
+                    }
 
-                if (loading) {
-                    CircularProgressIndicator(color = primary)
-                    Spacer(Modifier.height(10.dp))
-                    Text("Please wait...")
-                }
+                    TextButton(
+                        onClick = {
+                            if (email.isBlank()) {
+                                message = "Enter your email address first."
+                            } else {
+                                loading = true
+                                message = ""
 
-                if (message.isNotBlank()) {
-                    Text(
-                        message,
-                        color = Color(0xFFFFB86B)
-                    )
+                                auth.sendPasswordResetEmail(email.trim())
+                                    .addOnCompleteListener { result ->
+                                        loading = false
+
+                                        message = if (result.isSuccessful) {
+                                            "Password reset email sent."
+                                        } else {
+                                            result.exception?.localizedMessage
+                                                ?: "Could not send reset email."
+                                        }
+                                    }
+                            }
+                        },
+                        enabled = !loading
+                    ) {
+                        Text("Forgot Password?")
+                    }
+
+                    if (loading) {
+                        CircularProgressIndicator(color = primary)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Please wait...")
+                    }
+
+                    if (message.isNotBlank()) {
+                        Text(
+                            message,
+                            color = Color(0xFFFFB86B)
+                        )
+                    }
                 }
             }
         }
@@ -323,23 +381,25 @@ fun InactiveMembershipScreen(
 
             Text("MEMBERSHIP ACCESS")
 
+            Spacer(Modifier.height(12.dp))
+
             Text("Account: $email")
-
             Text("Subscription: INACTIVE")
-
             Text("Current Plan: $plan")
 
             Spacer(Modifier.height(20.dp))
 
             Text(
                 "Your Trading Dashboard is locked. " +
-                "Your membership will become active after " +
-                "authorized payment verification."
+                    "Your membership will become active after " +
+                    "authorized payment verification."
             )
 
             Spacer(Modifier.height(20.dp))
 
-            Button(onClick = { auth.signOut() }) {
+            Button(
+                onClick = { auth.signOut() }
+            ) {
                 Text("Logout")
             }
         }
