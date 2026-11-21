@@ -291,3 +291,57 @@ fun AuthGate(
         }
     }
 }
+
+@Composable
+fun InactiveMembershipScreen(
+    email: String,
+    plan: String
+) {
+    val auth = FirebaseAuth.getInstance()
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF55D6BE),
+            background = Color(0xFF0B1220),
+            surface = Color(0xFF111C2E)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "MARKETPULSE AI",
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color(0xFF55D6BE)
+            )
+
+            Spacer(Modifier.height(25.dp))
+
+            Text("MEMBERSHIP ACCESS")
+
+            Text("Account: $email")
+
+            Text("Subscription: INACTIVE")
+
+            Text("Current Plan: $plan")
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                "Your Trading Dashboard is locked. " +
+                "Your membership will become active after " +
+                "authorized payment verification."
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            Button(onClick = { auth.signOut() }) {
+                Text("Logout")
+            }
+        }
+    }
+}
