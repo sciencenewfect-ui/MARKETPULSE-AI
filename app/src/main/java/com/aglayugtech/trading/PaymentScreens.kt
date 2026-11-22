@@ -1,6 +1,7 @@
 
 package com.aglayugtech.trading
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FieldValue
@@ -17,7 +19,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 private val PaymentBackground = Color(0xFF0B1220)
@@ -73,9 +74,7 @@ fun PaymentScreen(
     var success by remember { mutableStateOf(false) }
 
     MaterialTheme(colorScheme = PaymentTheme) {
-        Scaffold(
-            containerColor = PaymentBackground
-        ) { padding ->
+        Scaffold(containerColor = PaymentBackground) { padding ->
 
             LazyColumn(
                 modifier = Modifier
@@ -146,10 +145,8 @@ fun PaymentScreen(
                                 color = PaymentPrimary,
                                 style = MaterialTheme.typography.headlineSmall
                             )
-                            Text(
-                                plan.duration,
-                                color = PaymentMuted
-                            )
+                            Text(plan.duration, color = PaymentMuted)
+
                             if (selected) {
                                 Text(
                                     "✓ SELECTED",
@@ -194,10 +191,8 @@ fun PaymentScreen(
 
                             Spacer(Modifier.height(14.dp))
 
-                            androidx.compose.foundation.Image(
-                                painter = androidx.compose.ui.res.painterResource(
-                                    R.drawable.payment_qr
-                                ),
+                            Image(
+                                painter = painterResource(R.drawable.payment_qr),
                                 contentDescription = "UPI payment QR",
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -323,33 +318,23 @@ private data class PaymentRequest(
     val amount: Long,
     val utr: String,
     val status: String,
-    val createdAt: String
+    val createdAt: Long
 )
 
-private data class AdminStats(
-    val totalCustomers: Int = 0,
-    val activeMembers: Int = 0
+private data class CustomerRecord(
+    val uid: String,
+    val email: String,
+    val status: String,
+    val plan: String
 )
 
-private fun formatPaymentDate(value: Any?): String {
-    return try {
-        val date = when (value) {
-            is Timestamp -> value.toDate()
-            is Date -> value
-            else -> null
-        }
+private fun formatDate(time: Long): String {
+    if (time <= 0L) return "Date unavailable"
 
-        if (date == null) {
-            "Date unavailable"
-        } else {
-            SimpleDateFormat(
-                "dd MMM yyyy, hh:mm a",
-                Locale.getDefault()
-            ).format(date)
-        }
-    } catch (_: Exception) {
-        "Date unavailable"
-    }
+    return SimpleDateFormat(
+        "dd MMM yyyy, hh:mm a",
+        Locale.getDefault()
+    ).format(time)
 }
 
 @Composable
@@ -362,8 +347,8 @@ fun AdminPaymentScreen(
         mutableStateOf<List<PaymentRequest>>(emptyList())
     }
 
-    var stats by remember {
-        mutableStateOf(AdminStats())
+    var customers by remember {
+        mutableStateOf<List<CustomerRecord>>(emptyList())
     }
 
     var selectedFilter by remember {
@@ -387,7 +372,7 @@ fun AdminPaymentScreen(
     }
 
     DisposableEffect(db) {
-        var firstPaymentSnapshot = true
+        var firstSnapshot = true
         var previousPendingIds = emptySet<String>()
 
         val paymentListener: ListenerRegistration =
@@ -407,6 +392,8 @@ fun AdminPaymentScreen(
                         val uid = doc.getString("uid")
                             ?: return@mapNotNull null
 
+                        val timestamp = doc.getTimestamp("createdAt")
+
                         PaymentRequest(
                             id = doc.id,
                             uid = uid,
@@ -415,21 +402,17 @@ fun AdminPaymentScreen(
                             amount = doc.getLong("amount") ?: 0L,
                             utr = doc.getString("utr") ?: "",
                             status = doc.getString("status") ?: "unknown",
-                            createdAt = formatPaymentDate(
-                                doc.get("createdAt")
-                            )
+                            createdAt = timestamp?.toDate()?.time ?: 0L
                         )
                     }
 
                     val currentPendingIds = updatedRequests
-                        .filter {
-                            it.status.equals("pending", true)
-                        }
+                        .filter { it.status.equals("pending", true) }
                         .map { it.id }
                         .toSet()
 
-                    if (firstPaymentSnapshot) {
-                        firstPaymentSnapshot = false
+                    if (firstSnapshot) {
+                        firstSnapshot = false
                     } else {
                         val newIds = currentPendingIds - previousPendingIds
 
@@ -439,7 +422,7 @@ fun AdminPaymentScreen(
                             }
 
                             newRequestAlert = if (newest != null) {
-                                "NEW PAYMENT REQUEST: ${newest.email} • ₹${newest.amount}"
+                                "NEW REQUEST: ${newest.email} • ₹${newest.amount}"
                             } else {
                                 "You have a new payment request."
                             }
@@ -453,31 +436,37 @@ fun AdminPaymentScreen(
                     loading = false
                 }
 
-        val userListener: ListenerRegistration =
+        val customerListener: ListenerRegistration =
             db.collection("users")
                 .addSnapshotListener { snapshot, error ->
 
                     if (error != null) {
                         message = error.localizedMessage
-                            ?: "Unable to load customer statistics"
+                            ?: "Unable to load customer directory"
                         return@addSnapshotListener
                     }
 
-                    val users = snapshot?.documents ?: emptyList()
-
-                    stats = AdminStats(
-                        totalCustomers = users.size,
-                        activeMembers = users.count {
-                            it.getString("subscriptionStatus")
-                                .equals("active", true)
-                        }
-                    )
+                    customers = snapshot?.documents?.map { doc ->
+                        CustomerRecord(
+                            uid = doc.id,
+                            email = doc.getString("email") ?: "Email not synced yet",
+                            status = doc.getString("subscriptionStatus")
+                                ?: "inactive",
+                            plan = doc.getString("plan") ?: "none"
+                        )
+                    }?.sortedBy { it.email.lowercase() } ?: emptyList()
                 }
 
         onDispose {
             paymentListener.remove()
-            userListener.remove()
+            customerListener.remove()
         }
+    }
+
+    val totalCustomers = customers.size
+
+    val activeMembers = customers.count {
+        it.status.equals("active", true)
     }
 
     val pendingCount = requests.count {
@@ -529,24 +518,22 @@ fun AdminPaymentScreen(
 
                 Text(
                     "ADMIN CONTROL CENTER",
-                    color = PaymentSecondary,
-                    style = MaterialTheme.typography.labelLarge
+                    color = PaymentSecondary
                 )
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 if (newRequestAlert != null) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
                             containerColor = Color(0xFF49351B)
-                        ),
-                        shape = RoundedCornerShape(12.dp)
+                        )
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -556,16 +543,13 @@ fun AdminPaymentScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             TextButton(
-                                onClick = {
-                                    newRequestAlert = null
-                                }
+                                onClick = { newRequestAlert = null }
                             ) {
                                 Text("Dismiss")
                             }
                         }
                     }
-
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
 
                 Text(
@@ -577,78 +561,70 @@ fun AdminPaymentScreen(
                 Spacer(Modifier.height(8.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     AdminStatCard(
-                        title = "CUSTOMERS",
-                        value = stats.totalCustomers.toString(),
-                        modifier = Modifier.weight(1f)
+                        "CUSTOMERS",
+                        totalCustomers.toString(),
+                        Modifier.weight(1f)
                     )
                     AdminStatCard(
-                        title = "ACTIVE MEMBERS",
-                        value = stats.activeMembers.toString(),
-                        modifier = Modifier.weight(1f)
+                        "ACTIVE MEMBERS",
+                        activeMembers.toString(),
+                        Modifier.weight(1f)
                     )
                 }
 
                 Spacer(Modifier.height(8.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     AdminStatCard(
-                        title = "PENDING",
-                        value = pendingCount.toString(),
-                        modifier = Modifier.weight(1f),
-                        valueColor = PaymentWarning
+                        "PENDING",
+                        pendingCount.toString(),
+                        Modifier.weight(1f),
+                        PaymentWarning
                     )
                     AdminStatCard(
-                        title = "APPROVED",
-                        value = approvedCount.toString(),
-                        modifier = Modifier.weight(1f),
-                        valueColor = PaymentPrimary
+                        "APPROVED",
+                        approvedCount.toString(),
+                        Modifier.weight(1f),
+                        PaymentPrimary
                     )
                     AdminStatCard(
-                        title = "REJECTED",
-                        value = rejectedCount.toString(),
-                        modifier = Modifier.weight(1f),
-                        valueColor = PaymentDanger
+                        "REJECTED",
+                        rejectedCount.toString(),
+                        Modifier.weight(1f),
+                        PaymentDanger
                     )
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(14.dp))
 
                 Text(
-                    "CUSTOMER PAYMENT RECORDS",
+                    "PAYMENT RECORDS",
                     color = PaymentText,
                     fontWeight = FontWeight.Bold
                 )
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     listOf("Pending", "Approved", "Rejected", "All")
                         .forEach { filter ->
-
                             FilterChip(
                                 selected = selectedFilter == filter,
-                                onClick = {
-                                    selectedFilter = filter
-                                },
+                                onClick = { selectedFilter = filter },
                                 label = {
                                     Text(
                                         when (filter) {
-                                            "Pending" ->
-                                                "Pending ($pendingCount)"
-                                            "Approved" ->
-                                                "Approved ($approvedCount)"
-                                            "Rejected" ->
-                                                "Rejected ($rejectedCount)"
+                                            "Pending" -> "Pending ($pendingCount)"
+                                            "Approved" -> "Approved ($approvedCount)"
+                                            "Rejected" -> "Rejected ($rejectedCount)"
                                             else -> "All (${requests.size})"
                                         }
                                     )
@@ -665,115 +641,143 @@ fun AdminPaymentScreen(
                     )
                 }
 
-                if (loading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            color = PaymentPrimary
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (loading) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    color = PaymentPrimary
+                                )
+                            }
+                        }
+                    } else if (visibleRequests.isEmpty()) {
+                        item {
+                            Text(
+                                when (selectedFilter) {
+                                    "Pending" -> "No pending payment requests."
+                                    "Approved" -> "No approved requests yet."
+                                    "Rejected" -> "No rejected requests."
+                                    else -> "No payment records found."
+                                },
+                                modifier = Modifier.padding(vertical = 16.dp),
+                                color = PaymentMuted
+                            )
+                        }
+                    }
+
+                    items(
+                        visibleRequests,
+                        key = { it.id }
+                    ) { request ->
+                        AdminPaymentRequestCard(
+                            request = request,
+                            busy = busyId == request.id,
+                            anyBusy = busyId != null,
+                            onApprove = {
+                                busyId = request.id
+                                message = ""
+
+                                val batch = db.batch()
+
+                                val paymentRef = db.collection(
+                                    "paymentRequests"
+                                ).document(request.id)
+
+                                val userRef = db.collection(
+                                    "users"
+                                ).document(request.uid)
+
+                                batch.update(
+                                    paymentRef,
+                                    "status",
+                                    "approved"
+                                )
+
+                                batch.update(
+                                    userRef,
+                                    mapOf(
+                                        "subscriptionStatus" to "active",
+                                        "plan" to request.plan
+                                    )
+                                )
+
+                                batch.commit()
+                                    .addOnSuccessListener {
+                                        busyId = null
+                                        message =
+                                            "Membership activated for ${request.email}."
+                                    }
+                                    .addOnFailureListener { error ->
+                                        busyId = null
+                                        message =
+                                            "Approval failed: ${error.localizedMessage}"
+                                    }
+                            },
+                            onReject = {
+                                busyId = request.id
+                                message = ""
+
+                                db.collection("paymentRequests")
+                                    .document(request.id)
+                                    .update("status", "rejected")
+                                    .addOnSuccessListener {
+                                        busyId = null
+                                        message = "Payment request rejected."
+                                    }
+                                    .addOnFailureListener { error ->
+                                        busyId = null
+                                        message =
+                                            "Reject failed: ${error.localizedMessage}"
+                                    }
+                            }
                         )
                     }
-                } else if (visibleRequests.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
+
+                    item {
+                        HorizontalDivider(
+                            color = Color(0xFF34445E)
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
                         Text(
-                            when (selectedFilter) {
-                                "Pending" -> "No pending payment requests."
-                                "Approved" -> "No approved requests yet."
-                                "Rejected" -> "No rejected requests."
-                                else -> "No payment records found."
-                            },
+                            "CUSTOMER DIRECTORY",
+                            color = PaymentPrimary,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            "All registered customer accounts: ${customers.size}",
                             color = PaymentMuted
                         )
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentPadding = PaddingValues(
-                            bottom = 20.dp,
-                            top = 8.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            visibleRequests,
-                            key = { it.id }
-                        ) { request ->
 
-                            AdminPaymentRequestCard(
-                                request = request,
-                                busy = busyId == request.id,
-                                anyBusy = busyId != null,
-                                onApprove = {
-                                    busyId = request.id
-                                    message = ""
-
-                                    val batch = db.batch()
-
-                                    val paymentRef = db.collection(
-                                        "paymentRequests"
-                                    ).document(request.id)
-
-                                    val userRef = db.collection(
-                                        "users"
-                                    ).document(request.uid)
-
-                                    batch.update(
-                                        paymentRef,
-                                        "status",
-                                        "approved"
-                                    )
-
-                                    batch.update(
-                                        userRef,
-                                        mapOf(
-                                            "subscriptionStatus" to "active",
-                                            "plan" to request.plan
-                                        )
-                                    )
-
-                                    batch.commit()
-                                        .addOnSuccessListener {
-                                            busyId = null
-                                            message =
-                                                "Approved. Membership activated for ${request.email}."
-                                            newRequestAlert = null
-                                        }
-                                        .addOnFailureListener { error ->
-                                            busyId = null
-                                            message =
-                                                "Approval failed: ${error.localizedMessage}"
-                                        }
-                                },
-                                onReject = {
-                                    busyId = request.id
-                                    message = ""
-
-                                    db.collection("paymentRequests")
-                                        .document(request.id)
-                                        .update("status", "rejected")
-                                        .addOnSuccessListener {
-                                            busyId = null
-                                            message =
-                                                "Payment request rejected."
-                                        }
-                                        .addOnFailureListener { error ->
-                                            busyId = null
-                                            message =
-                                                "Reject failed: ${error.localizedMessage}"
-                                        }
-                                }
+                    if (customers.isEmpty()) {
+                        item {
+                            Text(
+                                "No customer profiles found.",
+                                color = PaymentMuted
                             )
                         }
+                    }
+
+                    items(
+                        customers,
+                        key = { "customer_${it.uid}" }
+                    ) { customer ->
+                        CustomerDirectoryCard(customer)
                     }
                 }
             }
@@ -811,6 +815,55 @@ private fun AdminStatCard(
                 color = valueColor,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun CustomerDirectoryCard(
+    customer: CustomerRecord
+) {
+    val active = customer.status.equals("active", true)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = PaymentSurface
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                customer.email,
+                color = PaymentText,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                "Membership: ${customer.status.uppercase()}",
+                color = if (active) PaymentPrimary else PaymentWarning,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                "Plan: ${customer.plan.uppercase()}",
+                color = PaymentSecondary
+            )
+
+            Text(
+                "Customer UID:",
+                color = PaymentMuted,
+                style = MaterialTheme.typography.labelSmall
+            )
+
+            Text(
+                customer.uid,
+                color = PaymentMuted,
+                style = MaterialTheme.typography.bodySmall
             )
         }
     }
@@ -861,7 +914,7 @@ private fun AdminPaymentRequestCard(
             )
             Text("UTR: ${request.utr}", color = PaymentText)
             Text(
-                "Submitted: ${request.createdAt}",
+                "Submitted: ${formatDate(request.createdAt)}",
                 color = PaymentMuted,
                 style = MaterialTheme.typography.bodySmall
             )
