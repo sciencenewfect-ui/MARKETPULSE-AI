@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -30,6 +31,7 @@ fun AuthGate(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isSignup by remember { mutableStateOf(false) }
+    var showPassword by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var profileReady by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("inactive") }
@@ -39,8 +41,24 @@ fun AuthGate(
 
     val primary = Color(0xFF55D6BE)
     val background = Color(0xFF0B1220)
+    val surface = Color(0xFF111C2E)
+    val textColor = Color(0xFFE8EEF8)
 
-    // Firebase Login State Listener
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = textColor,
+        unfocusedTextColor = textColor,
+        disabledTextColor = Color.Gray,
+        focusedContainerColor = surface,
+        unfocusedContainerColor = surface,
+        focusedBorderColor = primary,
+        unfocusedBorderColor = Color(0xFF718096),
+        focusedLabelColor = primary,
+        unfocusedLabelColor = Color.LightGray,
+        cursorColor = primary,
+        focusedTrailingIconColor = primary,
+        unfocusedTrailingIconColor = primary
+    )
+
     DisposableEffect(auth) {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             user = firebaseAuth.currentUser
@@ -57,7 +75,6 @@ fun AuthGate(
         }
     }
 
-    // Live Firestore Membership Listener
     DisposableEffect(user?.uid, reloadKey) {
         val currentUser = user
 
@@ -93,11 +110,9 @@ fun AuthGate(
 
                 if (snapshot.exists()) {
                     status = snapshot.getString("subscriptionStatus")
-                        ?.lowercase()
-                        ?: "inactive"
+                        ?.lowercase() ?: "inactive"
 
-                    plan = snapshot.getString("plan")
-                        ?: "none"
+                    plan = snapshot.getString("plan") ?: "none"
 
                     profileReady = true
                     loading = false
@@ -130,9 +145,9 @@ fun AuthGate(
         colorScheme = darkColorScheme(
             primary = primary,
             background = background,
-            surface = Color(0xFF111C2E),
-            onBackground = Color.White,
-            onSurface = Color.White
+            surface = surface,
+            onBackground = textColor,
+            onSurface = textColor
         )
     ) {
         val currentUser = user
@@ -166,15 +181,11 @@ fun AuthGate(
                     if (loading) {
                         CircularProgressIndicator(color = primary)
                         Spacer(Modifier.height(12.dp))
-                        Text("Loading your membership...")
+                        Text("Loading your membership...", color = textColor)
                     }
 
                     if (message.isNotBlank()) {
-                        Text(
-                            message,
-                            color = Color(0xFFFFB86B)
-                        )
-
+                        Text(message, color = Color(0xFFFFB86B))
                         Spacer(Modifier.height(12.dp))
 
                         Button(
@@ -190,9 +201,7 @@ fun AuthGate(
                     Spacer(Modifier.height(20.dp))
 
                     TextButton(
-                        onClick = {
-                            auth.signOut()
-                        }
+                        onClick = { auth.signOut() }
                     ) {
                         Text("Logout")
                     }
@@ -222,9 +231,9 @@ fun AuthGate(
                     Spacer(Modifier.height(30.dp))
 
                     Text(
-                        if (isSignup) "CREATE ACCOUNT"
-                        else "WELCOME BACK",
-                        style = MaterialTheme.typography.titleLarge
+                        if (isSignup) "CREATE ACCOUNT" else "WELCOME BACK",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = textColor
                     )
 
                     Spacer(Modifier.height(18.dp))
@@ -234,25 +243,44 @@ fun AuthGate(
                         onValueChange = { email = it },
                         label = { Text("Email Address") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors
                     )
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
                         label = { Text("Password") },
-                        visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = if (showPassword) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            TextButton(
+                                onClick = {
+                                    showPassword = !showPassword
+                                }
+                            ) {
+                                Text(
+                                    if (showPassword) "Hide" else "Show",
+                                    color = primary
+                                )
+                            }
+                        },
+                        colors = fieldColors
                     )
 
                     Spacer(Modifier.height(16.dp))
 
                     Button(
                         onClick = {
-                            if (email.isBlank() ||
+                            if (
+                                email.isBlank() ||
                                 !email.contains("@") ||
                                 password.length < 6
                             ) {
@@ -287,8 +315,7 @@ fun AuthGate(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (isSignup) "Create Account"
-                            else "Login"
+                            if (isSignup) "Create Account" else "Login"
                         )
                     }
 
@@ -296,6 +323,7 @@ fun AuthGate(
                         onClick = {
                             isSignup = !isSignup
                             message = ""
+                            showPassword = false
                         }
                     ) {
                         Text(
@@ -335,7 +363,7 @@ fun AuthGate(
                     if (loading) {
                         CircularProgressIndicator(color = primary)
                         Spacer(Modifier.height(10.dp))
-                        Text("Please wait...")
+                        Text("Please wait...", color = textColor)
                     }
 
                     if (message.isNotBlank()) {
