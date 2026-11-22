@@ -1,7 +1,6 @@
 
 package com.aglayugtech.trading
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,11 +10,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.Timestamp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val PaymentBackground = Color(0xFF0B1220)
 private val PaymentSurface = Color(0xFF111C2E)
@@ -24,6 +27,7 @@ private val PaymentSecondary = Color(0xFF7AA7FF)
 private val PaymentText = Color(0xFFE8EEF8)
 private val PaymentMuted = Color(0xFFAAB6CC)
 private val PaymentWarning = Color(0xFFFFC16B)
+private val PaymentDanger = Color(0xFFFF7185)
 
 private val PaymentTheme = darkColorScheme(
     primary = PaymentPrimary,
@@ -58,32 +62,17 @@ fun PaymentScreen(
     email: String,
     onBack: () -> Unit
 ) {
-    val db = remember {
-        FirebaseFirestore.getInstance()
-    }
+    val db = remember { FirebaseFirestore.getInstance() }
 
     var selectedPlan by remember {
         mutableStateOf(membershipPlans.first())
     }
-
-    var utr by remember {
-        mutableStateOf("")
-    }
-
-    var message by remember {
-        mutableStateOf("")
-    }
-
-    var submitting by remember {
-        mutableStateOf(false)
-    }
-
-    var success by remember {
-        mutableStateOf(false)
-    }
+    var utr by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    var success by remember { mutableStateOf(false) }
 
     MaterialTheme(colorScheme = PaymentTheme) {
-
         Scaffold(
             containerColor = PaymentBackground
         ) { padding ->
@@ -95,14 +84,10 @@ fun PaymentScreen(
                     .padding(horizontal = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
-
                 item {
-
                     TextButton(onClick = onBack) {
                         Text("← Logout")
                     }
-
-                    Spacer(Modifier.height(8.dp))
 
                     Text(
                         "MARKETPULSE AI",
@@ -113,16 +98,12 @@ fun PaymentScreen(
 
                     Text(
                         "PREMIUM MEMBERSHIP",
-                        color = PaymentSecondary,
-                        style = MaterialTheme.typography.labelLarge
+                        color = PaymentSecondary
                     )
-
-                    Spacer(Modifier.height(8.dp))
 
                     Text(
                         "Choose Your Membership",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = PaymentText
+                        style = MaterialTheme.typography.titleLarge
                     )
 
                     Text(
@@ -133,7 +114,6 @@ fun PaymentScreen(
                 }
 
                 items(membershipPlans) { plan ->
-
                     val selected = selectedPlan.id == plan.id
 
                     Card(
@@ -151,41 +131,25 @@ fun PaymentScreen(
                             } else {
                                 PaymentSurface
                             }
-                        ),
-                        border = if (selected) {
-                            androidx.compose.foundation.BorderStroke(
-                                1.5.dp,
-                                PaymentPrimary
-                            )
-                        } else {
-                            null
-                        }
+                        )
                     ) {
-
                         Column(
                             Modifier.padding(18.dp),
-                            verticalArrangement =
-                                Arrangement.spacedBy(5.dp)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-
                             Text(
                                 plan.title,
-                                color = PaymentText,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleLarge
+                                fontWeight = FontWeight.Bold
                             )
-
                             Text(
                                 "₹${plan.amount}",
                                 color = PaymentPrimary,
                                 style = MaterialTheme.typography.headlineSmall
                             )
-
                             Text(
                                 plan.duration,
                                 color = PaymentMuted
                             )
-
                             if (selected) {
                                 Text(
                                     "✓ SELECTED",
@@ -198,10 +162,7 @@ fun PaymentScreen(
                 }
 
                 item {
-
-                    HorizontalDivider(
-                        color = Color(0xFF34445E)
-                    )
+                    HorizontalDivider(color = Color(0xFF34445E))
 
                     Text(
                         "SCAN QR AND PAY",
@@ -217,20 +178,13 @@ fun PaymentScreen(
                         ),
                         shape = RoundedCornerShape(18.dp)
                     ) {
-
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(16.dp),
-                            horizontalAlignment =
-                                Alignment.CenterHorizontally
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-
-                            Text(
-                                "Selected Plan: ${selectedPlan.title}",
-                                color = PaymentText
-                            )
-
+                            Text("Selected Plan: ${selectedPlan.title}")
                             Text(
                                 "Amount: ₹${selectedPlan.amount}",
                                 color = PaymentPrimary,
@@ -240,11 +194,11 @@ fun PaymentScreen(
 
                             Spacer(Modifier.height(14.dp))
 
-                            Image(
-                                painter = painterResource(
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(
                                     R.drawable.payment_qr
                                 ),
-                                contentDescription = "PhonePe payment QR",
+                                contentDescription = "UPI payment QR",
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(290.dp)
@@ -253,60 +207,38 @@ fun PaymentScreen(
 
                             Text(
                                 "Scan using PhonePe or another supported UPI app.",
-                                color = PaymentMuted,
-                                style = MaterialTheme.typography.bodySmall
+                                color = PaymentMuted
                             )
-
                             Text(
                                 "Verify receiver name and amount before paying.",
-                                color = PaymentWarning,
-                                style = MaterialTheme.typography.bodySmall
+                                color = PaymentWarning
                             )
                         }
                     }
                 }
 
                 item {
-
                     Text(
                         "PAYMENT CONFIRMATION",
                         color = PaymentSecondary,
-                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
 
                     OutlinedTextField(
                         value = utr,
                         onValueChange = {
-                            utr = it.filter { c ->
-                                c.isLetterOrDigit()
-                            }.take(30)
-
+                            utr = it.filter { c -> c.isLetterOrDigit() }.take(30)
                             message = ""
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text("UTR / Transaction ID")
-                        },
-                        placeholder = {
-                            Text("Enter your transaction ID")
-                        },
+                        label = { Text("UTR / Transaction ID") },
+                        placeholder = { Text("Enter your transaction ID") },
                         singleLine = true,
-                        enabled = !submitting && !success,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = PaymentText,
-                            unfocusedTextColor = PaymentText,
-                            focusedBorderColor = PaymentPrimary,
-                            unfocusedBorderColor = PaymentMuted,
-                            focusedLabelColor = PaymentPrimary,
-                            unfocusedLabelColor = PaymentMuted,
-                            cursorColor = PaymentPrimary
-                        )
+                        enabled = !submitting && !success
                     )
 
                     Button(
                         onClick = {
-
                             if (utr.trim().length < 8) {
                                 message = "Please enter a valid UTR."
                                 return@Button
@@ -328,18 +260,14 @@ fun PaymentScreen(
                             db.collection("paymentRequests")
                                 .add(request)
                                 .addOnSuccessListener {
-
                                     submitting = false
                                     success = true
                                     utr = ""
-
                                     message =
-                                        "Payment request submitted successfully. Waiting for Admin verification."
+                                        "Request submitted. Waiting for Admin verification."
                                 }
                                 .addOnFailureListener { error ->
-
                                     submitting = false
-
                                     message =
                                         "Submission failed: ${error.localizedMessage}"
                                 }
@@ -354,7 +282,6 @@ fun PaymentScreen(
                         ),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-
                         if (submitting) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
@@ -369,14 +296,9 @@ fun PaymentScreen(
                     }
 
                     if (message.isNotBlank()) {
-
                         Text(
                             message,
-                            color = if (success) {
-                                PaymentPrimary
-                            } else {
-                                PaymentWarning
-                            }
+                            color = if (success) PaymentPrimary else PaymentWarning
                         )
                     }
 
@@ -399,65 +321,191 @@ private data class PaymentRequest(
     val email: String,
     val plan: String,
     val amount: Long,
-    val utr: String
+    val utr: String,
+    val status: String,
+    val createdAt: String
 )
+
+private data class AdminStats(
+    val totalCustomers: Int = 0,
+    val activeMembers: Int = 0
+)
+
+private fun formatPaymentDate(value: Any?): String {
+    return try {
+        val date = when (value) {
+            is Timestamp -> value.toDate()
+            is Date -> value
+            else -> null
+        }
+
+        if (date == null) {
+            "Date unavailable"
+        } else {
+            SimpleDateFormat(
+                "dd MMM yyyy, hh:mm a",
+                Locale.getDefault()
+            ).format(date)
+        }
+    } catch (_: Exception) {
+        "Date unavailable"
+    }
+}
 
 @Composable
 fun AdminPaymentScreen(
     onBack: () -> Unit
 ) {
-
-    val db = remember {
-        FirebaseFirestore.getInstance()
-    }
+    val db = remember { FirebaseFirestore.getInstance() }
 
     var requests by remember {
         mutableStateOf<List<PaymentRequest>>(emptyList())
+    }
+
+    var stats by remember {
+        mutableStateOf(AdminStats())
+    }
+
+    var selectedFilter by remember {
+        mutableStateOf("Pending")
     }
 
     var message by remember {
         mutableStateOf("")
     }
 
+    var newRequestAlert by remember {
+        mutableStateOf<String?>(null)
+    }
+
     var busyId by remember {
         mutableStateOf<String?>(null)
     }
 
-    DisposableEffect(Unit) {
+    var loading by remember {
+        mutableStateOf(true)
+    }
 
-        val listener = db.collection("paymentRequests")
-            .whereEqualTo("status", "pending")
-            .addSnapshotListener { snapshot, error ->
+    DisposableEffect(db) {
+        var firstPaymentSnapshot = true
+        var previousPendingIds = emptySet<String>()
 
-                if (error != null) {
-                    message = error.localizedMessage
-                        ?: "Unable to load payment requests"
-                    return@addSnapshotListener
+        val paymentListener: ListenerRegistration =
+            db.collection("paymentRequests")
+                .addSnapshotListener { snapshot, error ->
+
+                    if (error != null) {
+                        message = error.localizedMessage
+                            ?: "Unable to load payment requests"
+                        loading = false
+                        return@addSnapshotListener
+                    }
+
+                    val documents = snapshot?.documents ?: emptyList()
+
+                    val updatedRequests = documents.mapNotNull { doc ->
+                        val uid = doc.getString("uid")
+                            ?: return@mapNotNull null
+
+                        PaymentRequest(
+                            id = doc.id,
+                            uid = uid,
+                            email = doc.getString("email") ?: "",
+                            plan = doc.getString("plan") ?: "",
+                            amount = doc.getLong("amount") ?: 0L,
+                            utr = doc.getString("utr") ?: "",
+                            status = doc.getString("status") ?: "unknown",
+                            createdAt = formatPaymentDate(
+                                doc.get("createdAt")
+                            )
+                        )
+                    }
+
+                    val currentPendingIds = updatedRequests
+                        .filter {
+                            it.status.equals("pending", true)
+                        }
+                        .map { it.id }
+                        .toSet()
+
+                    if (firstPaymentSnapshot) {
+                        firstPaymentSnapshot = false
+                    } else {
+                        val newIds = currentPendingIds - previousPendingIds
+
+                        if (newIds.isNotEmpty()) {
+                            val newest = updatedRequests.firstOrNull {
+                                it.id in newIds
+                            }
+
+                            newRequestAlert = if (newest != null) {
+                                "NEW PAYMENT REQUEST: ${newest.email} • ₹${newest.amount}"
+                            } else {
+                                "You have a new payment request."
+                            }
+                        }
+                    }
+
+                    previousPendingIds = currentPendingIds
+                    requests = updatedRequests.sortedByDescending {
+                        it.createdAt
+                    }
+                    loading = false
                 }
 
-                requests = snapshot?.documents?.mapNotNull { doc ->
+        val userListener: ListenerRegistration =
+            db.collection("users")
+                .addSnapshotListener { snapshot, error ->
 
-                    val uid = doc.getString("uid")
-                        ?: return@mapNotNull null
+                    if (error != null) {
+                        message = error.localizedMessage
+                            ?: "Unable to load customer statistics"
+                        return@addSnapshotListener
+                    }
 
-                    PaymentRequest(
-                        id = doc.id,
-                        uid = uid,
-                        email = doc.getString("email") ?: "",
-                        plan = doc.getString("plan") ?: "",
-                        amount = doc.getLong("amount") ?: 0L,
-                        utr = doc.getString("utr") ?: ""
+                    val users = snapshot?.documents ?: emptyList()
+
+                    stats = AdminStats(
+                        totalCustomers = users.size,
+                        activeMembers = users.count {
+                            it.getString("subscriptionStatus")
+                                .equals("active", true)
+                        }
                     )
-                } ?: emptyList()
-            }
+                }
 
         onDispose {
-            listener.remove()
+            paymentListener.remove()
+            userListener.remove()
         }
     }
 
-    MaterialTheme(colorScheme = PaymentTheme) {
+    val pendingCount = requests.count {
+        it.status.equals("pending", true)
+    }
 
+    val approvedCount = requests.count {
+        it.status.equals("approved", true)
+    }
+
+    val rejectedCount = requests.count {
+        it.status.equals("rejected", true)
+    }
+
+    val visibleRequests = when (selectedFilter) {
+        "Pending" -> requests.filter {
+            it.status.equals("pending", true)
+        }
+        "Approved" -> requests.filter {
+            it.status.equals("approved", true)
+        }
+        "Rejected" -> requests.filter {
+            it.status.equals("rejected", true)
+        }
+        else -> requests
+    }
+
+    MaterialTheme(colorScheme = PaymentTheme) {
         Scaffold(
             containerColor = PaymentBackground
         ) { padding ->
@@ -466,9 +514,8 @@ fun AdminPaymentScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(18.dp)
+                    .padding(horizontal = 16.dp)
             ) {
-
                 TextButton(onClick = onBack) {
                     Text("← Logout")
                 }
@@ -481,191 +528,385 @@ fun AdminPaymentScreen(
                 )
 
                 Text(
-                    "ADMIN PAYMENT CONTROL",
+                    "ADMIN CONTROL CENTER",
                     color = PaymentSecondary,
                     style = MaterialTheme.typography.labelLarge
                 )
 
+                Spacer(Modifier.height(14.dp))
+
+                if (newRequestAlert != null) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFF49351B)
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                newRequestAlert ?: "",
+                                modifier = Modifier.weight(1f),
+                                color = PaymentWarning,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TextButton(
+                                onClick = {
+                                    newRequestAlert = null
+                                }
+                            ) {
+                                Text("Dismiss")
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                Text(
+                    "BUSINESS OVERVIEW",
+                    color = PaymentText,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AdminStatCard(
+                        title = "CUSTOMERS",
+                        value = stats.totalCustomers.toString(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    AdminStatCard(
+                        title = "ACTIVE MEMBERS",
+                        value = stats.activeMembers.toString(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AdminStatCard(
+                        title = "PENDING",
+                        value = pendingCount.toString(),
+                        modifier = Modifier.weight(1f),
+                        valueColor = PaymentWarning
+                    )
+                    AdminStatCard(
+                        title = "APPROVED",
+                        value = approvedCount.toString(),
+                        modifier = Modifier.weight(1f),
+                        valueColor = PaymentPrimary
+                    )
+                    AdminStatCard(
+                        title = "REJECTED",
+                        value = rejectedCount.toString(),
+                        modifier = Modifier.weight(1f),
+                        valueColor = PaymentDanger
+                    )
+                }
+
                 Spacer(Modifier.height(18.dp))
 
                 Text(
-                    "PAYMENT REQUESTS",
+                    "CUSTOMER PAYMENT RECORDS",
                     color = PaymentText,
-                    style = MaterialTheme.typography.titleLarge
+                    fontWeight = FontWeight.Bold
                 )
 
-                Text(
-                    "Pending: ${requests.size}",
-                    color = PaymentPrimary
-                )
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    listOf("Pending", "Approved", "Rejected", "All")
+                        .forEach { filter ->
+
+                            FilterChip(
+                                selected = selectedFilter == filter,
+                                onClick = {
+                                    selectedFilter = filter
+                                },
+                                label = {
+                                    Text(
+                                        when (filter) {
+                                            "Pending" ->
+                                                "Pending ($pendingCount)"
+                                            "Approved" ->
+                                                "Approved ($approvedCount)"
+                                            "Rejected" ->
+                                                "Rejected ($rejectedCount)"
+                                            else -> "All (${requests.size})"
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                }
 
                 if (message.isNotBlank()) {
                     Text(
                         message,
-                        color = PaymentWarning
+                        color = PaymentWarning,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
 
-                if (requests.isEmpty()) {
+                if (loading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = PaymentPrimary
+                        )
+                    }
+                } else if (visibleRequests.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            when (selectedFilter) {
+                                "Pending" -> "No pending payment requests."
+                                "Approved" -> "No approved requests yet."
+                                "Rejected" -> "No rejected requests."
+                                else -> "No payment records found."
+                            },
+                            color = PaymentMuted
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(
+                            bottom = 20.dp,
+                            top = 8.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(
+                            visibleRequests,
+                            key = { it.id }
+                        ) { request ->
 
-                    Spacer(Modifier.height(20.dp))
+                            AdminPaymentRequestCard(
+                                request = request,
+                                busy = busyId == request.id,
+                                anyBusy = busyId != null,
+                                onApprove = {
+                                    busyId = request.id
+                                    message = ""
 
-                    Text(
-                        "No pending payment requests.",
-                        color = PaymentMuted
-                    )
-                }
+                                    val batch = db.batch()
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement =
-                        Arrangement.spacedBy(12.dp)
-                ) {
+                                    val paymentRef = db.collection(
+                                        "paymentRequests"
+                                    ).document(request.id)
 
-                    items(
-                        requests,
-                        key = { it.id }
-                    ) { request ->
+                                    val userRef = db.collection(
+                                        "users"
+                                    ).document(request.uid)
 
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = PaymentSurface
-                            )
-                        ) {
+                                    batch.update(
+                                        paymentRef,
+                                        "status",
+                                        "approved"
+                                    )
 
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement =
-                                    Arrangement.spacedBy(7.dp)
-                            ) {
-
-                                Text(
-                                    request.email,
-                                    color = PaymentText,
-                                    fontWeight = FontWeight.Bold
-                                )
-
-                                Text(
-                                    "Plan: ${request.plan}",
-                                    color = PaymentSecondary
-                                )
-
-                                Text(
-                                    "Amount: ₹${request.amount}",
-                                    color = PaymentPrimary
-                                )
-
-                                Text(
-                                    "UTR: ${request.utr}",
-                                    color = PaymentText
-                                )
-
-                                Text(
-                                    "Customer UID: ${request.uid}",
-                                    color = PaymentMuted,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-
-                                Text(
-                                    "Verify the actual bank credit before approval.",
-                                    color = PaymentWarning,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement =
-                                        Arrangement.spacedBy(8.dp)
-                                ) {
-
-                                    Button(
-                                        onClick = {
-
-                                            busyId = request.id
-                                            message = ""
-
-                                            val batch = db.batch()
-
-                                            val paymentRef = db.collection(
-                                                "paymentRequests"
-                                            ).document(request.id)
-
-                                            val userRef = db.collection(
-                                                "users"
-                                            ).document(request.uid)
-
-                                            batch.update(
-                                                paymentRef,
-                                                "status",
-                                                "approved"
-                                            )
-
-                                            batch.update(
-                                                userRef,
-                                                mapOf(
-                                                    "subscriptionStatus" to "active",
-                                                    "plan" to request.plan
-                                                )
-                                            )
-
-                                            batch.commit()
-                                                .addOnSuccessListener {
-
-                                                    busyId = null
-                                                    message =
-                                                        "Approved. Membership activated."
-                                                }
-                                                .addOnFailureListener { error ->
-
-                                                    busyId = null
-                                                    message =
-                                                        "Approval failed: ${error.localizedMessage}"
-                                                }
-                                        },
-                                        enabled = busyId == null,
-                                        modifier = Modifier.weight(1f),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = PaymentPrimary,
-                                            contentColor = Color(0xFF08201D)
+                                    batch.update(
+                                        userRef,
+                                        mapOf(
+                                            "subscriptionStatus" to "active",
+                                            "plan" to request.plan
                                         )
-                                    ) {
-                                        Text("Approve")
-                                    }
+                                    )
 
-                                    OutlinedButton(
-                                        onClick = {
+                                    batch.commit()
+                                        .addOnSuccessListener {
+                                            busyId = null
+                                            message =
+                                                "Approved. Membership activated for ${request.email}."
+                                            newRequestAlert = null
+                                        }
+                                        .addOnFailureListener { error ->
+                                            busyId = null
+                                            message =
+                                                "Approval failed: ${error.localizedMessage}"
+                                        }
+                                },
+                                onReject = {
+                                    busyId = request.id
+                                    message = ""
 
-                                            busyId = request.id
-
-                                            db.collection("paymentRequests")
-                                                .document(request.id)
-                                                .update(
-                                                    "status",
-                                                    "rejected"
-                                                )
-                                                .addOnSuccessListener {
-
-                                                    busyId = null
-                                                    message =
-                                                        "Payment request rejected."
-                                                }
-                                                .addOnFailureListener { error ->
-
-                                                    busyId = null
-                                                    message =
-                                                        "Reject failed: ${error.localizedMessage}"
-                                                }
-                                        },
-                                        enabled = busyId == null,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text("Reject")
-                                    }
+                                    db.collection("paymentRequests")
+                                        .document(request.id)
+                                        .update("status", "rejected")
+                                        .addOnSuccessListener {
+                                            busyId = null
+                                            message =
+                                                "Payment request rejected."
+                                        }
+                                        .addOnFailureListener { error ->
+                                            busyId = null
+                                            message =
+                                                "Reject failed: ${error.localizedMessage}"
+                                        }
                                 }
-                            }
+                            )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminStatCard(
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = PaymentPrimary
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = PaymentSurface
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                title,
+                color = PaymentMuted,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                value,
+                color = valueColor,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminPaymentRequestCard(
+    request: PaymentRequest,
+    busy: Boolean,
+    anyBusy: Boolean,
+    onApprove: () -> Unit,
+    onReject: () -> Unit
+) {
+    val statusColor = when (request.status.lowercase()) {
+        "approved" -> PaymentPrimary
+        "rejected" -> PaymentDanger
+        else -> PaymentWarning
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = PaymentSurface
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                request.email,
+                color = PaymentText,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                "Status: ${request.status.uppercase()}",
+                color = statusColor,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text("Plan: ${request.plan}", color = PaymentSecondary)
+            Text(
+                "Amount: ₹${request.amount}",
+                color = PaymentPrimary,
+                fontWeight = FontWeight.Bold
+            )
+            Text("UTR: ${request.utr}", color = PaymentText)
+            Text(
+                "Submitted: ${request.createdAt}",
+                color = PaymentMuted,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                "Customer UID: ${request.uid}",
+                color = PaymentMuted,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            if (request.status.equals("pending", true)) {
+                Text(
+                    "Verify the actual bank credit before approval.",
+                    color = PaymentWarning,
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onApprove,
+                        enabled = !anyBusy,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PaymentPrimary,
+                            contentColor = Color(0xFF08201D)
+                        )
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color(0xFF08201D)
+                            )
+                        } else {
+                            Text("Approve")
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onReject,
+                        enabled = !anyBusy,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Reject")
                     }
                 }
             }
