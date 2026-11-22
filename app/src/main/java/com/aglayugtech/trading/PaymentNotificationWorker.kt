@@ -13,8 +13,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
-import androidx.work.ListenableWorker.Result as WorkResult
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -34,12 +34,12 @@ class PaymentNotificationWorker(
         const val BASELINE_KEY = "baseline_created"
     }
 
-    override suspend fun doWork(): WorkResult {
+    override suspend fun doWork(): ListenableWorker.Result {
         return try {
             val currentUser = FirebaseAuth.getInstance().currentUser
 
             if (currentUser == null || currentUser.uid != ADMIN_UID) {
-                return WorkResult.success()
+                return ListenableWorker.Result.success()
             }
 
             if (
@@ -49,13 +49,13 @@ class PaymentNotificationWorker(
                     Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                return WorkResult.success()
+                return ListenableWorker.Result.success()
             }
 
             if (!NotificationManagerCompat.from(appContext)
                     .areNotificationsEnabled()
             ) {
-                return WorkResult.success()
+                return ListenableWorker.Result.success()
             }
 
             createNotificationChannel()
@@ -90,7 +90,7 @@ class PaymentNotificationWorker(
                     .putBoolean(BASELINE_KEY, true)
                     .apply()
 
-                return WorkResult.success()
+                return ListenableWorker.Result.success()
             }
 
             val previousIds = prefs.getStringSet(
@@ -111,10 +111,10 @@ class PaymentNotificationWorker(
                 )
                 .apply()
 
-            WorkResult.success()
+            ListenableWorker.Result.success()
 
         } catch (e: Exception) {
-            WorkResult.retry()
+            ListenableWorker.Result.retry()
         }
     }
 
