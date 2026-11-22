@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,9 +21,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -34,6 +35,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+private const val ADMIN_UID =
+    "633wZSCp4rYXP9hcPtn3rAZsoiL2"
+
+private const val COINSWITCH_URL =
+    "https://coinswitch.co/pro/signup?code=ZUBQFCc"
 
 data class Candle(
     val time: Long,
@@ -55,6 +62,7 @@ data class SetupReport(
 )
 
 class PublicMarketFeed {
+
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
@@ -72,19 +80,33 @@ class PublicMarketFeed {
         close()
 
         val ticker = Request.Builder()
-            .url("wss://stream.binance.com:9443/ws/${symbol.lowercase()}@ticker")
+            .url(
+                "wss://stream.binance.com:9443/ws/" +
+                    "${symbol.lowercase()}@ticker"
+            )
             .build()
 
         tickerSocket = client.newWebSocket(
             ticker,
             object : WebSocketListener() {
-                override fun onOpen(ws: WebSocket, response: Response) {
+
+                override fun onOpen(
+                    ws: WebSocket,
+                    response: Response
+                ) {
                     onStatus("Connected • receiving ticker")
                 }
 
-                override fun onMessage(ws: WebSocket, text: String) {
+                override fun onMessage(
+                    ws: WebSocket,
+                    text: String
+                ) {
                     try {
-                        onPrice(JSONObject(text).getString("c").toDouble())
+                        onPrice(
+                            JSONObject(text)
+                                .getString("c")
+                                .toDouble()
+                        )
                         onStatus("LIVE • Binance public market feed")
                     } catch (_: Exception) {
                     }
@@ -95,7 +117,9 @@ class PublicMarketFeed {
                     t: Throwable,
                     response: Response?
                 ) {
-                    onStatus("Feed error: ${t.message ?: "unknown"}")
+                    onStatus(
+                        "Feed error: ${t.message ?: "unknown"}"
+                    )
                 }
 
                 override fun onClosed(
@@ -109,15 +133,23 @@ class PublicMarketFeed {
         )
 
         val candle = Request.Builder()
-            .url("wss://stream.binance.com:9443/ws/${symbol.lowercase()}@kline_${timeframe}")
+            .url(
+                "wss://stream.binance.com:9443/ws/" +
+                    "${symbol.lowercase()}@kline_${timeframe}"
+            )
             .build()
 
         candleSocket = client.newWebSocket(
             candle,
             object : WebSocketListener() {
-                override fun onMessage(ws: WebSocket, text: String) {
+
+                override fun onMessage(
+                    ws: WebSocket,
+                    text: String
+                ) {
                     try {
-                        val k = JSONObject(text).getJSONObject("k")
+                        val k = JSONObject(text)
+                            .getJSONObject("k")
 
                         onCandle(
                             Candle(
@@ -138,57 +170,76 @@ class PublicMarketFeed {
                     t: Throwable,
                     response: Response?
                 ) {
-                    onStatus("Candle stream error: ${t.message ?: "unknown"}")
+                    onStatus(
+                        "Candle stream error: " +
+                            (t.message ?: "unknown")
+                    )
                 }
             }
         )
     }
 
-    suspend fun candles(symbol: String, tf: String) =
-        withContext(Dispatchers.IO) {
-            val req = Request.Builder()
-                .url("https://api.binance.com/api/v3/klines?symbol=$symbol&interval=$tf&limit=200")
-                .build()
+    suspend fun candles(
+        symbol: String,
+        tf: String
+    ): List<Candle> = withContext(Dispatchers.IO) {
 
-            client.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) {
-                    throw IOException("HTTP ${r.code}")
-                }
+        val req = Request.Builder()
+            .url(
+                "https://api.binance.com/api/v3/klines" +
+                    "?symbol=$symbol&interval=$tf&limit=200"
+            )
+            .build()
 
-                val a = JSONArray(r.body?.string() ?: "[]")
+        client.newCall(req).execute().use { response ->
 
-                (0 until a.length()).map { i ->
-                    val x = a.getJSONArray(i)
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code}")
+            }
 
-                    Candle(
-                        x.getLong(0),
-                        x.getString(1).toDouble(),
-                        x.getString(2).toDouble(),
-                        x.getString(3).toDouble(),
-                        x.getString(4).toDouble(),
-                        x.getString(5).toDouble()
-                    )
-                }
+            val array = JSONArray(
+                response.body?.string() ?: "[]"
+            )
+
+            (0 until array.length()).map { index ->
+
+                val item = array.getJSONArray(index)
+
+                Candle(
+                    item.getLong(0),
+                    item.getString(1).toDouble(),
+                    item.getString(2).toDouble(),
+                    item.getString(3).toDouble(),
+                    item.getString(4).toDouble(),
+                    item.getString(5).toDouble()
+                )
             }
         }
+    }
 
     fun close() {
         tickerSocket?.close(1000, "screen closed")
         candleSocket?.close(1000, "screen closed")
+
         tickerSocket = null
         candleSocket = null
     }
 }
 
 fun analyze(candles: List<Candle>): SetupReport {
+
     val full = MarketAnalysisEngine.analyze(candles)
 
     val nearestBsl = full.bsl.minByOrNull {
-        kotlin.math.abs(it - (candles.lastOrNull()?.close ?: it))
+        kotlin.math.abs(
+            it - (candles.lastOrNull()?.close ?: it)
+        )
     }
 
     val nearestSsl = full.ssl.minByOrNull {
-        kotlin.math.abs(it - (candles.lastOrNull()?.close ?: it))
+        kotlin.math.abs(
+            it - (candles.lastOrNull()?.close ?: it)
+        )
     }
 
     return SetupReport(
@@ -198,25 +249,48 @@ fun analyze(candles: List<Candle>): SetupReport {
         ssl = nearestSsl,
         sweep = full.sweep,
         signal = full.signal,
-        reason = full.explanation.joinToString(" ").ifBlank {
-            "Insufficient candle data for analysis."
-        }
+        reason = full.explanation.joinToString(" ")
+            .ifBlank {
+                "Insufficient candle data for analysis."
+            }
     )
 }
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
+
             AuthGate { uid, email, status, plan ->
-                if (status.equals("active", ignoreCase = true)) {
-                    App()
-                } else {
-                    InactiveMembershipScreen(
-                        email = email,
-                        plan = plan
-                    )
+
+                when {
+
+                    uid == ADMIN_UID -> {
+                        AdminPaymentScreen(
+                            onBack = {
+                                FirebaseAuth.getInstance().signOut()
+                            }
+                        )
+                    }
+
+                    status.equals(
+                        "active",
+                        ignoreCase = true
+                    ) -> {
+                        App()
+                    }
+
+                    else -> {
+                        PaymentScreen(
+                            uid = uid,
+                            email = email,
+                            onBack = {
+                                FirebaseAuth.getInstance().signOut()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -225,50 +299,60 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App() {
-    val feed = remember { PublicMarketFeed() }
 
-    var symbol by remember { mutableStateOf("BTCUSDT") }
-    var tf by remember { mutableStateOf("1m") }
-    var price by remember { mutableStateOf<Double?>(null) }
-    var status by remember { mutableStateOf("Connecting…") }
-    var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    val context = LocalContext.current
-    val affiliateUrl =
-        "https://coinswitch.co/pro/signup?code=ZUBQFCc"
-
-    val fullReport = remember(candles) {
-        MarketAnalysisEngine.analyze(candles)
+    var showCoinSwitch by remember {
+        mutableStateOf(false)
     }
 
-    DisposableEffect(symbol, tf) {
-        feed.connect(
-            symbol,
-            tf,
-            { price = it },
-            { incoming ->
-                candles = if (candles.lastOrNull()?.time == incoming.time) {
-                    candles.dropLast(1) + incoming
-                } else {
-                    (candles + incoming).takeLast(200)
-                }
-            },
-            { status = it }
+    if (showCoinSwitch) {
+
+        CoinSwitchScreen(
+            onBack = {
+                showCoinSwitch = false
+            }
         )
 
-        onDispose {
-            feed.close()
-        }
+    } else {
+
+        TradingDashboard(
+            onOpenCoinSwitch = {
+                showCoinSwitch = true
+            }
+        )
+    }
+}
+
+@Composable
+fun TradingDashboard(
+    onOpenCoinSwitch: () -> Unit
+) {
+
+    val feed = remember {
+        PublicMarketFeed()
     }
 
-    LaunchedEffect(symbol, tf) {
-        try {
-            candles = feed.candles(symbol, tf)
-            error = null
-        } catch (e: Exception) {
-            error = e.message
-        }
+    var symbol by remember {
+        mutableStateOf("BTCUSDT")
+    }
+
+    var tf by remember {
+        mutableStateOf("1m")
+    }
+
+    var price by remember {
+        mutableStateOf<Double?>(null)
+    }
+
+    var status by remember {
+        mutableStateOf("Connecting…")
+    }
+
+    var candles by remember {
+        mutableStateOf<List<Candle>>(emptyList())
+    }
+
+    var error by remember {
+        mutableStateOf<String?>(null)
     }
 
     val dark = darkColorScheme(
@@ -280,7 +364,54 @@ fun App() {
         onSurface = Color(0xFFE8EEF8)
     )
 
+    val fullReport = remember(candles) {
+        MarketAnalysisEngine.analyze(candles)
+    }
+
+    DisposableEffect(symbol, tf) {
+
+        feed.connect(
+            symbol = symbol,
+            timeframe = tf,
+
+            onPrice = {
+                price = it
+            },
+
+            onCandle = { incoming ->
+
+                candles = if (
+                    candles.lastOrNull()?.time == incoming.time
+                ) {
+                    candles.dropLast(1) + incoming
+                } else {
+                    (candles + incoming).takeLast(200)
+                }
+            },
+
+            onStatus = {
+                status = it
+            }
+        )
+
+        onDispose {
+            feed.close()
+        }
+    }
+
+    LaunchedEffect(symbol, tf) {
+
+        try {
+            candles = feed.candles(symbol, tf)
+            error = null
+
+        } catch (exception: Exception) {
+            error = exception.message
+        }
+    }
+
     MaterialTheme(colorScheme = dark) {
+
         Scaffold(
             containerColor = dark.background
         ) { padding ->
@@ -290,12 +421,17 @@ fun App() {
                     .fillMaxSize()
                     .padding(padding)
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+
+                verticalArrangement =
+                    Arrangement.spacedBy(12.dp)
             ) {
+
                 item {
+
                     Text(
                         "MARKETPULSE AI",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography
+                            .headlineMedium,
                         color = dark.primary
                     )
 
@@ -303,46 +439,70 @@ fun App() {
                         "Live Market Intelligence • by AGLAYUG TECH",
                         color = dark.secondary
                     )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = onOpenCoinSwitch,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open CoinSwitch Affiliate")
+                    }
                 }
 
                 item {
+
                     Text(
                         "CRYPTO MARKET",
                         style = MaterialTheme.typography.titleMedium
                     )
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement =
+                            Arrangement.spacedBy(6.dp)
                     ) {
+
                         listOf(
                             "BTCUSDT",
                             "ETHUSDT",
                             "SOLUSDT",
                             "BNBUSDT"
-                        ).forEach { s ->
+                        ).forEach { selectedSymbol ->
+
                             FilterChip(
-                                selected = symbol == s,
+                                selected = symbol == selectedSymbol,
+
                                 onClick = {
-                                    symbol = s
+                                    symbol = selectedSymbol
                                     price = null
                                     candles = emptyList()
                                 },
+
                                 label = {
-                                    Text(s.removeSuffix("USDT"))
+                                    Text(
+                                        selectedSymbol.removeSuffix(
+                                            "USDT"
+                                        )
+                                    )
                                 }
                             )
                         }
                     }
 
                     Text(
-                        "Live Price: " + (price?.let {
-                            "%,.2f".format(it) + " USDT"
-                        } ?: "—")
+                        "Live Price: " +
+                            (
+                                price?.let {
+                                    "%,.2f".format(it) + " USDT"
+                                } ?: "—"
+                            )
                     )
 
                     Text(
                         status,
-                        color = if (status.startsWith("LIVE")) {
+                        color = if (
+                            status.startsWith("LIVE")
+                        ) {
                             dark.primary
                         } else {
                             Color(0xFFFFC16B)
@@ -358,34 +518,51 @@ fun App() {
                 }
 
                 item {
+
                     Text("Timeframe")
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement =
+                            Arrangement.spacedBy(4.dp)
                     ) {
+
                         listOf(
-                            "1m", "5m", "15m", "30m",
-                            "1h", "4h", "1d"
-                        ).forEach { v ->
+                            "1m",
+                            "5m",
+                            "15m",
+                            "30m",
+                            "1h",
+                            "4h",
+                            "1d"
+                        ).forEach { value ->
+
                             FilterChip(
-                                selected = tf == v,
+                                selected = tf == value,
+
                                 onClick = {
-                                    tf = v
+                                    tf = value
                                     candles = emptyList()
                                 },
-                                label = { Text(v) }
+
+                                label = {
+                                    Text(value)
+                                }
                             )
                         }
                     }
                 }
 
                 item {
+
                     Text(
                         "Live Candlestick Chart",
                         style = MaterialTheme.typography.titleMedium
                     )
 
-                    CandlestickChart(candles, fullReport)
+                    CandlestickChart(
+                        candles,
+                        fullReport
+                    )
 
                     Text(
                         "Chart overlays: Original lines • Migrated lines • Potential BSL / SSL",
@@ -395,6 +572,7 @@ fun App() {
                 }
 
                 item {
+
                     HorizontalDivider()
 
                     Text(
@@ -403,48 +581,75 @@ fun App() {
                         color = dark.primary
                     )
 
-                    val fr = fullReport
+                    val report = fullReport
 
-                    val col = when (fr.signal) {
+                    val signalColor = when (report.signal) {
                         "BUY SETUP WATCH" -> dark.primary
-                        "SELL SETUP WATCH" -> Color(0xFFFF7185)
+                        "SELL SETUP WATCH" ->
+                            Color(0xFFFF7185)
+
                         else -> Color(0xFFFFC16B)
                     }
 
                     Text(
-                        fr.signal,
+                        report.signal,
                         style = MaterialTheme.typography.headlineSmall,
-                        color = col
+                        color = signalColor
                     )
 
-                    Text("Structure: ${fr.trend}")
-                    Text("Candle pressure: ${fr.pressure}")
-                    Text("Trendline scenario: ${fr.scenario} • ${fr.gapState}")
-                    Text("Liquidity: ${fr.sweep}")
+                    Text("Structure: ${report.trend}")
+                    Text("Candle pressure: ${report.pressure}")
 
                     Text(
-                        "Potential BSL: ${
-                            fr.bsl.take(3).joinToString {
+                        "Trendline scenario: " +
+                            "${report.scenario} • ${report.gapState}"
+                    )
+
+                    Text("Liquidity: ${report.sweep}")
+
+                    Text(
+                        "Potential BSL: " +
+                            report.bsl.take(3).joinToString {
                                 "%.2f".format(it)
-                            }.ifEmpty { "Not detected" }
-                        }"
+                            }.ifEmpty {
+                                "Not detected"
+                            }
                     )
 
                     Text(
-                        "Potential SSL: ${
-                            fr.ssl.take(3).joinToString {
+                        "Potential SSL: " +
+                            report.ssl.take(3).joinToString {
                                 "%.2f".format(it)
-                            }.ifEmpty { "Not detected" }
-                        }"
+                            }.ifEmpty {
+                                "Not detected"
+                            }
                     )
 
                     Text(
-                        if (fr.signal == "WAIT") {
+                        if (report.signal == "WAIT") {
+
                             "No confirmed setup. Entry, stop and target are hidden until the conditions align."
+
                         } else {
-                            "Entry: ${fr.entry?.let { "%.2f".format(it) } ?: "—"} • " +
-                                "Stop: ${fr.stop?.let { "%.2f".format(it) } ?: "—"} • " +
-                                "Target: ${fr.target?.let { "%.2f".format(it) } ?: "—"}"
+
+                            "Entry: " +
+                                (
+                                    report.entry?.let {
+                                        "%.2f".format(it)
+                                    } ?: "—"
+                                ) +
+                                " • Stop: " +
+                                (
+                                    report.stop?.let {
+                                        "%.2f".format(it)
+                                    } ?: "—"
+                                ) +
+                                " • Target: " +
+                                (
+                                    report.target?.let {
+                                        "%.2f".format(it)
+                                    } ?: "—"
+                                )
                         }
                     )
 
@@ -456,6 +661,7 @@ fun App() {
                 }
 
                 item {
+
                     HorizontalDivider()
 
                     Text(
@@ -473,30 +679,22 @@ fun App() {
                 }
 
                 item {
+
                     HorizontalDivider()
 
-                    Text("CoinSwitch Affiliate")
-
-                    Button(
-                        onClick = {
-                            context.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse(affiliateUrl)
-                                )
-                            )
-                        }
-                    ) {
-                        Text("Continue to CoinSwitch")
-                    }
+                    Text(
+                        "MEMBERSHIP",
+                        style = MaterialTheme.typography.titleMedium
+                    )
 
                     Text(
-                        "Affiliate link: ZUBQFCc",
-                        style = MaterialTheme.typography.bodySmall
+                        "Your membership is active.",
+                        color = dark.primary
                     )
                 }
 
                 item {
+
                     Text(
                         "Informational analysis only. No orders, deposits, or guaranteed signals. Always verify market data and test before risking capital.",
                         style = MaterialTheme.typography.bodySmall
@@ -508,26 +706,109 @@ fun App() {
 }
 
 @Composable
+fun CoinSwitchScreen(
+    onBack: () -> Unit
+) {
+
+    val context = LocalContext.current
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF55D6BE),
+            background = Color(0xFF0B1220),
+            surface = Color(0xFF111C2E)
+        )
+    ) {
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(22.dp),
+
+            verticalArrangement =
+                Arrangement.spacedBy(18.dp)
+        ) {
+
+            TextButton(onClick = onBack) {
+                Text("← Back to Dashboard")
+            }
+
+            Text(
+                "COINSWITCH",
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color(0xFF55D6BE)
+            )
+
+            Text(
+                "Crypto Exchange Registration"
+            )
+
+            Text(
+                "Continue using the CoinSwitch referral link."
+            )
+
+            Button(
+                onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(COINSWITCH_URL)
+                            )
+                        )
+                    } catch (_: Exception) {
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Continue to CoinSwitch")
+            }
+
+            Text(
+                "Referral code: ZUBQFCc",
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Text(
+                "CoinSwitch is an external service. Account creation, KYC and trading are subject to its terms and eligibility requirements.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
 fun CandlestickChart(
     data: List<Candle>,
     analysis: FullAnalysis
 ) {
+
     val up = Color(0xFF089981)
     val down = Color(0xFFF23645)
     val grid = Color(0xFFE6E8EB)
     val bg = Color.White
 
-    var xZoom by remember { mutableFloatStateOf(1f) }
-    var yZoom by remember { mutableFloatStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
+    var xZoom by remember {
+        mutableFloatStateOf(1f)
+    }
+
+    var yZoom by remember {
+        mutableFloatStateOf(1f)
+    }
+
+    var pan by remember {
+        mutableStateOf(Offset.Zero)
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
+
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
+
             TextButton(
                 onClick = {
                     xZoom = 1f
@@ -545,12 +826,16 @@ fun CandlestickChart(
                 .height(465.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .pointerInput(data, analysis) {
-                    detectTransformGestures { _, panChange, zoomChange, _ ->
+
+                    detectTransformGestures {
+                            _, panChange, zoomChange, _ ->
+
                         pan = Offset(
                             (pan.x + panChange.x).coerceIn(
                                 -size.width * 4f,
                                 size.width * 4f
                             ),
+
                             (pan.y + panChange.y).coerceIn(
                                 -size.height * 4f,
                                 size.height * 4f
@@ -559,42 +844,57 @@ fun CandlestickChart(
                     }
                 }
         ) {
+
             drawRect(bg, size = size)
 
             val left = 8.dp.toPx()
             val right = size.width - 8.dp.toPx()
             val top = 10.dp.toPx()
             val bottom = size.height * 0.73f
-            val volTop = size.height * 0.80f
+            val volumeTop = size.height * 0.80f
 
             for (i in 0..4) {
-                val yy = top + (bottom - top) * i / 4f
+
+                val y = top +
+                    (bottom - top) * i / 4f
+
                 drawLine(
                     grid,
-                    Offset(left, yy),
-                    Offset(right, yy),
+                    Offset(left, y),
+                    Offset(right, y),
                     0.8.dp.toPx()
                 )
             }
 
             drawLine(
                 grid,
-                Offset(left, volTop),
-                Offset(right, volTop),
+                Offset(left, volumeTop),
+                Offset(right, volumeTop),
                 0.8.dp.toPx()
             )
 
-            val cs = data.takeLast(60)
-            if (cs.isEmpty()) return@Canvas
+            val candles = data.takeLast(60)
 
-            val rawMin = cs.minOf { it.low }
-            val rawMax = cs.maxOf { it.high }
+            if (candles.isEmpty()) {
+                return@Canvas
+            }
+
+            val rawMin = candles.minOf { it.low }
+            val rawMax = candles.maxOf { it.high }
+
             val rawRange = (rawMax - rawMin)
                 .takeIf { it > 0.0 } ?: 1.0
 
-            val nearby = (analysis.bsl + analysis.ssl).filter {
+            val nearby = (
+                analysis.bsl + analysis.ssl
+                ).filter {
+
                 it.isFinite() &&
-                    it in (rawMin - rawRange * 0.08)..(rawMax + rawRange * 0.08)
+                    it in (
+                        rawMin - rawRange * 0.08
+                    )..(
+                        rawMax + rawRange * 0.08
+                    )
             }
 
             val minPrice = minOf(
@@ -610,15 +910,26 @@ fun CandlestickChart(
             val range = (maxPrice - minPrice)
                 .takeIf { it > 0.0 } ?: 1.0
 
-            val maxVol = cs.maxOf { it.volume }.coerceAtLeast(1.0)
-            val slot = (right - left) / cs.size
-            val candleWidth = (slot * 0.72f)
-                .coerceIn(3.dp.toPx(), 14.dp.toPx())
+            val maxVolume = candles.maxOf {
+                it.volume
+            }.coerceAtLeast(1.0)
 
-            fun baseY(price: Double): Float {
+            val slot = (right - left) / candles.size
+
+            val candleWidth = (slot * 0.72f)
+                .coerceIn(
+                    3.dp.toPx(),
+                    14.dp.toPx()
+                )
+
+            fun baseY(value: Double): Float {
+
                 return bottom -
-                    (((price - minPrice) / range).toFloat() *
-                        (bottom - top))
+                    (
+                        ((value - minPrice) / range)
+                            .toFloat() *
+                            (bottom - top)
+                        )
             }
 
             fun dataX(index: Int): Float {
@@ -634,7 +945,10 @@ fun CandlestickChart(
                 size.height - 2.dp.toPx()
             )
 
-            drawContext.transform.translate(pan.x, pan.y)
+            drawContext.transform.translate(
+                pan.x,
+                pan.y
+            )
 
             drawContext.transform.scale(
                 xZoom,
@@ -642,43 +956,74 @@ fun CandlestickChart(
                 Offset(left, bottom)
             )
 
-            cs.forEachIndexed { i, c ->
-                val x = dataX(i)
-                val color = if (c.close >= c.open) up else down
+            candles.forEachIndexed { index, candle ->
+
+                val x = dataX(index)
+
+                val candleColor = if (
+                    candle.close >= candle.open
+                ) {
+                    up
+                } else {
+                    down
+                }
 
                 drawLine(
-                    color,
-                    Offset(x, baseY(c.high)),
-                    Offset(x, baseY(c.low)),
+                    candleColor,
+                    Offset(x, baseY(candle.high)),
+                    Offset(x, baseY(candle.low)),
                     1.8.dp.toPx()
                 )
 
-                val bodyTop = baseY(maxOf(c.open, c.close))
-                val bodyBottom = baseY(minOf(c.open, c.close))
+                val bodyTop = baseY(
+                    maxOf(candle.open, candle.close)
+                )
+
+                val bodyBottom = baseY(
+                    minOf(candle.open, candle.close)
+                )
 
                 drawRect(
-                    color,
-                    Offset(x - candleWidth / 2, bodyTop),
+                    candleColor,
+                    Offset(
+                        x - candleWidth / 2,
+                        bodyTop
+                    ),
                     Size(
                         candleWidth,
-                        (bodyBottom - bodyTop).coerceAtLeast(2.5f)
+                        (bodyBottom - bodyTop)
+                            .coerceAtLeast(2.5f)
                     )
                 )
 
-                val vh = (c.volume / maxVol).toFloat() *
-                    (size.height - volTop - 8.dp.toPx())
+                val volumeHeight =
+                    (candle.volume / maxVolume).toFloat() *
+                        (
+                            size.height -
+                                volumeTop -
+                                8.dp.toPx()
+                            )
 
                 drawRect(
-                    color.copy(alpha = 0.32f),
+                    candleColor.copy(alpha = 0.32f),
                     Offset(
                         x - candleWidth / 2,
-                        size.height - vh - 4.dp.toPx()
+                        size.height -
+                            volumeHeight -
+                            4.dp.toPx()
                     ),
-                    Size(candleWidth, vh.coerceAtLeast(1f))
+                    Size(
+                        candleWidth,
+                        volumeHeight.coerceAtLeast(1f)
+                    )
                 )
             }
 
-            val engineWindow = minOf(data.size, 180)
+            val engineWindow = minOf(
+                data.size,
+                180
+            )
+
             val indexOffset = maxOf(
                 0,
                 engineWindow - minOf(data.size, 60)
@@ -689,12 +1034,17 @@ fun CandlestickChart(
                 color: Color,
                 dashed: Boolean = false
             ) {
+
                 if (line == null) return
 
-                val from = maxOf(line.start.index, indexOffset)
+                val from = maxOf(
+                    line.start.index,
+                    indexOffset
+                )
+
                 val to = minOf(
                     line.end.index,
-                    indexOffset + cs.lastIndex
+                    indexOffset + candles.lastIndex
                 )
 
                 if (from >= to) return
@@ -703,17 +1053,30 @@ fun CandlestickChart(
                 val b = to - indexOffset
 
                 val effect = if (dashed) {
-                    androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                        floatArrayOf(7.dp.toPx(), 5.dp.toPx())
-                    )
+
+                    androidx.compose.ui.graphics
+                        .PathEffect
+                        .dashPathEffect(
+                            floatArrayOf(
+                                7.dp.toPx(),
+                                5.dp.toPx()
+                            )
+                        )
+
                 } else {
                     null
                 }
 
                 drawLine(
                     color,
-                    Offset(dataX(a), baseY(line.at(from))),
-                    Offset(dataX(b), baseY(line.at(to))),
+                    Offset(
+                        dataX(a),
+                        baseY(line.at(from))
+                    ),
+                    Offset(
+                        dataX(b),
+                        baseY(line.at(to))
+                    ),
                     2.dp.toPx(),
                     pathEffect = effect
                 )
@@ -731,10 +1094,17 @@ fun CandlestickChart(
                 true
             )
 
-            drawTrend(analysis.supportLine, up)
-            drawTrend(analysis.resistanceLine, down)
+            drawTrend(
+                analysis.supportLine,
+                up
+            )
 
-            val current = cs.last().close
+            drawTrend(
+                analysis.resistanceLine,
+                down
+            )
+
+            val current = candles.last().close
 
             val above = analysis.bsl
                 .filter { it > current }
@@ -747,22 +1117,33 @@ fun CandlestickChart(
                 .take(2)
 
             (
-                above.map { it to Color(0xFFFF9800) } +
-                    below.map { it to Color(0xFF2962FF) }
+                above.map {
+                    it to Color(0xFFFF9800)
+                } +
+                    below.map {
+                        it to Color(0xFF2962FF)
+                    }
                 ).forEach { (level, color) ->
 
                 if (level in minPrice..maxPrice) {
-                    val yy = baseY(level)
+
+                    val y = baseY(level)
 
                     drawLine(
                         color.copy(alpha = 0.75f),
-                        Offset(left, yy),
-                        Offset(right, yy),
+                        Offset(left, y),
+                        Offset(right, y),
                         1.2.dp.toPx(),
-                        pathEffect = androidx.compose.ui.graphics.PathEffect
-                            .dashPathEffect(
-                                floatArrayOf(5.dp.toPx(), 5.dp.toPx())
-                            )
+
+                        pathEffect =
+                            androidx.compose.ui.graphics
+                                .PathEffect
+                                .dashPathEffect(
+                                    floatArrayOf(
+                                        5.dp.toPx(),
+                                        5.dp.toPx()
+                                    )
+                                )
                     )
                 }
             }
@@ -775,16 +1156,20 @@ fun CandlestickChart(
                 .fillMaxWidth()
                 .height(42.dp)
                 .pointerInput(Unit) {
+
                     detectDragGestures { change, drag ->
+
                         change.consume()
 
                         xZoom = (
-                            xZoom + drag.x / size.width * 2.5f
-                        ).coerceIn(0.65f, 8f)
+                            xZoom +
+                                drag.x / size.width * 2.5f
+                            ).coerceIn(0.65f, 8f)
                     }
                 },
             contentAlignment = Alignment.Center
         ) {
+
             Text(
                 "↔ TIME SCALE • drag left / right",
                 color = Color(0xFF2962FF),
@@ -797,16 +1182,20 @@ fun CandlestickChart(
                 .fillMaxWidth()
                 .height(42.dp)
                 .pointerInput(Unit) {
+
                     detectDragGestures { change, drag ->
+
                         change.consume()
 
                         yZoom = (
-                            yZoom - drag.y / size.height * 2.5f
-                        ).coerceIn(0.65f, 8f)
+                            yZoom -
+                                drag.y / size.height * 2.5f
+                            ).coerceIn(0.65f, 8f)
                     }
                 },
             contentAlignment = Alignment.Center
         ) {
+
             Text(
                 "↕ PRICE SCALE • drag up / down",
                 color = Color(0xFF089981),
