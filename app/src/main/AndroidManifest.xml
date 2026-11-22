@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:name=".MarketPulseApplication"
         android:label="MARKETPULSE AI"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
