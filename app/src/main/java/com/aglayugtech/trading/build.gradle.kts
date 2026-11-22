@@ -48,8 +48,8 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
 
-    // Background notification checking
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // WorkManager
+    implementation("androidx.work:work-runtime:2.10.0")
 
     // Android notifications
     implementation("androidx.core:core-ktx:1.15.0")
