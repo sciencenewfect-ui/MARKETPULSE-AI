@@ -1,6 +1,9 @@
 
 package com.aglayugtech.trading
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,10 +17,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -342,6 +348,63 @@ fun AdminPaymentScreen(
     onBack: () -> Unit
 ) {
     val db = remember { FirebaseFirestore.getInstance() }
+    val context = LocalContext.current
+
+    val notificationPrefs = remember {
+        context.getSharedPreferences(
+            "marketpulse_payment_notifications",
+            android.content.Context.MODE_PRIVATE
+        )
+    }
+
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) {
+                PaymentNotificationScheduler.schedule(context)
+            }
+        }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val permissionGranted =
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+
+            if (permissionGranted) {
+                PaymentNotificationScheduler.schedule(context)
+            } else {
+                val alreadyAsked = notificationPrefs.getBoolean(
+                    "notification_permission_requested",
+                    false
+                )
+
+                if (!alreadyAsked) {
+                    notificationPrefs.edit()
+                        .putBoolean(
+                            "notification_permission_requested",
+                            true
+                        )
+                        .apply()
+
+                    notificationPermissionLauncher.launch(
+                        Manifest.permission.POST_NOTIFICATIONS
+                    )
+                }
+            }
+        } else {
+            PaymentNotificationScheduler.schedule(context)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            PaymentNotificationScheduler.cancel(context)
+        }
+    }
 
     var requests by remember {
         mutableStateOf<List<PaymentRequest>>(emptyList())
