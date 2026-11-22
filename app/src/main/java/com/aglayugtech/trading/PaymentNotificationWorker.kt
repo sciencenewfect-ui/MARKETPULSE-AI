@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.work.ListenableWorker.Result as WorkResult
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -33,12 +34,12 @@ class PaymentNotificationWorker(
         const val BASELINE_KEY = "baseline_created"
     }
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): WorkResult {
         return try {
             val currentUser = FirebaseAuth.getInstance().currentUser
 
             if (currentUser == null || currentUser.uid != ADMIN_UID) {
-                return Result.success()
+                return WorkResult.success()
             }
 
             if (
@@ -48,13 +49,13 @@ class PaymentNotificationWorker(
                     Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
-                return Result.success()
+                return WorkResult.success()
             }
 
             if (!NotificationManagerCompat.from(appContext)
                     .areNotificationsEnabled()
             ) {
-                return Result.success()
+                return WorkResult.success()
             }
 
             createNotificationChannel()
@@ -82,11 +83,14 @@ class PaymentNotificationWorker(
 
             if (!baselineCreated) {
                 prefs.edit()
-                    .putStringSet(SEEN_IDS_KEY, currentIds)
+                    .putStringSet(
+                        SEEN_IDS_KEY,
+                        currentIds.toMutableSet()
+                    )
                     .putBoolean(BASELINE_KEY, true)
                     .apply()
 
-                return Result.success()
+                return WorkResult.success()
             }
 
             val previousIds = prefs.getStringSet(
@@ -101,13 +105,16 @@ class PaymentNotificationWorker(
             }
 
             prefs.edit()
-                .putStringSet(SEEN_IDS_KEY, currentIds)
+                .putStringSet(
+                    SEEN_IDS_KEY,
+                    currentIds.toMutableSet()
+                )
                 .apply()
 
-            Result.success()
+            WorkResult.success()
 
         } catch (e: Exception) {
-            Result.retry()
+            WorkResult.retry()
         }
     }
 
