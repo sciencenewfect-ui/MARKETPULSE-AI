@@ -23,6 +23,8 @@ class PaymentNotificationWorker(
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
+    private val appContext = context.applicationContext
+
     companion object {
         const val ADMIN_UID = "633wZSCp4rYXP9hcPtn3rAZsoiL2"
         const val CHANNEL_ID = "marketpulse_payment_alerts"
@@ -35,23 +37,21 @@ class PaymentNotificationWorker(
         return try {
             val currentUser = FirebaseAuth.getInstance().currentUser
 
-            // केवल Admin के फोन पर काम करेगा
             if (currentUser == null || currentUser.uid != ADMIN_UID) {
                 return Result.success()
             }
 
-            // Notification permission की जाँच
             if (
                 Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(
-                    applicationContext,
+                    appContext,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
                 return Result.success()
             }
 
-            if (!NotificationManagerCompat.from(applicationContext)
+            if (!NotificationManagerCompat.from(appContext)
                     .areNotificationsEnabled()
             ) {
                 return Result.success()
@@ -70,14 +70,16 @@ class PaymentNotificationWorker(
                 .map { it.id }
                 .toSet()
 
-            val prefs = applicationContext.getSharedPreferences(
+            val prefs = appContext.getSharedPreferences(
                 PREFS_NAME,
                 Context.MODE_PRIVATE
             )
 
-            val baselineCreated = prefs.getBoolean(BASELINE_KEY, false)
+            val baselineCreated = prefs.getBoolean(
+                BASELINE_KEY,
+                false
+            )
 
-            // पहली बार पुराने requests को केवल याद रखेगा
             if (!baselineCreated) {
                 prefs.edit()
                     .putStringSet(SEEN_IDS_KEY, currentIds)
@@ -98,7 +100,6 @@ class PaymentNotificationWorker(
                 showNotification(newIds.size)
             }
 
-            // अगली जाँच के लिए वर्तमान IDs सुरक्षित रखेगा
             prefs.edit()
                 .putStringSet(SEEN_IDS_KEY, currentIds)
                 .apply()
@@ -120,7 +121,7 @@ class PaymentNotificationWorker(
                 description = "New MARKETPULSE AI payment requests"
             }
 
-            val manager = applicationContext.getSystemService(
+            val manager = appContext.getSystemService(
                 Context.NOTIFICATION_SERVICE
             ) as NotificationManager
 
@@ -130,7 +131,7 @@ class PaymentNotificationWorker(
 
     private fun showNotification(count: Int) {
         val intent = Intent(
-            applicationContext,
+            appContext,
             MainActivity::class.java
         ).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -138,7 +139,7 @@ class PaymentNotificationWorker(
         }
 
         val pendingIntent = PendingIntent.getActivity(
-            applicationContext,
+            appContext,
             1001,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or
@@ -146,7 +147,7 @@ class PaymentNotificationWorker(
         )
 
         val notification = NotificationCompat.Builder(
-            applicationContext,
+            appContext,
             CHANNEL_ID
         )
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -165,7 +166,7 @@ class PaymentNotificationWorker(
             .setContentIntent(pendingIntent)
             .build()
 
-        NotificationManagerCompat.from(applicationContext)
+        NotificationManagerCompat.from(appContext)
             .notify(2001, notification)
     }
 }
