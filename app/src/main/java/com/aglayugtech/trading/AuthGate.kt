@@ -90,6 +90,7 @@ fun AuthGate(
             val document = db.collection("users")
                 .document(currentUser.uid)
 
+            var syncingEmail = false
             var creatingProfile = false
 
             val registration = document.addSnapshotListener { snapshot, error ->
@@ -108,7 +109,36 @@ fun AuthGate(
                     return@addSnapshotListener
                 }
 
+                val accountEmail = currentUser.email ?: ""
+
                 if (snapshot.exists()) {
+
+                    val savedEmail = snapshot.getString("email") ?: ""
+
+                    if (
+                        accountEmail.isNotBlank() &&
+                        savedEmail != accountEmail &&
+                        !syncingEmail
+                    ) {
+                        syncingEmail = true
+
+                        document.update("email", accountEmail)
+                            .addOnCompleteListener { result ->
+                                syncingEmail = false
+
+                                if (!result.isSuccessful) {
+                                    message =
+                                        "Email sync failed: " +
+                                            (result.exception?.localizedMessage
+                                                ?: "Please retry.")
+                                    loading = false
+                                    profileReady = false
+                                }
+                            }
+
+                        return@addSnapshotListener
+                    }
+
                     status = snapshot.getString("subscriptionStatus")
                         ?.lowercase() ?: "inactive"
 
@@ -119,18 +149,23 @@ fun AuthGate(
                     message = ""
 
                 } else if (!creatingProfile) {
+
                     creatingProfile = true
 
                     val initialData = mapOf(
                         "subscriptionStatus" to "inactive",
-                        "plan" to "none"
+                        "plan" to "none",
+                        "email" to accountEmail
                     )
 
                     document.set(initialData)
                         .addOnFailureListener { exception ->
-                            message = "Profile creation failed: ${exception.localizedMessage}"
+                            message =
+                                "Profile creation failed: " +
+                                    exception.localizedMessage
                             loading = false
                             profileReady = false
+                            creatingProfile = false
                         }
                 }
             }
@@ -181,7 +216,10 @@ fun AuthGate(
                     if (loading) {
                         CircularProgressIndicator(color = primary)
                         Spacer(Modifier.height(12.dp))
-                        Text("Loading your membership...", color = textColor)
+                        Text(
+                            "Loading your membership...",
+                            color = textColor
+                        )
                     }
 
                     if (message.isNotBlank()) {
@@ -284,7 +322,8 @@ fun AuthGate(
                                 !email.contains("@") ||
                                 password.length < 6
                             ) {
-                                message = "Enter a valid email and password (minimum 6 characters)."
+                                message =
+                                    "Enter a valid email and password (minimum 6 characters)."
                             } else {
                                 loading = true
                                 message = ""
@@ -305,8 +344,9 @@ fun AuthGate(
                                     loading = false
 
                                     if (!result.isSuccessful) {
-                                        message = result.exception?.localizedMessage
-                                            ?: "Authentication failed."
+                                        message =
+                                            result.exception?.localizedMessage
+                                                ?: "Authentication failed."
                                     }
                                 }
                             }
@@ -337,7 +377,8 @@ fun AuthGate(
                     TextButton(
                         onClick = {
                             if (email.isBlank()) {
-                                message = "Enter your email address first."
+                                message =
+                                    "Enter your email address first."
                             } else {
                                 loading = true
                                 message = ""
