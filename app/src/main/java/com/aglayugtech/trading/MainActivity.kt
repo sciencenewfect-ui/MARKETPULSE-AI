@@ -1,4 +1,3 @@
-
 package com.aglayugtech.trading
 
 import android.content.Intent
@@ -7,16 +6,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -90,6 +88,7 @@ class PublicMarketFeed {
         tickerSocket = client.newWebSocket(
             ticker,
             object : WebSocketListener() {
+
                 override fun onOpen(
                     ws: WebSocket,
                     response: Response
@@ -142,6 +141,7 @@ class PublicMarketFeed {
         candleSocket = client.newWebSocket(
             candle,
             object : WebSocketListener() {
+
                 override fun onMessage(
                     ws: WebSocket,
                     text: String
@@ -186,7 +186,7 @@ class PublicMarketFeed {
         val req = Request.Builder()
             .url(
                 "https://api.binance.com/api/v3/klines" +
-                    "?symbol=$symbol&interval=$tf&limit=200"
+                    "?symbol=$symbol&interval=$tf&limit=1000"
             )
             .build()
 
@@ -219,6 +219,7 @@ class PublicMarketFeed {
     fun close() {
         tickerSocket?.close(1000, "screen closed")
         candleSocket?.close(1000, "screen closed")
+
         tickerSocket = null
         candleSocket = null
     }
@@ -260,8 +261,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
+
             AuthGate { uid, email, status, plan ->
+
                 when {
+
                     uid == ADMIN_UID -> {
                         AdminPaymentScreen(
                             onBack = {
@@ -270,7 +274,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    status.equals("active", ignoreCase = true) -> {
+                    status.equals(
+                        "active",
+                        ignoreCase = true
+                    ) -> {
                         App()
                     }
 
@@ -297,12 +304,15 @@ fun App() {
     }
 
     if (showCoinSwitch) {
+
         CoinSwitchScreen(
             onBack = {
                 showCoinSwitch = false
             }
         )
+
     } else {
+
         TradingDashboard(
             onOpenCoinSwitch = {
                 showCoinSwitch = true
@@ -362,18 +372,22 @@ fun TradingDashboard(
         feed.connect(
             symbol = symbol,
             timeframe = tf,
+
             onPrice = {
                 price = it
             },
+
             onCandle = { incoming ->
+
                 candles = if (
                     candles.lastOrNull()?.time == incoming.time
                 ) {
                     candles.dropLast(1) + incoming
                 } else {
-                    (candles + incoming).takeLast(200)
+                    (candles + incoming).takeLast(1000)
                 }
             },
+
             onStatus = {
                 status = it
             }
@@ -385,9 +399,11 @@ fun TradingDashboard(
     }
 
     LaunchedEffect(symbol, tf) {
+
         try {
             candles = feed.candles(symbol, tf)
             error = null
+
         } catch (exception: Exception) {
             error = exception.message
         }
@@ -403,14 +419,18 @@ fun TradingDashboard(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(16.dp),
+
+                verticalArrangement =
+                    Arrangement.spacedBy(12.dp)
             ) {
 
                 item {
+
                     Text(
                         "MARKETPULSE AI",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography
+                            .headlineMedium,
                         color = dark.primary
                     )
 
@@ -418,6 +438,8 @@ fun TradingDashboard(
                         "Live Market Intelligence • by AGLAYUG TECH",
                         color = dark.secondary
                     )
+
+                    Spacer(Modifier.height(8.dp))
 
                     OutlinedButton(
                         onClick = onOpenCoinSwitch,
@@ -428,14 +450,17 @@ fun TradingDashboard(
                 }
 
                 item {
+
                     Text(
                         "CRYPTO MARKET",
                         style = MaterialTheme.typography.titleMedium
                     )
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement =
+                            Arrangement.spacedBy(6.dp)
                     ) {
+
                         listOf(
                             "BTCUSDT",
                             "ETHUSDT",
@@ -445,13 +470,19 @@ fun TradingDashboard(
 
                             FilterChip(
                                 selected = symbol == selectedSymbol,
+
                                 onClick = {
                                     symbol = selectedSymbol
                                     price = null
                                     candles = emptyList()
                                 },
+
                                 label = {
-                                    Text(selectedSymbol.removeSuffix("USDT"))
+                                    Text(
+                                        selectedSymbol.removeSuffix(
+                                            "USDT"
+                                        )
+                                    )
                                 }
                             )
                         }
@@ -468,7 +499,9 @@ fun TradingDashboard(
 
                     Text(
                         status,
-                        color = if (status.startsWith("LIVE")) {
+                        color = if (
+                            status.startsWith("LIVE")
+                        ) {
                             dark.primary
                         } else {
                             Color(0xFFFFC16B)
@@ -484,11 +517,14 @@ fun TradingDashboard(
                 }
 
                 item {
+
                     Text("Timeframe")
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement =
+                            Arrangement.spacedBy(4.dp)
                     ) {
+
                         listOf(
                             "1m",
                             "5m",
@@ -501,10 +537,12 @@ fun TradingDashboard(
 
                             FilterChip(
                                 selected = tf == value,
+
                                 onClick = {
                                     tf = value
                                     candles = emptyList()
                                 },
+
                                 label = {
                                     Text(value)
                                 }
@@ -514,15 +552,16 @@ fun TradingDashboard(
                 }
 
                 item {
+
                     Text(
                         "Live Candlestick Chart",
                         style = MaterialTheme.typography.titleMedium
                     )
 
                     CandlestickChart(
-                        data = candles,
-                        analysis = fullReport,
-                        livePrice = price
+                        candles,
+                        fullReport,
+                        price
                     )
 
                     Text(
@@ -533,6 +572,7 @@ fun TradingDashboard(
                 }
 
                 item {
+
                     HorizontalDivider()
 
                     Text(
@@ -547,6 +587,7 @@ fun TradingDashboard(
                 }
 
                 item {
+
                     Text(
                         "Informational analysis only. No orders, deposits, or guaranteed signals. Always verify market data and test before risking capital.",
                         style = MaterialTheme.typography.bodySmall
@@ -556,7 +597,6 @@ fun TradingDashboard(
         }
     }
 }
-
 @Composable
 fun CoinSwitchScreen(
     onBack: () -> Unit
@@ -576,7 +616,9 @@ fun CoinSwitchScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+
+            verticalArrangement =
+                Arrangement.spacedBy(18.dp)
         ) {
 
             TextButton(onClick = onBack) {
@@ -589,9 +631,13 @@ fun CoinSwitchScreen(
                 color = Color(0xFF55D6BE)
             )
 
-            Text("Crypto Exchange Registration")
+            Text(
+                "Crypto Exchange Registration"
+            )
 
-            Text("Continue using the CoinSwitch referral link.")
+            Text(
+                "Continue using the CoinSwitch referral link."
+            )
 
             Button(
                 onClick = {
@@ -622,68 +668,38 @@ fun CoinSwitchScreen(
         }
     }
 }
-
 @Composable
 fun CandlestickChart(
     data: List<Candle>,
     analysis: FullAnalysis,
-    livePrice: Double? = data.lastOrNull()?.close
+    livePrice: Double?
 ) {
-
-    var xZoom by remember {
-        mutableFloatStateOf(1f)
-    }
-
-    var yZoom by remember {
-        mutableFloatStateOf(1f)
-    }
-
-    var panX by remember {
-        mutableFloatStateOf(0f)
-    }
-
-    var panY by remember {
-        mutableFloatStateOf(0f)
-    }
-
-    var selectedIndex by remember {
-        mutableIntStateOf(-1)
-    }
-
     val up = Color(0xFF089981)
     val down = Color(0xFFF23645)
-    val grid = Color(0xFF303846)
-    val background = Color(0xFF111C2E)
+    val grid = Color(0xFF344054)
+    val bg = Color(0xFF0E1726)
 
-    val visibleCount = 60f
-    val displayed = data.takeLast(60)
-    val offsetIndex = data.size - displayed.size
-
-    val minPrice = displayed.minOfOrNull { it.low } ?: 0.0
-    val maxPrice = displayed.maxOfOrNull { it.high } ?: 1.0
-    val range = (maxPrice - minPrice).coerceAtLeast(0.000001)
-
-    val currentPrice = livePrice ?: displayed.lastOrNull()?.close
+    var xZoom by remember { mutableFloatStateOf(1f) }
+    var yZoom by remember { mutableFloatStateOf(1f) }
+    var panX by remember { mutableFloatStateOf(0f) }
+    var panY by remember { mutableFloatStateOf(0f) }
+    var selectedIndex by remember { mutableIntStateOf(-1) }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(470.dp)
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                if (selectedIndex in data.indices) {
-                    "Selected candle: ${selectedIndex + 1}"
-                } else {
-                    "Tap a candle to select"
-                },
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium
+                if (selectedIndex >= 0 && selectedIndex < data.size)
+                    "Candle ${selectedIndex + 1} selected"
+                else "Tap a candle to select",
+                color = Color(0xFFE8EEF8),
+                style = MaterialTheme.typography.labelLarge
             )
 
             TextButton(
@@ -699,456 +715,405 @@ fun CandlestickChart(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+        if (data.isEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().height(420.dp),
+                contentAlignment = Alignment.Center
             ) {
+                Text(
+                    "Waiting for live candles…",
+                    color = Color(0xFF9AA9BF)
+                )
+            }
+        } else {
+            val visibleCount = 180f
+            val displayCount =
+                (visibleCount / xZoom).toInt().coerceIn(30, 1000)
 
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .pointerInput(data, selectedIndex) {
-                            detectTransformGestures {
-                                    centroid,
-                                    pan,
-                                    zoomChange,
-                                    _ ->
+            val candles = data.takeLast(displayCount)
+            val rawMin = candles.minOf { it.low }
+            val rawMax = candles.maxOf { it.high }
+            val rawRange = (rawMax - rawMin).coerceAtLeast(1.0)
 
-                                val oldXZoom = xZoom
-                                val newXZoom =
-                                    (oldXZoom * zoomChange)
-                                        .coerceIn(0.5f, 6f)
+            val nearby = (analysis.bsl + analysis.ssl).filter {
+                it.isFinite() &&
+                    it in (rawMin - rawRange * 0.08)..(rawMax + rawRange * 0.08)
+            }
 
-                                if (selectedIndex in data.indices) {
-                                    val slot =
-                                        size.width / visibleCount
+            val minPrice =
+                minOf(rawMin, nearby.minOrNull() ?: rawMin) - rawRange * 0.03
 
-                                    val localIndex =
-                                        selectedIndex - offsetIndex
+            val maxPrice =
+                maxOf(rawMax, nearby.maxOrNull() ?: rawMax) + rawRange * 0.03
 
-                                    val selectedBaseX =
-                                        size.width -
-                                            (displayed.lastIndex -
-                                                localIndex + 0.5f) *
-                                            slot * newXZoom
+            val range = (maxPrice - minPrice).coerceAtLeast(1.0)
+            val maxVolume = candles.maxOf { it.volume }.coerceAtLeast(1.0)
 
-                                    panX =
-                                        size.width / 2f -
-                                            selectedBaseX
-                                } else {
-                                    panX =
-                                        centroid.x -
-                                            (centroid.x - panX) *
-                                            (newXZoom / oldXZoom) +
-                                            pan.x
-                                }
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(500.dp)
+                    .pointerInput(candles) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
 
-                                xZoom = newXZoom
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.filter { it.pressed }
 
-                                val newYZoom =
-                                    (yZoom * zoomChange)
-                                        .coerceIn(0.5f, 6f)
+                                if (pressed.size >= 2) {
+                                    val a = pressed[0]
+                                    val b = pressed[1]
 
-                                panY =
-                                    centroid.y -
-                                        (centroid.y - panY) *
-                                        (newYZoom / yZoom) +
-                                        pan.y
+                                    val oldDx = kotlin.math.abs(
+                                        a.previousPosition.x - b.previousPosition.x
+                                    )
+                                    val newDx = kotlin.math.abs(
+                                        a.position.x - b.position.x
+                                    )
 
-                                yZoom = newYZoom
-                            }
-                        }
-                        .pointerInput(data, xZoom, panX) {
-                            detectTapGestures { tap ->
+                                    val oldDy = kotlin.math.abs(
+                                        a.previousPosition.y - b.previousPosition.y
+                                    )
+                                    val newDy = kotlin.math.abs(
+                                        a.position.y - b.position.y
+                                    )
 
-                                if (displayed.isNotEmpty()) {
-                                    val slot =
-                                        size.width /
-                                            visibleCount * xZoom
+                                    val oldCx =
+                                        (a.previousPosition.x + b.previousPosition.x) / 2f
+                                    val newCx =
+                                        (a.position.x + b.position.x) / 2f
 
-                                    val localIndex =
-                                        (
-                                            (
-                                                size.width +
-                                                    panX -
-                                                    tap.x
-                                                ) / slot
-                                            ).toInt()
+                                    val oldCy =
+                                        (a.previousPosition.y + b.previousPosition.y) / 2f
+                                    val newCy =
+                                        (a.position.y + b.position.y) / 2f
 
-                                    if (localIndex in displayed.indices) {
-                                        selectedIndex =
-                                            offsetIndex + localIndex
+                                    if (oldDx > 24f && newDx > 0f) {
+                                        val factor =
+                                            (newDx / oldDx).coerceIn(0.75f, 1.35f)
 
-                                        val selectedBaseX =
-                                            size.width -
-                                                (
-                                                    displayed.lastIndex -
-                                                        localIndex + 0.5f
-                                                    ) *
-                                                (
-                                                    size.width /
-                                                        visibleCount
-                                                    ) *
-                                                xZoom
+                                        val next =
+                                            (xZoom * factor).coerceIn(0.25f, 8f)
 
                                         panX =
-                                            size.width / 2f -
-                                                selectedBaseX
+                                            newCx - (oldCx - panX) * (next / xZoom)
+
+                                        xZoom = next
+                                    } else {
+                                        panX += newCx - oldCx
                                     }
+
+                                    if (oldDy > 24f && newDy > 0f) {
+                                        val factor =
+                                            (newDy / oldDy).coerceIn(0.75f, 1.35f)
+
+                                        val next =
+                                            (yZoom * factor).coerceIn(0.35f, 8f)
+
+                                        panY =
+                                            newCy - (oldCy - panY) * (next / yZoom)
+
+                                        yZoom = next
+                                    } else {
+                                        panY += newCy - oldCy
+                                    }
+
+                                    pressed.forEach { it.consume() }
+
+                                } else if (pressed.size == 1) {
+                                    val c = pressed[0]
+
+                                    panX +=
+                                        c.position.x - c.previousPosition.x
+
+                                    panY +=
+                                        c.position.y - c.previousPosition.y
+
+                                    c.consume()
                                 }
-                            }
-                        }
-                ) {
 
-                    drawRect(background, size = size)
-
-                    if (displayed.isEmpty()) {
-                        return@Canvas
-                    }
-
-                    val width = size.width
-                    val height = size.height
-                    val slot = width / visibleCount
-                    val candleWidth =
-                        (slot * 0.68f * xZoom).coerceIn(2f, 18f)
-
-                    fun xPosition(index: Int): Float {
-                        return width -
-                            (displayed.lastIndex - index + 0.5f) *
-                            slot * xZoom +
-                            panX
-                    }
-
-                    fun yPosition(value: Double): Float {
-                        val base =
-                            height -
-                                (
-                                    (value - minPrice) / range
-                                    ).toFloat() * height
-
-                        return height / 2f +
-                            (base - height / 2f) * yZoom +
-                            panY
-                    }
-
-                    for (i in 0..5) {
-                        val y = height * i / 5f
-                        drawLine(
-                            grid,
-                            Offset(0f, y),
-                            Offset(width, y),
-                            1f
-                        )
-                    }
-
-                    displayed.forEachIndexed { index, candle ->
-
-                        val x = xPosition(index)
-
-                        if (x < -candleWidth || x > width + candleWidth) {
-                            return@forEachIndexed
-                        }
-
-                        val candleColor =
-                            if (candle.close >= candle.open) up else down
-
-                        drawLine(
-                            candleColor,
-                            Offset(x, yPosition(candle.high)),
-                            Offset(x, yPosition(candle.low)),
-                            1.5f
-                        )
-
-                        val top = yPosition(
-                            maxOf(candle.open, candle.close)
-                        )
-
-                        val bottom = yPosition(
-                            minOf(candle.open, candle.close)
-                        )
-
-                        drawRect(
-                            candleColor,
-                            Offset(
-                                x - candleWidth / 2f,
-                                minOf(top, bottom)
-                            ),
-                            Size(
-                                candleWidth,
-                                (bottom - top).let {
-                                    kotlin.math.abs(it).coerceAtLeast(2f)
-                                }
-                            )
-                        )
-
-                        if (offsetIndex + index == selectedIndex) {
-                            drawLine(
-                                Color.Yellow,
-                                Offset(x, 0f),
-                                Offset(x, height),
-                                1.5f
-                            )
+                            } while (event.changes.any { it.pressed })
                         }
                     }
+                    .pointerInput(candles, xZoom, panX) {
+                        detectTapGestures { point ->
+                            val left = 8.dp.toPx()
+                            val right =
+                                size.width - 76.dp.toPx() - 8.dp.toPx()
 
-                    fun drawTrend(
-                        line: TrendLine?,
-                        color: Color
-                    ) {
-                        if (line == null) return
+                            val plotWidth = right - left
+                            val slot = plotWidth / visibleCount
 
-                        val startIndex =
-                            line.start.index - offsetIndex
+                            val index =
+                                ((point.x - left - panX) / (slot * xZoom)).toInt()
 
-                        val endIndex =
-                            line.end.index - offsetIndex
-
-                        if (
-                            startIndex !in displayed.indices ||
-                            endIndex !in displayed.indices
-                        ) return
-
-                        drawLine(
-                            color,
-                            Offset(
-                                xPosition(startIndex),
-                                yPosition(line.at(line.start.index))
-                            ),
-                            Offset(
-                                xPosition(endIndex),
-                                yPosition(line.at(line.end.index))
-                            ),
-                            2f
-                        )
-                    }
-
-                    drawTrend(
-                        analysis.originalSupport,
-                        Color(0xFF2962FF)
-                    )
-
-                    drawTrend(
-                        analysis.originalResistance,
-                        Color(0xFFFF9800)
-                    )
-
-                    drawTrend(
-                        analysis.supportLine,
-                        up
-                    )
-
-                    drawTrend(
-                        analysis.resistanceLine,
-                        down
-                    )
-
-                    val current = currentPrice
-
-                    if (current != null && current > 0.0) {
-                        val y = yPosition(current)
-
-                        drawLine(
-                            Color(0xFFFFD54F),
-                            Offset(0f, y),
-                            Offset(width, y),
-                            1.5f
-                        )
-                    }
-
-                    val bslLevels = analysis.bsl
-                        .filter { it > 0.0 }
-                        .take(3)
-
-                    val sslLevels = analysis.ssl
-                        .filter { it > 0.0 }
-                        .take(3)
-
-                    (bslLevels.map {
-                        it to Color(0xFFFF9800)
-                    } + sslLevels.map {
-                        it to Color(0xFF2962FF)
-                    }).forEach { (level, color) ->
-
-                        if (level in minPrice..maxPrice) {
-                            val y = yPosition(level)
-
-                            drawLine(
-                                color.copy(alpha = 0.7f),
-                                Offset(0f, y),
-                                Offset(width, y),
-                                1f
-                            )
+                            selectedIndex =
+                                index.coerceIn(0, candles.lastIndex)
                         }
                     }
-                }
+            ) {
+                drawRect(bg, size = size)
 
-                // Fixed-height volume panel.
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(78.dp)
-                ) {
+                val scaleWidth = 76.dp.toPx()
+                val left = 8.dp.toPx()
+                val right = size.width - scaleWidth - 8.dp.toPx()
 
-                    drawRect(background, size = size)
+                val top = 12.dp.toPx()
+                val volumeTop = size.height * 0.78f
+                val bottom = volumeTop - 10.dp.toPx()
+                val volumeBottom = size.height - 8.dp.toPx()
 
-                    if (displayed.isEmpty()) {
-                        return@Canvas
-                    }
+                val plotWidth = right - left
+                val slot = plotWidth / visibleCount
 
-                    val width = size.width
-                    val height = size.height
-                    val slot = width / visibleCount
-                    val maxVolume =
-                        displayed.maxOfOrNull { it.volume }
-                            ?.coerceAtLeast(0.000001) ?: 1.0
+                val candleWidth =
+                    (slot * 0.68f * xZoom).coerceIn(
+                        1.5.dp.toPx(),
+                        22.dp.toPx()
+                    )
 
-                    val candleWidth =
-                        (slot * 0.68f * xZoom).coerceIn(2f, 18f)
+                fun baseY(value: Double): Float =
+                    bottom - (
+                        ((value - minPrice) / range).toFloat() *
+                            (bottom - top)
+                    )
+
+                fun yFor(value: Double): Float =
+                    bottom - (bottom - baseY(value)) * yZoom + panY
+
+                fun xFor(index: Int): Float =
+                    left + (index + 0.5f) * slot * xZoom + panX
+
+                for (i in 0..5) {
+                    val y = top + (bottom - top) * i / 5f
 
                     drawLine(
                         grid,
-                        Offset(0f, 0f),
-                        Offset(width, 0f),
-                        1f
+                        Offset(left, y),
+                        Offset(right, y),
+                        0.8.dp.toPx()
+                    )
+                }
+
+                drawLine(
+                    grid,
+                    Offset(left, volumeTop),
+                    Offset(right, volumeTop),
+                    0.8.dp.toPx()
+                )
+
+                drawContext.canvas.save()
+                drawContext.canvas.clipRect(
+                    left,
+                    top,
+                    right,
+                    volumeBottom
+                )
+
+                candles.forEachIndexed { index, candle ->
+                    val x = xFor(index)
+
+                    val candleColor =
+                        if (candle.close >= candle.open) up else down
+
+                    val highY = yFor(candle.high)
+                    val lowY = yFor(candle.low)
+
+                    drawLine(
+                        candleColor,
+                        Offset(x, highY),
+                        Offset(x, lowY),
+                        1.4.dp.toPx()
                     )
 
-                    displayed.forEachIndexed { index, candle ->
+                    val bodyTop =
+                        yFor(maxOf(candle.open, candle.close))
 
-                        val x =
-                            width -
-                                (displayed.lastIndex - index + 0.5f) *
-                                slot * xZoom +
-                                panX
+                    val bodyBottom =
+                        yFor(minOf(candle.open, candle.close))
 
-                        if (x < -candleWidth || x > width + candleWidth) {
-                            return@forEachIndexed
-                        }
+                    drawRect(
+                        candleColor,
+                        Offset(x - candleWidth / 2, bodyTop),
+                        Size(
+                            candleWidth,
+                            (bodyBottom - bodyTop).coerceAtLeast(2.dp.toPx())
+                        )
+                    )
 
-                        val barHeight =
-                            (
-                                candle.volume / maxVolume
-                                ).toFloat() * height * 0.85f
+                    if (index == selectedIndex) {
+                        drawLine(
+                            Color(0xFFFFC16B),
+                            Offset(x, top),
+                            Offset(x, volumeBottom),
+                            1.5.dp.toPx()
+                        )
+                    }
 
-                        val color =
-                            if (candle.close >= candle.open) up else down
+                    val volumeHeight =
+                        (candle.volume / maxVolume).toFloat() *
+                            (volumeBottom - volumeTop - 4.dp.toPx())
 
-                        drawRect(
-                            color.copy(alpha = 0.75f),
-                            Offset(
-                                x - candleWidth / 2f,
-                                height - barHeight
-                            ),
-                            Size(
-                                candleWidth,
-                                barHeight.coerceAtLeast(1f)
+                    val volumeWidth =
+                        (slot * 0.68f * xZoom).coerceAtLeast(1.dp.toPx())
+
+                    drawRect(
+                        candleColor.copy(alpha = 0.55f),
+                        Offset(
+                            x - volumeWidth / 2,
+                            volumeBottom - volumeHeight
+                        ),
+                        Size(
+                            volumeWidth,
+                            volumeHeight.coerceAtLeast(1f)
+                        )
+                    )
+                }
+
+                val engineWindow = minOf(data.size, 180)
+
+                fun drawTrend(
+                    line: TrendLine?,
+                    color: Color,
+                    dashed: Boolean = false
+                ) {
+                    if (line == null) return
+
+                    val from = maxOf(line.start.index, 0)
+                    val to = minOf(line.end.index, engineWindow - 1)
+
+                    if (from >= to) return
+
+                    val effect =
+                        if (dashed) {
+                            androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                                floatArrayOf(7.dp.toPx(), 5.dp.toPx())
                             )
+                        } else null
+
+                    drawLine(
+                        color,
+                        Offset(xFor(from), yFor(line.at(from))),
+                        Offset(xFor(to), yFor(line.at(to))),
+                        1.8.dp.toPx(),
+                        pathEffect = effect
+                    )
+                }
+
+                drawTrend(
+                    analysis.originalSupport,
+                    Color(0xFF2962FF).copy(alpha = 0.7f),
+                    true
+                )
+
+                drawTrend(
+                    analysis.originalResistance,
+                    Color(0xFFFF9800).copy(alpha = 0.7f),
+                    true
+                )
+
+                drawTrend(analysis.supportLine, up)
+                drawTrend(analysis.resistanceLine, down)
+
+                val current = livePrice ?: candles.last().close
+                val currentY = yFor(current)
+
+                if (currentY in top..bottom) {
+                    drawLine(
+                        Color(0xFF55D6BE),
+                        Offset(left, currentY),
+                        Offset(right, currentY),
+                        1.4.dp.toPx()
+                    )
+                }
+
+                val above =
+                    analysis.bsl.filter { it > current }.sorted().take(3)
+
+                val below =
+                    analysis.ssl.filter { it < current }.sortedDescending().take(3)
+
+                (
+                    above.map { it to Color(0xFFFF9800) } +
+                        below.map { it to Color(0xFF7AA7FF) }
+                ).forEach { (level, color) ->
+                    val y = yFor(level)
+
+                    if (y in top..bottom) {
+                        drawLine(
+                            color.copy(alpha = 0.75f),
+                            Offset(left, y),
+                            Offset(right, y),
+                            1.dp.toPx(),
+                            pathEffect =
+                                androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                                    floatArrayOf(5.dp.toPx(), 5.dp.toPx())
+                                )
                         )
                     }
                 }
-            }
 
-            // Right-side price scale.
-            Canvas(
-                modifier = Modifier
-                    .width(78.dp)
-                    .fillMaxHeight()
-            ) {
+                drawContext.canvas.restore()
 
-                drawRect(background, size = size)
-
-                if (displayed.isEmpty()) {
-                    return@Canvas
-                }
-
-                val height = size.height
-                val pricePaint = android.graphics.Paint().apply {
+                val paint = android.graphics.Paint().apply {
                     color = android.graphics.Color.LTGRAY
-                    textSize = 25f
+                    textSize = 10.dp.toPx()
                     isAntiAlias = true
-                    textAlign = android.graphics.Paint.Align.CENTER
-                }
-
-                fun yPosition(value: Double): Float {
-                    val base =
-                        height -
-                            (
-                                (value - minPrice) / range
-                                ).toFloat() * height
-
-                    return height / 2f +
-                        (base - height / 2f) * yZoom +
-                        panY
                 }
 
                 for (i in 0..6) {
+                    val y = top + (bottom - top) * i / 6f
+
                     val value =
-                        maxPrice - range * i / 6.0
+                        minPrice +
+                            (
+                                (
+                                    (bottom - (y - panY)) /
+                                        (bottom - top)
+                                ) / yZoom * range
+                            )
 
-                    val y = yPosition(value)
-
-                    if (y > 12f && y < height - 12f) {
-                        drawContext.canvas.nativeCanvas.drawText(
-                            "%.2f".format(value),
-                            size.width / 2f,
-                            y,
-                            pricePaint
-                        )
-                    }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        String.format(
+                            java.util.Locale.US,
+                            "%,.2f",
+                            value
+                        ),
+                        right + 5.dp.toPx(),
+                        y + paint.textSize / 3f,
+                        paint
+                    )
                 }
 
-                currentPrice?.let { current ->
-
-                    if (current > 0.0) {
-                        val y = yPosition(current)
-
-                        drawRect(
-                            Color(0xFFFFD54F),
-                            Offset(
-                                1f,
-                                y - 16f
-                            ),
-                            Size(
-                                size.width - 2f,
-                                32f
-                            )
-                        )
-
-                        val currentPaint =
-                            android.graphics.Paint().apply {
-                                color =
-                                    android.graphics.Color.BLACK
-                                textSize = 22f
-                                isAntiAlias = true
-                                textAlign =
-                                    android.graphics.Paint.Align.CENTER
-                                typeface =
-                                    android.graphics.Typeface.DEFAULT_BOLD
-                            }
-
-                        drawContext.canvas.nativeCanvas.drawText(
-                            "%.2f".format(current),
-                            size.width / 2f,
-                            y + 7f,
-                            currentPaint
-                        )
+                if (currentY in top..bottom) {
+                    val labelPaint = android.graphics.Paint(paint).apply {
+                        color = android.graphics.Color.rgb(255, 193, 75)
+                        textSize = 10.dp.toPx()
+                        isFakeBoldText = true
                     }
+
+                    drawContext.canvas.nativeCanvas.drawText(
+                        String.format(
+                            java.util.Locale.US,
+                            "%.2f",
+                            current
+                        ),
+                        right + 4.dp.toPx(),
+                        currentY.coerceIn(
+                            12.dp.toPx(),
+                            size.height - 4.dp.toPx()
+                        ),
+                        labelPaint
+                    )
                 }
             }
-        }
 
-        Text(
-            "Pinch to zoom • Tap candle to focus • Volume stays aligned",
-            color = Color(0xFF7AA7FF),
-            style = MaterialTheme.typography.bodySmall
-        )
+            Text(
+                "Pinch horizontally: candle width • Pinch vertically: price scale • Tap candle to focus • Volume stays aligned",
+                color = Color(0xFF7AA7FF),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }
