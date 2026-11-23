@@ -358,6 +358,10 @@ fun TradingDashboard(
         MarketAnalysisEngine.analyze(candles)
     }
 
+    val pulseReport = remember(candles) {
+        MarketPulseScenarioEngine.analyze(candles)
+    }
+
     DisposableEffect(symbol, tf) {
 
         feed.connect(
@@ -527,6 +531,10 @@ fun TradingDashboard(
                         style = MaterialTheme.typography.bodySmall,
                         color = dark.secondary
                     )
+                }
+
+                item {
+                    PulseAnalysisPanel(report = pulseReport)
                 }
 
                 item {
@@ -1161,6 +1169,42 @@ fun CandlestickChart(
                 color = Color(0xFF7AA7FF),
                 style = MaterialTheme.typography.labelSmall
             )
+        }
+    }
+}
+
+
+@Composable
+private fun PulseAnalysisPanel(report: PulseAnalysis) {
+    val accent = Color(0xFF55D6BE)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF111C2E))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text("MARKETPULSE AI • FOUR-STEP ENGINE", color = accent, style = MaterialTheme.typography.titleMedium)
+            Text("STEP 1 • TREND: ${report.trend}")
+            Text("STEP 2 • BUYING: ${report.pressure.buyingGrade} (${"%.3f".format(report.pressure.buying)})")
+            Text("STEP 2 • SELLING: ${report.pressure.sellingGrade} (${"%.3f".format(report.pressure.selling)})")
+            HorizontalDivider(color = Color(0xFF34445C))
+            Text("STEP 3 • ${report.patternSignal}", color = Color(0xFFFFC16B))
+            Text(report.patternConfirmation, color = Color(0xFFFFC16B))
+            HorizontalDivider(color = Color(0xFF34445C))
+            Text("STEP 4 • ${report.scenarioName}", color = accent, style = MaterialTheme.typography.titleSmall)
+            Text(report.scenarioDetail, style = MaterialTheme.typography.bodySmall)
+            report.apexDistance?.let { Text("Estimated apex distance: $it candles") }
+            Text("Entry: ${report.entryType}${report.entry?.let { " @ ${"%.4f".format(it)}" } ?: ""}")
+            Text("Stop Loss: ${report.stopLoss?.let { "%.4f".format(it) } ?: "—"}")
+            Text("Target: ${report.target?.let { "%.4f".format(it) } ?: "—"}")
+            Text("Volume: ${report.volumeContext}", style = MaterialTheme.typography.bodySmall)
+            Text("Failed first signal: ${report.failedFirstSignal}", style = MaterialTheme.typography.bodySmall)
+            Text("Trend origin: ${report.trendOrigin?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            report.notes.forEach { note ->
+                Text("• $note", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9FB0C8))
+            }
         }
     }
 }
