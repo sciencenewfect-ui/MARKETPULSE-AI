@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  historical-data:
+  historical-analysis:
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -21,43 +21,52 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download BTCUSDT historical candles
+      - name: Download and analyze BTCUSDT data
         run: |
-          cat > download_data.py <<'PY'
+          cat > marketpulse_backtest.py <<'PY'
           import csv
           import json
           import os
           import time
+          import math
+          import statistics
           import urllib.request
           import urllib.parse
-          import urllib.error
           from datetime import datetime, timezone, timedelta
 
           SYMBOL = "BTCUSDT"
-          INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h"]
+          DAYS = 90
+          INTERVALS = {
+              "1m": 60000,
+              "5m": 300000,
+              "15m": 900000,
+              "30m": 1800000,
+              "1h": 3600000,
+              "4h": 14400000
+          }
 
-          BASE_URLS = [
+          ENDPOINTS = [
               "https://data-api.binance.vision/api/v3/klines",
               "https://api1.binance.com/api/v3/klines"
           ]
 
           end_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
           start_ms = int(
-              (datetime.now(timezone.utc) - timedelta(days=90)).timestamp() * 1000
+              (datetime.now(timezone.utc) -
+               timedelta(days=DAYS)).timestamp() * 1000
           )
 
           os.makedirs("backtest_data", exist_ok=True)
-          summary = {}
 
           def fetch(params):
               last_error = None
 
-              for base in BASE_URLS:
-                  url = base + "?" + urllib.parse.urlencode(params)
+              for endpoint in ENDPOINTS:
+                  url = endpoint + "?" + urllib.parse.urlencode(params)
 
                   for attempt in range(4):
                       try:
-                          req = urllib.request.Request(
+                          request = urllib.request.Request(
                               url,
                               headers={
                                   "User-Agent": "MARKETPULSE-AI/1.0",
@@ -65,7 +74,9 @@ jobs:
                               }
                           )
 
-                          with urllib.request.urlopen(req, timeout=45) as response:
+                          with urllib.request.urlopen(
+                              request, timeout=45
+                          ) as response:
                               return json.loads(
                                   response.read().decode("utf-8")
                               )
@@ -73,16 +84,74 @@ jobs:
                       except Exception as error:
                           last_error = error
                           print(
-                              f"Endpoint {base}, attempt {attempt + 1}: {error}"
+                              f"Retry {attempt + 1}: {endpoint}: {error}"
                           )
                           time.sleep(2 ** attempt)
 
               raise RuntimeError(
-                  f"All Binance endpoints failed: {last_error}"
+                  f"All data endpoints failed: {last_error}"
               )
 
-          for interval in INTERVALS:
-              print(f"Starting {SYMBOL} {interval} download")
+          def analyze(interval, rows):
+              duration = INTERVALS[interval]
+              gaps = 0
+              duplicates = 0
+              previous_time = None
+              volumes = []
+              ranges = []
+              valid = 0
+
+              for candle in rows:
+                  open_time = int(candle[0])
+                  high = float(candle[2])
+                  low = float(candle[3])
+                  volume = float(candle[5])
+
+                  if previous_time is not None:
+                      difference = open_time - previous_time
+                      if difference == 0:
+                          duplicates += 1
+                      elif difference > duration:
+                          gaps += max(0, difference // duration - 1)
+
+                  previous_time = open_time
+
+                  if high >= low and volume >= 0:
+                      valid += 1
+
+                  volumes.append(volume)
+                  ranges.append(
+                      (high - low) / low * 100 if low else 0
+                  )
+
+              return {
+                  "candles": len(rows),
+                  "valid_candles": valid,
+                  "duplicate_timestamps": duplicates,
+                  "estimated_missing_candles": gaps,
+                  "first_utc": datetime.fromtimestamp(
+                      int(rows[0][0]) / 1000, timezone.utc
+                  ).isoformat(),
+                  "last_utc": datetime.fromtimestamp(
+                      int(rows[-1][0]) / 1000, timezone.utc
+                  ).isoformat(),
+                  "first_close": float(rows[0][4]),
+                  "last_close": float(rows[-1][4]),
+                  "mean_volume": statistics.fmean(volumes),
+                  "median_volume": statistics.median(volumes),
+                  "mean_candle_range_percent": statistics.fmean(ranges)
+              }
+
+          report = {}
+
+          print("=" * 60)
+          print("MARKETPULSE AI - BTCUSDT HISTORICAL DATA AUDIT")
+          print(f"Period: {DAYS} days")
+          print("Timeframes: 1m, 5m, 15m, 30m, 1h, 4h")
+          print("=" * 60)
+
+          for interval, duration in INTERVALS.items():
+              print(f"\nDownloading {SYMBOL} {interval} ...")
 
               cursor = start_ms
               rows = []
@@ -103,10 +172,10 @@ jobs:
                       break
 
                   for candle in batch:
-                      open_time = int(candle[0])
-                      if open_time not in seen:
+                      timestamp = int(candle[0])
+                      if timestamp not in seen:
                           rows.append(candle)
-                          seen.add(open_time)
+                          seen.add(timestamp)
 
                   next_cursor = int(batch[-1][0]) + 1
 
@@ -114,63 +183,70 @@ jobs:
                       break
 
                   cursor = next_cursor
-                  time.sleep(0.15)
+                  time.sleep(0.12)
 
               rows.sort(key=lambda item: int(item[0]))
 
               if not rows:
                   raise RuntimeError(
-                      f"No historical candles received for {interval}"
+                      f"No candles received for {interval}"
                   )
 
-              path = (
+              file_path = (
                   f"backtest_data/BTCUSDT_{interval}_90d.csv"
               )
 
-              with open(path, "w", newline="") as file:
+              with open(file_path, "w", newline="") as file:
                   writer = csv.writer(file)
-
                   writer.writerow([
-                      "open_time",
-                      "open",
-                      "high",
-                      "low",
-                      "close",
-                      "volume",
-                      "close_time",
-                      "quote_volume",
-                      "trades",
+                      "open_time", "open", "high", "low",
+                      "close", "volume", "close_time",
+                      "quote_volume", "trades",
                       "taker_buy_base_volume",
-                      "taker_buy_quote_volume",
-                      "ignore"
+                      "taker_buy_quote_volume", "ignore"
                   ])
-
                   writer.writerows(rows)
 
-              summary[interval] = {
-                  "candles": len(rows),
-                  "file": path,
-                  "first_open_time": rows[0][0],
-                  "last_open_time": rows[-1][0]
-              }
+              report[interval] = analyze(interval, rows)
 
+              print(f"SUCCESS: {interval}")
+              print(f"Candles: {report[interval]['candles']}")
               print(
-                  f"SUCCESS: {interval}: {len(rows)} candles saved"
+                  f"Missing candles (estimated): "
+                  f"{report[interval]['estimated_missing_candles']}"
+              )
+              print(
+                  f"Mean volume: {report[interval]['mean_volume']:.6f}"
               )
 
-          with open(
-              "backtest_data/summary.json", "w"
-          ) as file:
-              json.dump(summary, file, indent=2)
+          report_path = "backtest_data/data_audit.json"
 
-          print("ALL HISTORICAL DATA DOWNLOADS COMPLETED")
+          with open(report_path, "w") as file:
+              json.dump(report, file, indent=2)
+
+          print("\n" + "=" * 60)
+          print("HISTORICAL DATA AUDIT COMPLETED")
+          print("=" * 60)
+
+          for interval, result in report.items():
+              print(
+                  f"{interval}: {result['candles']} candles | "
+                  f"Valid: {result['valid_candles']} | "
+                  f"Gaps: {result['estimated_missing_candles']}"
+              )
+
+          print("\nFull audit report:")
+          print(json.dumps(report, indent=2))
+
+          print(
+              "\nNOTE: This is a historical data audit, "
+              "not a trading strategy performance backtest."
+          )
           PY
 
-          python download_data.py
+          python marketpulse_backtest.py
 
-      - name: Upload historical data
-        uses: actions/upload-artifact@v4
-        with:
-          name: MARKETPULSE-BTCUSDT-90D-Historical-Data
-          path: backtest_data/
-          retention-days: 7
+      - name: Finish
+        run: |
+          echo "MARKETPULSE AI data audit finished."
+          echo "No GitHub artifact upload is required."
