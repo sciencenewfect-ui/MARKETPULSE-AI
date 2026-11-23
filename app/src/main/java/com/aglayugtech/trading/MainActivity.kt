@@ -54,6 +54,213 @@ data class Candle(
     val volume: Double
 )
 
+/**
+ * MARKETPULSE AI — Step 1 & Step 2 engine.
+ * Uses only the selected timeframe's candles supplied by the dashboard.
+ * Swing points are confirmed with two candles on both sides (non-repainting
+ * after those right-side candles have closed).
+ */
+data class Step12Analysis(
+    val trend: String,
+    val trendState: String,
+    val trendStartIndex: Int?,
+    val trendStartLevel: Double?,
+    val buyingPercent: Double,
+    val sellingPercent: Double,
+    val pressure: String,
+    val bsl: Double?,
+    val ssl: Double?,
+    val analyzedCandles: Int,
+    val message: String
+)
+
+private data class Step12Swing(
+    val index: Int,
+    val price: Double,
+    val high: Boolean
+)
+
+object MarketPulseStep12Engine {
+    private const val LEFT_BARS = 2
+    private const val RIGHT_BARS = 2
+
+    fun analyze(candles: List<Candle>): Step12Analysis {
+        if (candles.size < LEFT_BARS + RIGHT_BARS + 5) {
+            return empty("Waiting for enough candles to confirm trend structure")
+        }
+
+        val swings = confirmedSwings(candles)
+        val highs = swings.filter { it.high }
+        val lows = swings.filter { !it.high }
+        if (highs.size < 2 || lows.size < 2) {
+            return empty("Waiting for two confirmed swing highs and lows")
+        }
+
+        val previousHigh = highs[highs.lastIndex - 1]
+        val latestHigh = highs.last()
+        val previousLow = lows[lows.lastIndex - 1]
+        val latestLow = lows.last()
+
+        val higherHigh = latestHigh.price > previousHigh.price
+        val higherLow = latestLow.price > previousLow.price
+        val lowerHigh = latestHigh.price < previousHigh.price
+        val lowerLow = latestLow.price < previousLow.price
+
+        // Track the most recent confirmed direction change through the swing history.
+        // Once a trend is confirmed, later higher-lows/lower-highs do not reset its start.
+        var confirmedDirection = ""
+        var confirmedStartIndex = 0
+        var confirmedStartLevel = candles.first().close
+        val chronological = swings.sortedBy { it.index }
+        val seenHighs = mutableListOf<Step12Swing>()
+        val seenLows = mutableListOf<Step12Swing>()
+        chronological.forEach { swing ->
+            if (swing.high) seenHighs += swing else seenLows += swing
+            if (seenHighs.size >= 2 && seenLows.size >= 2) {
+                val hh = seenHighs.last().price > seenHighs[seenHighs.lastIndex - 1].price
+                val lh = seenHighs.last().price < seenHighs[seenHighs.lastIndex - 1].price
+                val hl = seenLows.last().price > seenLows[seenLows.lastIndex - 1].price
+                val ll = seenLows.last().price < seenLows[seenLows.lastIndex - 1].price
+                val nextDirection = when {
+                    hh && hl -> "UPTREND"
+                    lh && ll -> "DOWNTREND"
+                    else -> ""
+                }
+                if (nextDirection.isNotEmpty() && nextDirection != confirmedDirection) {
+                    confirmedDirection = nextDirection
+                    val origin = if (nextDirection == "UPTREND") seenLows.last() else seenHighs.last()
+                    confirmedStartIndex = origin.index
+                    confirmedStartLevel = origin.price
+                }
+            }
+        }
+
+        val trend: String
+        val state: String
+        val startIndex: Int
+        val startLevel: Double
+
+        when {
+            higherHigh && higherLow -> {
+                trend = "UPTREND"
+                state = "Confirmed"
+                startIndex = if (confirmedDirection == "UPTREND") confirmedStartIndex else latestLow.index
+                startLevel = if (confirmedDirection == "UPTREND") confirmedStartLevel else latestLow.price
+            }
+            lowerHigh && lowerLow -> {
+                trend = "DOWNTREND"
+                state = "Confirmed"
+                startIndex = if (confirmedDirection == "DOWNTREND") confirmedStartIndex else latestHigh.index
+                startLevel = if (confirmedDirection == "DOWNTREND") confirmedStartLevel else latestHigh.price
+            }
+            lowerHigh && higherLow -> {
+                trend = "UPTREND"
+                state = "Bearish pattern signal — waiting for lower low confirmation"
+                startIndex = if (confirmedDirection == "UPTREND") confirmedStartIndex else previousLow.index
+                startLevel = if (confirmedDirection == "UPTREND") confirmedStartLevel else previousLow.price
+            }
+            higherLow && !higherHigh && !lowerLow -> {
+                trend = "DOWNTREND"
+                state = "Bullish pattern signal — waiting for higher high confirmation"
+                startIndex = if (confirmedDirection == "DOWNTREND") confirmedStartIndex else previousHigh.index
+                startLevel = if (confirmedDirection == "DOWNTREND") confirmedStartLevel else previousHigh.price
+            }
+            else -> {
+                trend = "WAIT / STRUCTURE MIXED"
+                state = "No confirmed trend change"
+                startIndex = minOf(latestHigh.index, latestLow.index)
+                startLevel = candles[startIndex].close
+            }
+        }
+
+        val segmentStart = startIndex.coerceIn(0, candles.lastIndex)
+        val trendCandles = candles.subList(segmentStart, candles.size)
+        val totals = trendCandles.fold(0.0 to 0.0) { acc, candle ->
+            val range = (candle.high - candle.low).coerceAtLeast(0.0)
+            if (range <= 0.0) acc else {
+                val green = candle.close >= candle.open
+                val body = kotlin.math.abs(candle.close - candle.open)
+                val upperWick = (candle.high - maxOf(candle.open, candle.close)).coerceAtLeast(0.0)
+                val lowerWick = (minOf(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
+                val buyers = if (green) body + lowerWick else lowerWick
+                val sellers = if (green) upperWick else body + upperWick
+                (acc.first + buyers / range * 100.0) to
+                    (acc.second + sellers / range * 100.0)
+            }
+        }
+        val validCandles = trendCandles.count { it.high > it.low }
+        val buyerAvg = if (validCandles > 0) totals.first / validCandles else 0.0
+        val sellerAvg = if (validCandles > 0) totals.second / validCandles else 0.0
+
+        val alignedPercent = when (trend) {
+            "UPTREND" -> buyerAvg
+            "DOWNTREND" -> sellerAvg
+            else -> 0.0
+        }
+        val pressureSide = when (trend) {
+            "UPTREND" -> "Buying"
+            "DOWNTREND" -> "Selling"
+            else -> "Unclassified"
+        }
+        val pressureLevel = when {
+            alignedPercent >= 90.0 -> "Strong"
+            alignedPercent >= 70.0 -> "Medium"
+            else -> "Weak"
+        }
+        val pressureText = if (trend == "WAIT / STRUCTURE MIXED") {
+            "Not classified"
+        } else "$pressureLevel $pressureSide Pressure"
+
+        val currentPrice = candles.last().close
+        val bsl = highs.map { it.price }.filter { it > currentPrice }.minOrNull()
+        val ssl = lows.map { it.price }.filter { it < currentPrice }.maxOrNull()
+
+        return Step12Analysis(
+            trend = trend,
+            trendState = state,
+            trendStartIndex = startIndex,
+            trendStartLevel = startLevel,
+            buyingPercent = buyerAvg,
+            sellingPercent = sellerAvg,
+            pressure = pressureText,
+            bsl = bsl,
+            ssl = ssl,
+            analyzedCandles = validCandles,
+            message = "Average uses candles from the identified trend start to the latest candle on the selected timeframe."
+        )
+    }
+
+    private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> {
+        val result = mutableListOf<Step12Swing>()
+        for (i in LEFT_BARS until candles.size - RIGHT_BARS) {
+            val current = candles[i]
+            val left = candles.subList(i - LEFT_BARS, i)
+            val right = candles.subList(i + 1, i + RIGHT_BARS + 1)
+            if (left.all { current.high > it.high } && right.all { current.high > it.high }) {
+                result += Step12Swing(i, current.high, true)
+            }
+            if (left.all { current.low < it.low } && right.all { current.low < it.low }) {
+                result += Step12Swing(i, current.low, false)
+            }
+        }
+        return result.sortedBy { it.index }
+    }
+
+    private fun empty(message: String) = Step12Analysis(
+        trend = "WAITING",
+        trendState = "Not enough confirmed structure",
+        trendStartIndex = null,
+        trendStartLevel = null,
+        buyingPercent = 0.0,
+        sellingPercent = 0.0,
+        pressure = "Not classified",
+        bsl = null,
+        ssl = null,
+        analyzedCandles = 0,
+        message = message
+    )
+}
+
 data class SetupReport(
     val trend: String,
     val pressure: String,
@@ -356,13 +563,10 @@ fun TradingDashboard(
         onSurface = Color(0xFFE8EEF8)
     )
 
-    val fullReport = remember(candles) {
-        MarketAnalysisEngine.analyze(candles)
+    val fullReport = remember(candles, tf) {
+        MarketPulseStep12Engine.analyze(candles)
     }
 
-    val pulseReport = remember(candles) {
-        MarketPulseScenarioEngine.analyze(candles, streamKey = "$symbol-$tf")
-    }
 
     DisposableEffect(symbol, tf) {
 
@@ -524,14 +728,13 @@ fun TradingDashboard(
 
                     CandlestickChart(
                         data = candles,
-                        analysis = fullReport,
-                        pulseAnalysis = pulseReport,
-                        livePrice = price
+                        livePrice = price,
+                        analysis = fullReport
                     )
                 }
 
                 item {
-                    PulseAnalysisPanel(report = pulseReport)
+                    TrendPressurePanel(report = fullReport)
                 }
 
                 item {
@@ -630,9 +833,8 @@ fun CoinSwitchScreen(
 @Composable
 fun CandlestickChart(
     data: List<Candle>,
-    analysis: FullAnalysis,
-    pulseAnalysis: PulseAnalysis,
-    livePrice: Double?
+    livePrice: Double?,
+    analysis: Step12Analysis
 ) {
 
     val up = Color(0xFF089981)
@@ -1084,128 +1286,44 @@ fun CandlestickChart(
                     )
                 }
 
-                // MARKETPULSE AI visual structure overlay.
-                // Engine indices refer to the latest 500 candles.
-                val engineOffset = (data.size - 500).coerceAtLeast(0)
-                val visibleOffset = data.size - candles.size
-                fun chartX(engineIndex: Int): Float =
-                    xFor(engineIndex + engineOffset - visibleOffset)
+                // Old four-step setup drawings removed. Keep the live price line,
+                // candles, volume, zoom, drag and candle selection unchanged.
 
-                fun drawEngineLine(
-                    line: PulseTrendLine?,
-                    color: Color,
-                    label: String
-                ) {
-                    if (line == null) return
-                    val x1 = chartX(line.startIndex)
-                    val x2 = chartX(line.endIndex)
-                    val y1 = yFor(line.startPrice)
-                    val y2 = yFor(line.endPrice)
-                    drawLine(color, Offset(x1, y1), Offset(x2, y2), 2.dp.toPx())
-                    // Extend the latest confirmed structure toward the live edge.
-                    val lastEngineIndex = (min(data.size, 500) - 1).coerceAtLeast(0)
-                    val endX = right
-                    val projectedY = yFor(line.at(lastEngineIndex))
-                    drawLine(
-                        color.copy(alpha = 0.72f),
-                        Offset(x2, y2), Offset(endX, projectedY),
-                        1.4.dp.toPx(),
-                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                            floatArrayOf(7.dp.toPx(), 5.dp.toPx())
-                        )
-                    )
-                    val tagPaint = android.graphics.Paint().apply {
-                        this.color = color.toArgb()
-                        textSize = 10.dp.toPx()
-                        isAntiAlias = true
-                        isFakeBoldText = true
-                    }
-                    drawContext.canvas.nativeCanvas.drawText(
-                        label, (left + 4.dp.toPx()),
-                        (y1 - 5.dp.toPx()).coerceIn(top + 10.dp.toPx(), bottom),
-                        tagPaint
-                    )
-                }
-
-                drawEngineLine(
-                    pulseAnalysis.supportLine,
-                    Color(0xFF55D6BE),
-                    "SUPPORT TREND LINE"
-                )
-                drawEngineLine(
-                    pulseAnalysis.resistanceLine,
-                    Color(0xFFFFB86B),
-                    "RESISTANCE TREND LINE"
-                )
-
-                // Confirmed swing zigzag path on the visible candles.
-                val swingPoints = mutableListOf<Pair<Int, Double>>()
-                for (i in 2 until candles.size - 2) {
-                    val c = candles[i]
-                    val isHigh = (1..2).all { c.high > candles[i-it].high && c.high >= candles[i+it].high }
-                    val isLow = (1..2).all { c.low < candles[i-it].low && c.low <= candles[i+it].low }
-                    if (isHigh) swingPoints += i to c.high
-                    if (isLow) swingPoints += i to c.low
-                }
-                swingPoints.sortedBy { it.first }.zipWithNext().forEach { (a, b) ->
-                    drawLine(
-                        Color(0xFF8AA7FF).copy(alpha = 0.75f),
-                        Offset(xFor(a.first), yFor(a.second)),
-                        Offset(xFor(b.first), yFor(b.second)),
-                        1.2.dp.toPx()
-                    )
-                }
-                swingPoints.forEach { (i, value) ->
-                    drawCircle(
-                        Color(0xFF8AA7FF),
-                        radius = 2.7.dp.toPx(),
-                        center = Offset(xFor(i), yFor(value))
-                    )
-                }
-
-                fun drawPriceLevel(value: Double?, color: Color, tag: String) {
-                    if (value == null) return
-                    val y = yFor(value)
-                    if (y in top..bottom) {
+                // Step 1: confirmed trend-start horizontal level.
+                analysis.trendStartLevel?.let { level ->
+                    val levelY = yFor(level)
+                    if (levelY in top..bottom) {
                         drawLine(
-                            color.copy(alpha = 0.85f), Offset(left, y), Offset(right, y),
-                            1.3.dp.toPx(),
-                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                                floatArrayOf(5.dp.toPx(), 4.dp.toPx())
-                            )
-                        )
-                        val p = android.graphics.Paint().apply {
-                            this.color = color.toArgb()
-                            textSize = 9.dp.toPx()
-                            isAntiAlias = true
-                            isFakeBoldText = true
-                        }
-                        drawContext.canvas.nativeCanvas.drawText(
-                            tag, left + 4.dp.toPx(), (y - 4.dp.toPx()).coerceAtLeast(top + 9.dp.toPx()), p
+                            Color(0xFFFFC16B),
+                            Offset(left, levelY),
+                            Offset(right, levelY),
+                            1.5.dp.toPx()
                         )
                     }
                 }
-                drawPriceLevel(pulseAnalysis.entry, Color(0xFF55D6BE), "ENTRY")
-                drawPriceLevel(pulseAnalysis.stopLoss, Color(0xFFF23645), "STOP LOSS")
-                drawPriceLevel(pulseAnalysis.target, Color(0xFFFFC16B), "TARGET")
-
-                // Pattern event marker on the latest candle.
-                val eventText = when {
-                    pulseAnalysis.patternConfirmation.contains("BEARISH") -> "BEARISH CONFIRMATION"
-                    pulseAnalysis.patternConfirmation.contains("BULLISH") -> "BULLISH CONFIRMATION"
-                    pulseAnalysis.patternSignal.contains("BEARISH") -> "BEARISH SIGNAL"
-                    pulseAnalysis.patternSignal.contains("BULLISH") -> "BULLISH SIGNAL"
-                    else -> pulseAnalysis.scenarioName
+                // Step 2: nearest confirmed liquidity levels above/below price.
+                analysis.bsl?.let { level ->
+                    val levelY = yFor(level)
+                    if (levelY in top..bottom) {
+                        drawLine(
+                            Color(0xFFE879F9),
+                            Offset(left, levelY),
+                            Offset(right, levelY),
+                            1.dp.toPx()
+                        )
+                    }
                 }
-                val eventPaint = android.graphics.Paint().apply {
-                    color = android.graphics.Color.WHITE
-                    textSize = 10.dp.toPx()
-                    isAntiAlias = true
-                    isFakeBoldText = true
+                analysis.ssl?.let { level ->
+                    val levelY = yFor(level)
+                    if (levelY in top..bottom) {
+                        drawLine(
+                            Color(0xFF60A5FA),
+                            Offset(left, levelY),
+                            Offset(right, levelY),
+                            1.dp.toPx()
+                        )
+                    }
                 }
-                drawContext.canvas.nativeCanvas.drawText(
-                    eventText.take(34), left + 5.dp.toPx(), top + 14.dp.toPx(), eventPaint
-                )
 
                 val current =
                     livePrice ?: candles.last().close
@@ -1293,7 +1411,7 @@ fun CandlestickChart(
 
 
 @Composable
-private fun PulseAnalysisPanel(report: PulseAnalysis) {
+private fun TrendPressurePanel(report: Step12Analysis) {
     val accent = Color(0xFF55D6BE)
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1301,34 +1419,34 @@ private fun PulseAnalysisPanel(report: PulseAnalysis) {
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("MARKETPULSE AI • FOUR-STEP ENGINE", color = accent, style = MaterialTheme.typography.titleMedium)
+            Text(
+                "MARKETPULSE AI • STEP 1 & STEP 2",
+                color = accent,
+                style = MaterialTheme.typography.titleMedium
+            )
             Text("STEP 1 • TREND: ${report.trend}")
-            Text("STEP 2 • BUYING: ${report.pressure.buyingGrade} (${"%.3f".format(report.pressure.buying)})")
-            Text("STEP 2 • SELLING: ${report.pressure.sellingGrade} (${"%.3f".format(report.pressure.selling)})")
-            HorizontalDivider(color = Color(0xFF34445C))
-            Text("STEP 3 • ${report.patternSignal}", color = Color(0xFFFFC16B))
-            Text(report.patternConfirmation, color = Color(0xFFFFC16B))
-            HorizontalDivider(color = Color(0xFF34445C))
-            Text("STEP 4 • ${report.scenarioName}", color = accent, style = MaterialTheme.typography.titleSmall)
-            Text(report.scenarioDetail, style = MaterialTheme.typography.bodySmall)
-            report.apexDistance?.let { Text("Estimated apex distance: $it candles") }
-            Text("Entry: ${report.entryType}${report.entry?.let { " @ ${"%.4f".format(it)}" } ?: ""}")
-            Text("Stop Loss: ${report.stopLoss?.let { "%.4f".format(it) } ?: "—"}")
-            Text("Target: ${report.target?.let { "%.4f".format(it) } ?: "—"}")
-            Text("Volume: ${report.volumeContext}", style = MaterialTheme.typography.bodySmall)
-            Text("Failed first signal: ${report.failedFirstSignal}", style = MaterialTheme.typography.bodySmall)
-            Text("Sequence stage: ${report.failedFirstSignalStage}", style = MaterialTheme.typography.bodySmall)
-            Text("First signal trendline level: ${report.firstSignalLevel?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text("Active trade: ${report.activeTradeStatus}", style = MaterialTheme.typography.bodySmall)
-            Text("Active entry: ${report.activeTradeEntry?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text("Active SL / Trailing SL: ${report.trailingStopLoss?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text("Active target: ${report.activeTradeTarget?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text("Trend origin: ${report.trendOrigin?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            report.notes.forEach { note ->
-                Text("• $note", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9FB0C8))
+            Text(
+                report.trendState,
+                color = Color(0xFFFFC16B),
+                style = MaterialTheme.typography.bodySmall
+            )
+            report.trendStartLevel?.let {
+                Text("Trend start level: ${"%.4f".format(it)}")
             }
+            HorizontalDivider(color = Color(0xFF34445C))
+            Text("STEP 2 • ${report.pressure}")
+            Text("Average Buyers: ${"%.1f".format(report.buyingPercent)}%")
+            Text("Average Sellers: ${"%.1f".format(report.sellingPercent)}%")
+            Text("Trend candles analyzed: ${report.analyzedCandles}")
+            Text("Liquidity above (BSL): ${report.bsl?.let { "%.4f".format(it) } ?: "—"}")
+            Text("Liquidity below (SSL): ${report.ssl?.let { "%.4f".format(it) } ?: "—"}")
+            Text(
+                report.message,
+                color = Color(0xFF9FB0C8),
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }
