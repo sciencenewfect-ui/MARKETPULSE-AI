@@ -6,6 +6,8 @@ package com.aglayugtech.trading
  * Market Structure Engine
  *
  * Potential Swing -> Opposite Swing Structure -> Confirmed Swing
+ *
+ * This module is independent of the existing UI and Firebase code.
  */
 data class MarketCandle(
     val time: Long,
@@ -56,12 +58,14 @@ class MarketStructureEngine(
     private val leftBars: Int = 2,
     private val rightBars: Int = 2
 ) {
+
     init {
         require(leftBars >= 1)
         require(rightBars >= 1)
     }
 
     fun analyze(candles: List<MarketCandle>): MarketStructureResult {
+
         if (candles.size < leftBars + rightBars + 1) {
             return emptyResult()
         }
@@ -80,10 +84,13 @@ class MarketStructureEngine(
     private fun detectPotentialSwings(
         candles: List<MarketCandle>
     ): List<StructureSwingPoint> {
+
         val result = mutableListOf<StructureSwingPoint>()
 
         for (i in leftBars until candles.size - rightBars) {
+
             val current = candles[i]
+
             val left = candles.subList(i - leftBars, i)
             val right = candles.subList(i + 1, i + rightBars + 1)
 
@@ -123,37 +130,59 @@ class MarketStructureEngine(
         return result.sortedBy { it.index }
     }
 
+    /**
+     * A potential swing becomes confirmed only after
+     * an opposite swing structure appears after it.
+     *
+     * This avoids confirming a swing from one opposite candle.
+     */
     private fun confirmUsingNextSwingStructure(
         potential: List<StructureSwingPoint>
     ): List<StructureSwingPoint> {
+
         if (potential.size < 2) return emptyList()
 
         val confirmed = mutableListOf<StructureSwingPoint>()
 
         for (i in 0 until potential.lastIndex) {
+
             val current = potential[i]
             val next = potential[i + 1]
 
             if (current.type != next.type) {
-                confirmed.add(current.copy(confirmed = true))
+                confirmed.add(
+                    current.copy(confirmed = true)
+                )
             }
         }
 
         return confirmed
     }
 
+    /**
+     * User-defined initial trend rules:
+     *
+     * Support -> Resistance -> New Support
+     * New Support above previous Support = Uptrend
+     *
+     * Resistance -> Support -> New Resistance
+     * New Resistance below previous Resistance = Downtrend
+     */
     private fun identifyTrend(
         swings: List<StructureSwingPoint>
     ): TrendResult {
+
         if (swings.size < 3) {
             return unknownTrend("Waiting for confirmed swing structure")
         }
 
         val recent = swings.takeLast(3)
+
         val first = recent[0]
         val second = recent[1]
         val third = recent[2]
 
+        // Support -> Resistance -> Higher Support
         if (
             first.type == SwingType.LOW &&
             second.type == SwingType.HIGH &&
@@ -171,6 +200,7 @@ class MarketStructureEngine(
             }
         }
 
+        // Resistance -> Support -> Lower Resistance
         if (
             first.type == SwingType.HIGH &&
             second.type == SwingType.LOW &&
