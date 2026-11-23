@@ -10,7 +10,7 @@ permissions:
 jobs:
   historical-data:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -30,76 +30,140 @@ jobs:
           import time
           import urllib.request
           import urllib.parse
+          import urllib.error
           from datetime import datetime, timezone, timedelta
 
           SYMBOL = "BTCUSDT"
           INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h"]
-          BASE = "https://api.binance.com/api/v3/klines"
+
+          BASE_URLS = [
+              "https://data-api.binance.vision/api/v3/klines",
+              "https://api1.binance.com/api/v3/klines"
+          ]
 
           end_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-          start_ms = int((datetime.now(timezone.utc) - timedelta(days=90)).timestamp() * 1000)
+          start_ms = int(
+              (datetime.now(timezone.utc) - timedelta(days=90)).timestamp() * 1000
+          )
 
           os.makedirs("backtest_data", exist_ok=True)
           summary = {}
 
-          def fetch(url):
-              for attempt in range(5):
-                  try:
-                      req = urllib.request.Request(
-                          url, headers={"User-Agent": "MARKETPULSE-AI-Backtest/1.0"}
-                      )
-                      with urllib.request.urlopen(req, timeout=30) as response:
-                          return json.loads(response.read().decode("utf-8"))
-                  except Exception:
-                      if attempt == 4:
-                          raise
-                      time.sleep(2 ** attempt)
+          def fetch(params):
+              last_error = None
+
+              for base in BASE_URLS:
+                  url = base + "?" + urllib.parse.urlencode(params)
+
+                  for attempt in range(4):
+                      try:
+                          req = urllib.request.Request(
+                              url,
+                              headers={
+                                  "User-Agent": "MARKETPULSE-AI/1.0",
+                                  "Accept": "application/json"
+                              }
+                          )
+
+                          with urllib.request.urlopen(req, timeout=45) as response:
+                              return json.loads(
+                                  response.read().decode("utf-8")
+                              )
+
+                      except Exception as error:
+                          last_error = error
+                          print(
+                              f"Endpoint {base}, attempt {attempt + 1}: {error}"
+                          )
+                          time.sleep(2 ** attempt)
+
+              raise RuntimeError(
+                  f"All Binance endpoints failed: {last_error}"
+              )
 
           for interval in INTERVALS:
-              print(f"Downloading {SYMBOL} {interval} ...")
+              print(f"Starting {SYMBOL} {interval} download")
+
               cursor = start_ms
               rows = []
+              seen = set()
+
               while cursor < end_ms:
-                  params = urllib.parse.urlencode({
+                  params = {
                       "symbol": SYMBOL,
                       "interval": interval,
                       "startTime": cursor,
                       "endTime": end_ms,
                       "limit": 1000
-                  })
-                  batch = fetch(BASE + "?" + params)
+                  }
+
+                  batch = fetch(params)
+
                   if not batch:
                       break
-                  rows.extend(batch)
+
+                  for candle in batch:
+                      open_time = int(candle[0])
+                      if open_time not in seen:
+                          rows.append(candle)
+                          seen.add(open_time)
+
                   next_cursor = int(batch[-1][0]) + 1
+
                   if next_cursor <= cursor:
                       break
+
                   cursor = next_cursor
                   time.sleep(0.15)
 
-              path = f"backtest_data/BTCUSDT_{interval}_90d.csv"
-              with open(path, "w", newline="") as f:
-                  writer = csv.writer(f)
+              rows.sort(key=lambda item: int(item[0]))
+
+              if not rows:
+                  raise RuntimeError(
+                      f"No historical candles received for {interval}"
+                  )
+
+              path = (
+                  f"backtest_data/BTCUSDT_{interval}_90d.csv"
+              )
+
+              with open(path, "w", newline="") as file:
+                  writer = csv.writer(file)
+
                   writer.writerow([
-                      "open_time", "open", "high", "low", "close",
-                      "volume", "close_time", "quote_volume",
-                      "trades", "taker_buy_base_volume",
-                      "taker_buy_quote_volume", "ignore"
+                      "open_time",
+                      "open",
+                      "high",
+                      "low",
+                      "close",
+                      "volume",
+                      "close_time",
+                      "quote_volume",
+                      "trades",
+                      "taker_buy_base_volume",
+                      "taker_buy_quote_volume",
+                      "ignore"
                   ])
+
                   writer.writerows(rows)
 
               summary[interval] = {
                   "candles": len(rows),
                   "file": path,
-                  "first_open_time": rows[0][0] if rows else None,
-                  "last_open_time": rows[-1][0] if rows else None
+                  "first_open_time": rows[0][0],
+                  "last_open_time": rows[-1][0]
               }
-              print(f"{interval}: {len(rows)} candles saved")
 
-          with open("backtest_data/summary.json", "w") as f:
-              json.dump(summary, f, indent=2)
+              print(
+                  f"SUCCESS: {interval}: {len(rows)} candles saved"
+              )
 
-          print("Historical data download completed.")
+          with open(
+              "backtest_data/summary.json", "w"
+          ) as file:
+              json.dump(summary, file, indent=2)
+
+          print("ALL HISTORICAL DATA DOWNLOADS COMPLETED")
           PY
 
           python download_data.py
