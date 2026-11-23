@@ -45,11 +45,39 @@ data class PulseAnalysis(
     val target: Double?,
     val volumeContext: String,
     val failedFirstSignal: String,
-    val notes: List<String>
+    val notes: List<String>,
+    val failedFirstSignalStage: String = "NOT_STARTED",
+    val firstSignalLevel: Double? = null,
+    val activeTradeStatus: String = "NO_ACTIVE_TRADE",
+    val activeTradeEntry: Double? = null,
+    val activeTradeStopLoss: Double? = null,
+    val activeTradeTarget: Double? = null,
+    val trailingStopLoss: Double? = null
 )
 
 object MarketPulseScenarioEngine {
     private data class Pivot(val index: Int, val price: Double, val high: Boolean)
+
+    // Persistent state is isolated by symbol + timeframe (streamKey).
+    private data class StreamState(
+        var firstSignalDirection: String? = null,
+        var firstSignalTime: Long? = null,
+        var firstSignalPivotIndex: Int = -1,
+        var firstSignalLevel: Double? = null,
+        var stage: String = "NOT_STARTED",
+        var continuationPivotIndex: Int = -1,
+        var lastEventCandleTime: Long = Long.MIN_VALUE,
+        var tradeDirection: String? = null,
+        var tradeEntryCandleIndex: Int = -1,
+        var entry: Double? = null,
+        var stop: Double? = null,
+        var target: Double? = null,
+        var trailingStop: Double? = null,
+        var tradeStatus: String = "NO_ACTIVE_TRADE",
+        var lastObservedEntryType: String = "WAIT"
+    )
+
+    private val streamStates = mutableMapOf<String, StreamState>()
 
     // Experimental classification boundaries; tune only after out-of-sample backtesting.
     private const val WEAK_MAX = 0.38
@@ -66,7 +94,7 @@ object MarketPulseScenarioEngine {
         a.index, a.price, b.index, b.price
     )
 
-    fun analyze(input: List<Candle>): PulseAnalysis {
+    fun analyze(input: List<Candle>, streamKey: String = "default"): PulseAnalysis {
         val candles = input.takeLast(500)
         if (candles.size < 20) return emptyResult()
 
@@ -194,11 +222,66 @@ object MarketPulseScenarioEngine {
         val volumeRatio = if (volBase > 0.0) pivotVol/volBase else 0.0
         val volumeContext = "Important pivot + nearby 4–5 candles: ${"%.2f".format(volumeRatio)}x recent average. Volume alone does not confirm reversal."
 
-        // Flag the first structural failure; this is a watch-state, not a persisted sequence state machine.
-        val failedFirst = when {
-            up && pressure.buyingGrade == "Weak" && ll -> "Possible first bearish signal / lower-low event. Later bearish signal AND confirmation must be tracked separately."
-            down && pressure.sellingGrade == "Weak" && hh -> "Possible first bullish signal / higher-high event. Later bullish signal AND confirmation must be tracked separately."
-            else -> "No possible failed-first-signal event detected in current pivots."
+        // Stateful failed-first-signal sequence. Each event is recorded once per candle.
+        val state = synchronized(streamStates) {
+            streamStates.getOrPut(streamKey) { StreamState() }
+        }
+        val candleTime = candles.last().time
+        val firstBearCandidate = up && pressure.buyingGrade == "Weak" && ll && bearSignal
+        val firstBullCandidate = down && pressure.sellingGrade == "Weak" && hh && bullSignal
+        synchronized(state) {
+            if (candleTime != state.lastEventCandleTime) {
+                state.lastEventCandleTime = candleTime
+                if (state.stage == "NOT_STARTED" || state.stage == "COMPLETED") {
+                    when {
+                        firstBearCandidate -> {
+                            state.firstSignalDirection = "BEARISH"
+                            state.firstSignalTime = candleTime
+                            state.firstSignalPivotIndex = lows.lastOrNull()?.index ?: last
+                            state.firstSignalLevel = sNow ?: lows.lastOrNull()?.price
+                            state.continuationPivotIndex = -1
+                            state.stage = "FIRST_BEARISH_SIGNAL_RECORDED"
+                        }
+                        firstBullCandidate -> {
+                            state.firstSignalDirection = "BULLISH"
+                            state.firstSignalTime = candleTime
+                            state.firstSignalPivotIndex = highs.lastOrNull()?.index ?: last
+                            state.firstSignalLevel = rNow ?: highs.lastOrNull()?.price
+                            state.continuationPivotIndex = -1
+                            state.stage = "FIRST_BULLISH_SIGNAL_RECORDED"
+                        }
+                    }
+                } else if (state.stage == "FIRST_BEARISH_SIGNAL_RECORDED" && up) {
+                    val laterHigh = highs.lastOrNull { it.index > state.firstSignalPivotIndex }
+                    if (laterHigh != null) {
+                        state.continuationPivotIndex = laterHigh.index
+                        state.stage = "UPTREND_CONTINUED_NEW_RESISTANCE_FORMED"
+                    }
+                } else if (state.stage == "FIRST_BULLISH_SIGNAL_RECORDED" && down) {
+                    val laterLow = lows.lastOrNull { it.index > state.firstSignalPivotIndex }
+                    if (laterLow != null) {
+                        state.continuationPivotIndex = laterLow.index
+                        state.stage = "DOWNTREND_CONTINUED_NEW_SUPPORT_FORMED"
+                    }
+                } else if (state.stage == "UPTREND_CONTINUED_NEW_RESISTANCE_FORMED" &&
+                    bearSignal && bearConfirm && candleTime > candles[state.continuationPivotIndex.coerceIn(0, candles.lastIndex)].time) {
+                    state.stage = "LATER_BEARISH_SIGNAL_CONFIRMED"
+                } else if (state.stage == "DOWNTREND_CONTINUED_NEW_SUPPORT_FORMED" &&
+                    bullSignal && bullConfirm && candleTime > candles[state.continuationPivotIndex.coerceIn(0, candles.lastIndex)].time) {
+                    state.stage = "LATER_BULLISH_SIGNAL_CONFIRMED"
+                }
+            }
+        }
+        val failedFirst = synchronized(state) {
+            when (state.stage) {
+                "FIRST_BEARISH_SIGNAL_RECORDED" -> "First bearish signal recorded; waiting for trend continuation and a new resistance."
+                "UPTREND_CONTINUED_NEW_RESISTANCE_FORMED" -> "Uptrend continued and new resistance formed; waiting for later bearish signal + confirmation."
+                "LATER_BEARISH_SIGNAL_CONFIRMED" -> "COMPLETE: first bearish signal failed; later bearish signal + confirmation detected. Initial signal trendline is the target reference."
+                "FIRST_BULLISH_SIGNAL_RECORDED" -> "First bullish signal recorded; waiting for downtrend continuation and a new support."
+                "DOWNTREND_CONTINUED_NEW_SUPPORT_FORMED" -> "Downtrend continued and new support formed; waiting for later bullish signal + confirmation."
+                "LATER_BULLISH_SIGNAL_CONFIRMED" -> "COMPLETE: first bullish signal failed; later bullish signal + confirmation detected. Initial signal trendline is the target reference."
+                else -> "No failed-first-signal sequence currently active."
+            }
         }
 
         val confirmedBuy = bullConfirm && pressure.sellingGrade == "Weak"
@@ -221,17 +304,63 @@ object MarketPulseScenarioEngine {
             entryType.contains("SELL") -> sNow ?: lows.lastOrNull()?.price
             else -> null
         }
+        // Persistent active-trade manager. Stops only tighten in the favourable direction.
+        synchronized(state) {
+            val newLong = entryType.contains("BUY")
+            val newShort = entryType.contains("SELL")
+            val freshEntrySignal = entryType != "WAIT" && entryType != state.lastObservedEntryType
+            state.lastObservedEntryType = entryType
+            if (state.tradeDirection == null && freshEntrySignal && (newLong || newShort) && entry != null && stop != null) {
+                state.tradeDirection = if (newLong) "LONG" else "SHORT"
+                state.tradeEntryCandleIndex = last
+                state.entry = entry
+                state.stop = stop
+                state.trailingStop = stop
+                state.target = target
+                state.tradeStatus = "ACTIVE_${state.tradeDirection}"
+            }
+            if (state.tradeDirection == "LONG") {
+                val candidate = lows.lastOrNull { it.index > state.tradeEntryCandleIndex }?.price?.minus(avgRange * 0.1)
+                if (candidate != null && (state.trailingStop == null || candidate > state.trailingStop!!)) {
+                    state.trailingStop = candidate
+                    state.stop = candidate
+                }
+                if (candles.last().low <= (state.stop ?: Double.NEGATIVE_INFINITY)) state.tradeStatus = "STOP_LOSS_HIT"
+                else if (state.target != null && candles.last().high >= state.target!!) state.tradeStatus = "TARGET_HIT"
+            } else if (state.tradeDirection == "SHORT") {
+                val candidate = highs.lastOrNull { it.index > state.tradeEntryCandleIndex }?.price?.plus(avgRange * 0.1)
+                if (candidate != null && (state.trailingStop == null || candidate < state.trailingStop!!)) {
+                    state.trailingStop = candidate
+                    state.stop = candidate
+                }
+                if (candles.last().high >= (state.stop ?: Double.POSITIVE_INFINITY)) state.tradeStatus = "STOP_LOSS_HIT"
+                else if (state.target != null && candles.last().low <= state.target!!) state.tradeStatus = "TARGET_HIT"
+            }
+            if (state.tradeStatus == "STOP_LOSS_HIT" || state.tradeStatus == "TARGET_HIT") {
+                state.tradeDirection = null
+            }
+        }
+        val tradeSnapshot = synchronized(state) {
+            listOf(state.tradeStatus, state.entry, state.stop, state.target, state.trailingStop)
+        }
         return PulseAnalysis(
             trend,origin,pressure,scenario,scenarioName,detail,support,resistance,apexDistance,
             signal,confirmation,entryType,entry,stop,target,volumeContext,failedFirst,
             listOf(
                 "Step 1: trend and confirmed pivots evaluated independently for this timeframe.",
                 "Step 2: both buying and selling contributions include green and red candles.",
-                "Step 3: signal and confirmation are separate labels.",
+                "Step 3: failed-first-signal events persist in sequence per symbol/timeframe.",
                 "Step 4: six scenarios use provisional geometry and touch-count rules.",
-                "No active-trade state is stored: trailing stop and true multi-event sequence tracking require persistent trade state.",
+                "Active trade state persists per stream; trailing stop tightens only, never loosens.",
                 "Pressure cutoffs and scenario tolerances require historical out-of-sample validation."
-            )
+            ),
+            failedFirstSignalStage = synchronized(state) { state.stage },
+            firstSignalLevel = synchronized(state) { state.firstSignalLevel },
+            activeTradeStatus = tradeSnapshot[0] as String,
+            activeTradeEntry = tradeSnapshot[1] as Double?,
+            activeTradeStopLoss = tradeSnapshot[2] as Double?,
+            activeTradeTarget = tradeSnapshot[3] as Double?,
+            trailingStopLoss = tradeSnapshot[4] as Double?
         )
     }
 
