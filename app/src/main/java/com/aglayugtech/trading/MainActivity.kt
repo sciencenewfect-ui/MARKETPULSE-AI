@@ -359,7 +359,7 @@ fun TradingDashboard(
     }
 
     val pulseReport = remember(candles) {
-        MarketPulseScenarioEngine.analyze(candles)
+        MarketPulseScenarioEngine.analyze(candles, streamKey = "$symbol-$tf")
     }
 
     DisposableEffect(symbol, tf) {
@@ -1201,6 +1201,12 @@ private fun PulseAnalysisPanel(report: PulseAnalysis) {
             Text("Target: ${report.target?.let { "%.4f".format(it) } ?: "—"}")
             Text("Volume: ${report.volumeContext}", style = MaterialTheme.typography.bodySmall)
             Text("Failed first signal: ${report.failedFirstSignal}", style = MaterialTheme.typography.bodySmall)
+            Text("Sequence stage: ${report.failedFirstSignalStage}", style = MaterialTheme.typography.bodySmall)
+            Text("First signal trendline level: ${report.firstSignalLevel?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Active trade: ${report.activeTradeStatus}", style = MaterialTheme.typography.bodySmall)
+            Text("Active entry: ${report.activeTradeEntry?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Active SL / Trailing SL: ${report.trailingStopLoss?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Active target: ${report.activeTradeTarget?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
             Text("Trend origin: ${report.trendOrigin?.let { "%.4f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
             report.notes.forEach { note ->
                 Text("• $note", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9FB0C8))
