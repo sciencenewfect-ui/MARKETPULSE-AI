@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -523,13 +524,8 @@ fun TradingDashboard(
                     CandlestickChart(
                         data = candles,
                         analysis = fullReport,
+                        pulseAnalysis = pulseReport,
                         livePrice = price
-                    )
-
-                    Text(
-                        "Trendline and BSL/SSL chart drawings are hidden. Analysis data is retained.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = dark.secondary
                     )
                 }
 
@@ -634,6 +630,7 @@ fun CoinSwitchScreen(
 fun CandlestickChart(
     data: List<Candle>,
     analysis: FullAnalysis,
+    pulseAnalysis: PulseAnalysis,
     livePrice: Double?
 ) {
 
@@ -1086,8 +1083,128 @@ fun CandlestickChart(
                     )
                 }
 
-                // Trendline and BSL/SSL drawings intentionally hidden.
-                // MarketAnalysisEngine data remains available.
+                // MARKETPULSE AI visual structure overlay.
+                // Engine indices refer to the latest 500 candles.
+                val engineOffset = (data.size - 500).coerceAtLeast(0)
+                val visibleOffset = data.size - candles.size
+                fun chartX(engineIndex: Int): Float =
+                    xFor(engineIndex + engineOffset - visibleOffset)
+
+                fun drawEngineLine(
+                    line: PulseTrendLine?,
+                    color: Color,
+                    label: String
+                ) {
+                    if (line == null) return
+                    val x1 = chartX(line.startIndex)
+                    val x2 = chartX(line.endIndex)
+                    val y1 = yFor(line.startPrice)
+                    val y2 = yFor(line.endPrice)
+                    drawLine(color, Offset(x1, y1), Offset(x2, y2), 2.dp.toPx())
+                    // Extend the latest confirmed structure toward the live edge.
+                    val lastEngineIndex = (min(data.size, 500) - 1).coerceAtLeast(0)
+                    val endX = right
+                    val projectedY = yFor(line.at(lastEngineIndex))
+                    drawLine(
+                        color.copy(alpha = 0.72f),
+                        Offset(x2, y2), Offset(endX, projectedY),
+                        1.4.dp.toPx(),
+                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                            floatArrayOf(7.dp.toPx(), 5.dp.toPx())
+                        )
+                    )
+                    val tagPaint = android.graphics.Paint().apply {
+                        this.color = color.toArgb()
+                        textSize = 10.dp.toPx()
+                        isAntiAlias = true
+                        isFakeBoldText = true
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        label, (left + 4.dp.toPx()),
+                        (y1 - 5.dp.toPx()).coerceIn(top + 10.dp.toPx(), bottom),
+                        tagPaint
+                    )
+                }
+
+                drawEngineLine(
+                    pulseAnalysis.supportLine,
+                    Color(0xFF55D6BE),
+                    "SUPPORT TREND LINE"
+                )
+                drawEngineLine(
+                    pulseAnalysis.resistanceLine,
+                    Color(0xFFFFB86B),
+                    "RESISTANCE TREND LINE"
+                )
+
+                // Confirmed swing zigzag path on the visible candles.
+                val swingPoints = mutableListOf<Pair<Int, Double>>()
+                for (i in 2 until candles.size - 2) {
+                    val c = candles[i]
+                    val isHigh = (1..2).all { c.high > candles[i-it].high && c.high >= candles[i+it].high }
+                    val isLow = (1..2).all { c.low < candles[i-it].low && c.low <= candles[i+it].low }
+                    if (isHigh) swingPoints += i to c.high
+                    if (isLow) swingPoints += i to c.low
+                }
+                swingPoints.sortedBy { it.first }.zipWithNext().forEach { (a, b) ->
+                    drawLine(
+                        Color(0xFF8AA7FF).copy(alpha = 0.75f),
+                        Offset(xFor(a.first), yFor(a.second)),
+                        Offset(xFor(b.first), yFor(b.second)),
+                        1.2.dp.toPx()
+                    )
+                }
+                swingPoints.forEach { (i, value) ->
+                    drawCircle(
+                        Color(0xFF8AA7FF),
+                        radius = 2.7.dp.toPx(),
+                        center = Offset(xFor(i), yFor(value))
+                    )
+                }
+
+                fun drawPriceLevel(value: Double?, color: Color, tag: String) {
+                    if (value == null) return
+                    val y = yFor(value)
+                    if (y in top..bottom) {
+                        drawLine(
+                            color.copy(alpha = 0.85f), Offset(left, y), Offset(right, y),
+                            1.3.dp.toPx(),
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                                floatArrayOf(5.dp.toPx(), 4.dp.toPx())
+                            )
+                        )
+                        val p = android.graphics.Paint().apply {
+                            this.color = color.toArgb()
+                            textSize = 9.dp.toPx()
+                            isAntiAlias = true
+                            isFakeBoldText = true
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(
+                            tag, left + 4.dp.toPx(), (y - 4.dp.toPx()).coerceAtLeast(top + 9.dp.toPx()), p
+                        )
+                    }
+                }
+                drawPriceLevel(pulseAnalysis.entry, Color(0xFF55D6BE), "ENTRY")
+                drawPriceLevel(pulseAnalysis.stopLoss, Color(0xFFF23645), "STOP LOSS")
+                drawPriceLevel(pulseAnalysis.target, Color(0xFFFFC16B), "TARGET")
+
+                // Pattern event marker on the latest candle.
+                val eventText = when {
+                    pulseAnalysis.patternConfirmation.contains("BEARISH") -> "BEARISH CONFIRMATION"
+                    pulseAnalysis.patternConfirmation.contains("BULLISH") -> "BULLISH CONFIRMATION"
+                    pulseAnalysis.patternSignal.contains("BEARISH") -> "BEARISH SIGNAL"
+                    pulseAnalysis.patternSignal.contains("BULLISH") -> "BULLISH SIGNAL"
+                    else -> pulseAnalysis.scenarioName
+                }
+                val eventPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.WHITE
+                    textSize = 10.dp.toPx()
+                    isAntiAlias = true
+                    isFakeBoldText = true
+                }
+                drawContext.canvas.nativeCanvas.drawText(
+                    eventText.take(34), left + 5.dp.toPx(), top + 14.dp.toPx(), eventPaint
+                )
 
                 val current =
                     livePrice ?: candles.last().close
