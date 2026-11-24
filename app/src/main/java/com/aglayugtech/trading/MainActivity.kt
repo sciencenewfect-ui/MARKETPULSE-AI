@@ -128,12 +128,13 @@ private data class StructurePlotPoint(
     val index: Int,
     val point: Offset,
     val active: Boolean,
-    val high: Boolean
+    val high: Boolean,
+    val label: String
 )
 
 object MarketPulseStep12Engine {
     private const val LEFT_BARS = 2
-    private const val RIGHT_BARS = 3
+    private const val RIGHT_BARS = 2
 
     fun analyze(candles: List<Candle>): Step12Analysis {
         if (candles.size < LEFT_BARS + RIGHT_BARS + 5) {
@@ -250,19 +251,27 @@ object MarketPulseStep12Engine {
                 val ll = candidateLow?.let { it.price < (referenceLow?.price ?: it.price) } == true
                 when {
                     lh && ll -> "Bearish LH + LL candidates confirmed"
-                    lh -> "Waiting for Lower Low (Support Shift)"
-                    ll -> "Waiting for Lower High (Resistance Shift)"
-                    else -> "UPTREND active • structure candidate under evaluation"
+                    lh -> "Lower High confirmed • waiting for Lower Low (Support Shift)"
+                    ll -> "Lower Low confirmed • waiting for Lower High (Resistance Shift)"
+                    candidateLow?.let { it.price > (referenceLow?.price ?: it.price) } == true ->
+                        "Higher Low confirmed • waiting for Higher High (Resistance Shift)"
+                    candidateHigh?.let { it.price > (referenceHigh?.price ?: it.price) } == true ->
+                        "Higher High confirmed • waiting for Higher Low (Support Shift)"
+                    else -> "UPTREND active • waiting for next confirmed swing"
                 }
             }
             else -> {
                 val hh = candidateHigh?.let { it.price > (referenceHigh?.price ?: it.price) } == true
                 val hl = candidateLow?.let { it.price > (referenceLow?.price ?: it.price) } == true
+                val lh = candidateHigh?.let { it.price < (referenceHigh?.price ?: it.price) } == true
+                val ll = candidateLow?.let { it.price < (referenceLow?.price ?: it.price) } == true
                 when {
                     hh && hl -> "Bullish HL + HH candidates confirmed"
-                    hh -> "Waiting for Higher Low (Support Shift)"
-                    hl -> "Waiting for Higher High (Resistance Shift)"
-                    else -> "DOWNTREND active • structure candidate under evaluation"
+                    hh -> "Higher High confirmed • waiting for Higher Low (Support Shift)"
+                    hl -> "Higher Low confirmed • waiting for Higher High (Resistance Shift)"
+                    lh -> "Lower High confirmed • waiting for Lower Low (Support Shift)"
+                    ll -> "Lower Low confirmed • waiting for Lower High (Resistance Shift)"
+                    else -> "DOWNTREND active • waiting for next confirmed swing"
                 }
             }
         }
@@ -1317,7 +1326,7 @@ fun CandlestickChart(
 /**
  * Companion structure chart built from the exact same selected-timeframe candles.
  * It plots confirmed swing pivots and horizontal structure levels; the live close-price trace is intentionally hidden.
- * A pivot is confirmed only after 3 candles to its right have closed.
+ * A pivot is confirmed only after 2 fully closed candles to its right.
  */
 @Composable
 private fun StructureLineChart(
@@ -1368,20 +1377,42 @@ private fun StructureLineChart(
             } else {
                 val visible = data.takeLast(120)
                 val startIndex = data.size - visible.size
-                // Use the same alternating, 3-right-closed-candle swing stream
-                // as the trend engine. This prevents HH-HH or LL-LL plotting
-                // without an intervening opposite swing.
-                val confirmedPivots = remember(data) {
+                // The chart consumes the exact confirmed/alternating pivot stream
+                // produced by the trend engine. Labels compare each pivot with
+                // the previous confirmed pivot of the same side.
+                val allPivots = remember(data) {
                     MarketPulseStep12Engine.confirmedSwingsForChart(data)
-                        .map { it.index to it.high }
                 }
-                val visiblePivots = confirmedPivots.filter { it.first >= startIndex }
+                val labelledPivots = remember(allPivots) {
+                    var previousHigh: Step12Swing? = null
+                    var previousLow: Step12Swing? = null
+                    allPivots.map { pivot ->
+                        val label = if (pivot.high) {
+                            val prior = previousHigh
+                            previousHigh = pivot
+                            when {
+                                prior == null -> "H"
+                                pivot.price > prior.price -> "HH"
+                                pivot.price < prior.price -> "LH"
+                                else -> "EQH"
+                            }
+                        } else {
+                            val prior = previousLow
+                            previousLow = pivot
+                            when {
+                                prior == null -> "L"
+                                pivot.price > prior.price -> "HL"
+                                pivot.price < prior.price -> "LL"
+                                else -> "EQL"
+                            }
+                        }
+                        pivot to label
+                    }
+                }
+                val visiblePivots = labelledPivots.filter { it.first.index >= startIndex }
                 // Scale around confirmed swing prices, not every candle wick.
                 // A single unconfirmed spike must not squash the whole structure.
-                val pivotPrices = visiblePivots.map { pivot ->
-                    val candle = data[pivot.first]
-                    if (pivot.second) candle.high else candle.low
-                }
+                val pivotPrices = visiblePivots.map { (pivot, _) -> pivot.price }
                 val baseMin = pivotPrices.minOrNull() ?: visible.minOf { it.low }
                 val baseMax = pivotPrices.maxOrNull() ?: visible.maxOf { it.high }
                 val baseRange = (baseMax - baseMin).coerceAtLeast(
@@ -1412,16 +1443,16 @@ private fun StructureLineChart(
                         drawLine(grid, Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
                     }
 
-                    val plottedPoints = visiblePivots.map { pivot ->
-                        val candle = data[pivot.first]
+                    val plottedPoints = visiblePivots.map { (pivot, label) ->
                         StructurePlotPoint(
-                            index = pivot.first,
+                            index = pivot.index,
                             point = Offset(
-                                xFor(pivot.first - startIndex),
-                                yFor(if (pivot.second) candle.high else candle.low)
+                                xFor(pivot.index - startIndex),
+                                yFor(pivot.price)
                             ),
-                            active = pivot.first in analysis.activeSwingIndices,
-                            high = pivot.second
+                            active = pivot.index in analysis.activeSwingIndices,
+                            high = pivot.high,
+                            label = label
                         )
                     }
 
@@ -1444,8 +1475,27 @@ private fun StructureLineChart(
                             center = pivot.point,
                             alpha = if (pivot.active) 1f else 0.48f
                         )
+                        val labelPaint = android.graphics.Paint().apply {
+                            color = if (pivot.high) android.graphics.Color.rgb(255, 193, 107)
+                                else android.graphics.Color.rgb(85, 214, 190)
+                            textSize = 10.dp.toPx()
+                            isAntiAlias = true
+                            isFakeBoldText = true
+                            alpha = if (pivot.active) 255 else 125
+                        }
+                        val labelY = if (pivot.high) pivot.point.y - 8.dp.toPx()
+                            else pivot.point.y + 15.dp.toPx()
+                        drawContext.canvas.nativeCanvas.drawText(
+                            pivot.label,
+                            (pivot.point.x - labelPaint.measureText(pivot.label) / 2f)
+                                .coerceIn(leftPad, size.width - rightPad - labelPaint.measureText(pivot.label)),
+                            labelY.coerceIn(topPad + labelPaint.textSize, topPad + plotHeight),
+                            labelPaint
+                        )
                     }
 
+                    // Draw origin levels from the same analysis result used by
+                    // the trend panel. Historical levels stay faint; active stays bright.
                     analysis.historicalOrigins.dropLast(1).forEach { oldOrigin ->
                         if (oldOrigin.candleIndex >= startIndex && isNearVisibleRange(oldOrigin.price)) {
                             val y = yFor(oldOrigin.price)
@@ -1469,13 +1519,16 @@ private fun StructureLineChart(
                         if (y in topPad..(topPad + plotHeight)) drawLine(lowColor.copy(alpha = 0.75f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text("Swing High", color = highColor, style = MaterialTheme.typography.labelSmall)
-                    Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
-                    Text("Historical (faint) • Active Trend (bright)", color = swingLine, style = MaterialTheme.typography.labelSmall)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text("Swing High", color = highColor, style = MaterialTheme.typography.labelSmall)
+                        Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text("HH / HL = higher structure • LH / LL = lower structure", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
+                    Text("Historical origins (faint) • Active origin (bright)", color = swingLine, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Swings appear only after 3 fully closed candles to the right. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
+                    "Swings appear only after 2 fully closed candles to the right. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.bodySmall
                 )
