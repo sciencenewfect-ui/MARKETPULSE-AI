@@ -114,7 +114,9 @@ data class Step12Analysis(
     val debugReferenceLow: String = "—",
     val debugCandidateHigh: String = "—",
     val debugCandidateLow: String = "—",
-    val debugReversalStatus: String = "WAITING"
+    val debugReversalStatus: String = "WAITING",
+    // Confirmed pivots at/after the current trend origin; historical pivots remain available separately.
+    val activeSwingIndices: List<Int> = emptyList()
 )
 
 internal data class Step12Swing(
@@ -150,10 +152,10 @@ object MarketPulseStep12Engine {
         val lowerHigh = latestHigh.price < previousHigh.price
         val lowerLow = latestLow.price < previousLow.price
 
-        // Step 1: locked-reference structure engine.
-        // The reference high/low pair is NOT changed when only one side shifts.
-        // Both newer, confirmed pivots must agree before continuation/reversal
-        // can advance the reference structure.
+        // Step 1: chronological, locked-reference structure engine.
+        // A new structure decision is made only after a confirmed High AND
+        // a confirmed Low have both formed after the previous reference pair.
+        // A one-sided shift never changes the active trend or its origin.
         var confirmedDirection = ""
         var confirmedStartIndex = 0
         var confirmedStartLevel = candles.first().close
@@ -170,6 +172,9 @@ object MarketPulseStep12Engine {
         chronological.forEach { swing ->
             if (confirmedDirection.isEmpty()) {
                 if (swing.high) seenHighs += swing else seenLows += swing
+
+                // Bootstrap from the most recent pair of confirmed highs/lows.
+                // Do not label a trend until BOTH sides agree.
                 if (seenHighs.size >= 2 && seenLows.size >= 2) {
                     val priorHigh = seenHighs[seenHighs.lastIndex - 1]
                     val latestHigh = seenHighs.last()
@@ -184,19 +189,38 @@ object MarketPulseStep12Engine {
                         confirmedDirection = initialDirection
                         referenceHigh = latestHigh
                         referenceLow = latestLow
-                        confirmedStartIndex = if (initialDirection == "UPTREND") latestLow.index else latestHigh.index
-                        confirmedStartLevel = if (initialDirection == "UPTREND") latestLow.price else latestHigh.price
-                        originHistory += TrendOrigin(initialDirection, confirmedStartIndex, confirmedStartLevel)
+                        confirmedStartIndex =
+                            if (initialDirection == "UPTREND") latestLow.index else latestHigh.index
+                        confirmedStartLevel =
+                            if (initialDirection == "UPTREND") latestLow.price else latestHigh.price
+                        originHistory += TrendOrigin(
+                            initialDirection, confirmedStartIndex, confirmedStartLevel
+                        )
                     }
                 }
                 return@forEach
             }
 
-            if (swing.high) candidateHigh = swing else candidateLow = swing
             val baseHigh = referenceHigh ?: return@forEach
             val baseLow = referenceLow ?: return@forEach
-            val newHigh = candidateHigh?.takeIf { it.index > baseHigh.index } ?: return@forEach
-            val newLow = candidateLow?.takeIf { it.index > baseLow.index } ?: return@forEach
+            val pairStartIndex = max(baseHigh.index, baseLow.index)
+
+            // Ignore pivots that belong to the previous reference pair.
+            if (swing.index <= pairStartIndex) return@forEach
+
+            if (swing.high) {
+                // Keep the newest confirmed resistance candidate after the reference pair.
+                candidateHigh = swing
+            } else {
+                // Keep the newest confirmed support candidate after the reference pair.
+                candidateLow = swing
+            }
+
+            val newHigh = candidateHigh ?: return@forEach
+            val newLow = candidateLow ?: return@forEach
+
+            // Both candidates must be newer than BOTH locked references.
+            if (newHigh.index <= pairStartIndex || newLow.index <= pairStartIndex) return@forEach
 
             val highHigher = newHigh.price > baseHigh.price
             val lowHigher = newLow.price > baseLow.price
@@ -220,14 +244,18 @@ object MarketPulseStep12Engine {
             if (confirmedNext.isNotEmpty()) {
                 val changedDirection = confirmedNext != confirmedDirection
                 if (changedDirection) {
+                    // The new trend starts at the confirmed pattern extreme:
+                    // LH for a new downtrend, HL for a new uptrend.
                     val origin = if (confirmedNext == "DOWNTREND") newHigh else newLow
                     confirmedDirection = confirmedNext
                     confirmedStartIndex = origin.index
                     confirmedStartLevel = origin.price
-                    originHistory += TrendOrigin(confirmedNext, origin.index, origin.price)
+                    originHistory += TrendOrigin(
+                        confirmedNext, origin.index, origin.price
+                    )
                 }
-                // Advance the locked reference pair only after BOTH levels
-                // have confirmed the same structure (continuation or reversal).
+
+                // Advance both locked references together only after both sides agree.
                 referenceHigh = newHigh
                 referenceLow = newLow
                 candidateHigh = null
@@ -378,7 +406,10 @@ object MarketPulseStep12Engine {
                 }
 
                 else -> "WAITING FOR STRUCTURE"
-            }
+            },
+            activeSwingIndices = swings
+                .filter { it.index >= startIndex }
+                .map { it.index }
         )
     }
 
@@ -1421,7 +1452,7 @@ fun CandlestickChart(
 
 /**
  * Companion structure chart built from the exact same selected-timeframe candles.
- * It plots the live close-price path and overlays only fully confirmed swing pivots.
+ * It plots confirmed swing pivots and horizontal structure levels; the live close-price trace is intentionally hidden.
  * A pivot is confirmed only after 3 candles to its right have closed.
  */
 @Composable
@@ -1431,7 +1462,6 @@ private fun StructureLineChart(
 ) {
     val background = Color(0xFF0E1726)
     val grid = Color(0xFF344054)
-    val priceLine = Color(0xFF7AA7FF)
     val swingLine = Color(0xFFB66CFF)
     val highColor = Color(0xFFFFC16B)
     val lowColor = Color(0xFF55D6BE)
@@ -1442,7 +1472,7 @@ private fun StructureLineChart(
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("PRICE + CONFIRMED STRUCTURE", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
+                Text("CONFIRMED STRUCTURE + SUPPORT / RESISTANCE", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
                 Text(analysis.trend, color = if (analysis.trend == "UPTREND") lowColor else if (analysis.trend == "DOWNTREND") Color(0xFFFF7185) else Color(0xFFFFC16B), style = MaterialTheme.typography.labelSmall)
             }
             if (data.size < 8) {
@@ -1478,23 +1508,48 @@ private fun StructureLineChart(
                         drawLine(grid, Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
                     }
 
-                    val closePath = Path()
-                    visible.forEachIndexed { index, candle ->
-                        val point = Offset(xFor(index), yFor(candle.close))
-                        if (index == 0) closePath.moveTo(point.x, point.y) else closePath.lineTo(point.x, point.y)
-                    }
-                    drawPath(closePath, priceLine, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
-
-                    val swingPath = Path()
-                    visiblePivots.forEachIndexed { pivotIndex, pivot ->
+                    val historicalPath = Path()
+                    val activePath = Path()
+                    var historicalCount = 0
+                    var activeCount = 0
+                    visiblePivots.forEach { pivot ->
                         val local = pivot.first - startIndex
                         val candle = data[pivot.first]
-                        val point = Offset(xFor(local), yFor(if (pivot.second) candle.high else candle.low))
-                        if (pivotIndex == 0) swingPath.moveTo(point.x, point.y) else swingPath.lineTo(point.x, point.y)
-                        drawCircle(if (pivot.second) highColor else lowColor, radius = 4.dp.toPx(), center = point)
+                        val point = Offset(
+                            xFor(local),
+                            yFor(if (pivot.second) candle.high else candle.low)
+                        )
+                        val isActive = pivot.first in analysis.activeSwingIndices
+                        val targetPath = if (isActive) activePath else historicalPath
+                        if (isActive) {
+                            if (activeCount == 0) targetPath.moveTo(point.x, point.y)
+                            else targetPath.lineTo(point.x, point.y)
+                            activeCount++
+                        } else {
+                            if (historicalCount == 0) targetPath.moveTo(point.x, point.y)
+                            else targetPath.lineTo(point.x, point.y)
+                            historicalCount++
+                        }
+                        drawCircle(
+                            if (pivot.second) highColor else lowColor,
+                            radius = if (isActive) 4.5.dp.toPx() else 3.dp.toPx(),
+                            center = point,
+                            alpha = if (isActive) 1f else 0.48f
+                        )
                     }
-                    if (visiblePivots.size >= 2) {
-                        drawPath(swingPath, swingLine, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx()))
+                    if (historicalCount >= 2) {
+                        drawPath(
+                            historicalPath,
+                            swingLine.copy(alpha = 0.28f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
+                        )
+                    }
+                    if (activeCount >= 2) {
+                        drawPath(
+                            activePath,
+                            swingLine,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
+                        )
                     }
 
                     analysis.trendStartLevel?.let { origin ->
@@ -1511,10 +1566,9 @@ private fun StructureLineChart(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text("Price", color = priceLine, style = MaterialTheme.typography.labelSmall)
                     Text("Swing High", color = highColor, style = MaterialTheme.typography.labelSmall)
                     Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
-                    Text("Swing Link", color = swingLine, style = MaterialTheme.typography.labelSmall)
+                    Text("Historical (faint) • Active Trend (bright)", color = swingLine, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
                     "Swings appear only after 3 fully closed candles to the right. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
