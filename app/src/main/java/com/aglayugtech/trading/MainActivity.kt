@@ -873,13 +873,18 @@ fun CandlestickChart(
             // trend origin. The complete in-memory origin history is retained
             // by the analysis engine, but older levels are not all drawn at
             // once because that creates a cluttered chart.
-            val activeOrigin = analysis.trendStartLevel?.let { level ->
-                TrendOrigin(
-                    direction = analysis.trend,
-                    candleIndex = analysis.trendStartIndex ?: -1,
-                    price = level
-                )
-            }
+            // Explicit null check keeps nullable Double? out of TrendOrigin.price.
+            val activeOriginPrice: Double? = analysis.trendStartLevel
+            val activeOrigin: TrendOrigin? =
+                if (activeOriginPrice != null) {
+                    TrendOrigin(
+                        direction = analysis.trend,
+                        candleIndex = analysis.trendStartIndex ?: -1,
+                        price = activeOriginPrice
+                    )
+                } else {
+                    null
+                }
             val previousOrigin = analysis.historicalOrigins
                 .filter { old ->
                     activeOrigin != null &&
