@@ -143,9 +143,9 @@ object MarketPulseStep12Engine {
         val lowerHigh = latestHigh.price < previousHigh.price
         val lowerLow = latestLow.price < previousLow.price
 
-        // Track each confirmed structural direction and refresh its origin
-        // whenever a newer higher-low / lower-high pivot is confirmed.
-        // This prevents the origin line from remaining anchored to an old swing.
+        // State-based Step 1 structure. A reversal from an established trend
+        // requires BOTH corresponding confirmed levels to shift. Each pivot
+        // is already confirmed only after three fully closed candles to right.
         var confirmedDirection = ""
         var confirmedStartIndex = 0
         var confirmedStartLevel = candles.first().close
@@ -154,40 +154,55 @@ object MarketPulseStep12Engine {
         val chronological = swings.sortedBy { it.index }
         val seenHighs = mutableListOf<Step12Swing>()
         val seenLows = mutableListOf<Step12Swing>()
-
         chronological.forEach { swing ->
             if (swing.high) seenHighs += swing else seenLows += swing
+            if (seenHighs.size < 2 || seenLows.size < 2) return@forEach
 
-            if (seenHighs.size >= 2 && seenLows.size >= 2) {
-                val lastHigh = seenHighs.last()
-                val priorHigh = seenHighs[seenHighs.lastIndex - 1]
-                val lastLow = seenLows.last()
-                val priorLow = seenLows[seenLows.lastIndex - 1]
+            val priorHigh = seenHighs[seenHighs.lastIndex - 1]
+            val lastHigh = seenHighs.last()
+            val priorLow = seenLows[seenLows.lastIndex - 1]
+            val lastLow = seenLows.last()
 
-                val nextDirection = when {
+            val nextDirection = when (confirmedDirection) {
+                "UPTREND" -> when {
+                    lastHigh.price < priorHigh.price && lastLow.price < priorLow.price -> "DOWNTREND"
+                    lastHigh.price > priorHigh.price && lastLow.price > priorLow.price -> "UPTREND"
+                    else -> ""
+                }
+                "DOWNTREND" -> when {
                     lastHigh.price > priorHigh.price && lastLow.price > priorLow.price -> "UPTREND"
                     lastHigh.price < priorHigh.price && lastLow.price < priorLow.price -> "DOWNTREND"
                     else -> ""
                 }
+                else -> when {
+                    lastHigh.price > priorHigh.price && lastLow.price > priorLow.price -> "UPTREND"
+                    lastHigh.price < priorHigh.price && lastLow.price < priorLow.price -> "DOWNTREND"
+                    else -> ""
+                }
+            }
 
-                if (nextDirection.isNotEmpty()) {
-                    // The active origin is the latest confirmed HL for an
-                    // uptrend, or latest confirmed LH for a downtrend.
-                    val origin = if (nextDirection == "UPTREND") lastLow else lastHigh
-                    val originChanged = nextDirection != confirmedDirection ||
-                        origin.index != confirmedStartIndex
+            if (nextDirection.isNotEmpty()) {
+                val isReversal = confirmedDirection.isNotEmpty() &&
+                    nextDirection != confirmedDirection
+                val origin = when {
+                    isReversal && nextDirection == "DOWNTREND" -> lastHigh
+                    isReversal && nextDirection == "UPTREND" -> lastLow
+                    confirmedDirection.isEmpty() && nextDirection == "UPTREND" -> lastLow
+                    confirmedDirection.isEmpty() && nextDirection == "DOWNTREND" -> lastHigh
+                    else -> null // continuation does not move the trend's origin
+                }
 
+                if (origin != null) {
                     confirmedDirection = nextDirection
                     confirmedStartIndex = origin.index
                     confirmedStartLevel = origin.price
-
-                    if (originChanged) {
-                        originHistory += TrendOrigin(
-                            direction = nextDirection,
-                            candleIndex = origin.index,
-                            price = origin.price
-                        )
-                    }
+                    originHistory += TrendOrigin(
+                        direction = nextDirection,
+                        candleIndex = origin.index,
+                        price = origin.price
+                    )
+                } else {
+                    confirmedDirection = nextDirection
                 }
             }
         }
@@ -196,60 +211,22 @@ object MarketPulseStep12Engine {
         val state: String
         val startIndex: Int
         val startLevel: Double?
-
         when {
-            higherHigh && higherLow -> {
-                trend = "UPTREND"
-                state = "Confirmed • Higher High + Higher Low"
-                startIndex = latestLow.index
-                startLevel = latestLow.price
-            }
-
-            lowerHigh && lowerLow -> {
-                trend = "DOWNTREND"
-                state = "Confirmed • Lower High + Lower Low"
-                startIndex = latestHigh.index
-                startLevel = latestHigh.price
-            }
-
-            lowerHigh && higherLow -> {
-                // Contracting structure is not itself a confirmed trend flip.
-                // Preserve the last confirmed trend and its original origin.
-                trend = confirmedDirection.ifBlank { "WAIT / STRUCTURE MIXED" }
-                state = "Mixed structure • waiting for breakout confirmation"
-                startIndex = if (confirmedDirection.isNotBlank()) {
-                    confirmedStartIndex
-                } else minOf(previousHigh.index, previousLow.index)
-                startLevel = if (confirmedDirection.isNotBlank()) {
-                    confirmedStartLevel
-                } else null
-            }
-
-            higherLow && !higherHigh && !lowerLow -> {
-                // A higher low at a downtrend bottom is only a bullish setup.
-                // Do not call it UPTREND until a confirmed higher high exists.
-                trend = confirmedDirection.ifBlank { "WAIT / STRUCTURE MIXED" }
-                state = "Bullish reversal setup • waiting for higher high confirmation"
-                startIndex = if (confirmedDirection.isNotBlank()) {
-                    confirmedStartIndex
-                } else previousLow.index
-                startLevel = if (confirmedDirection.isNotBlank()) {
-                    confirmedStartLevel
-                } else null
-            }
-
-            confirmedDirection.isNotBlank() -> {
-                // Do not erase a valid prior trend just because the newest
-                // pair of swings is temporarily mixed or not yet confirmed.
+            confirmedDirection.isNotEmpty() -> {
                 trend = confirmedDirection
-                state = "Previous confirmed trend retained • structure updating"
                 startIndex = confirmedStartIndex
                 startLevel = confirmedStartLevel
+                state = when {
+                    confirmedDirection == "UPTREND" && higherHigh && higherLow ->
+                        "Confirmed • Higher High + Higher Low"
+                    confirmedDirection == "DOWNTREND" && lowerHigh && lowerLow ->
+                        "Confirmed • Lower High + Lower Low"
+                    else -> "Confirmed trend retained • waiting for both-level reversal"
+                }
             }
-
             else -> {
                 trend = "WAIT / STRUCTURE MIXED"
-                state = "No confirmed trend yet • waiting for HH/HL or LH/LL"
+                state = "No confirmed trend • waiting for HH+HL or LH+LL"
                 startIndex = minOf(latestHigh.index, latestLow.index)
                 startLevel = null
             }
@@ -367,11 +344,7 @@ object MarketPulseStep12Engine {
         return Triple(buyingAverage, sellingAverage, count)
     }
 
-    /**
-     * Select a repeated, confirmed swing level nearest the current market.
-     * Nearby pivots are clustered using a volatility-aware tolerance; the
-     * cluster with the most touches wins, with proximity as the tie-breaker.
-     */
+    /** Return the nearest confirmed swing price without averaging wick prices. */
     private fun selectStructuralLevel(
         pivots: List<Step12Swing>,
         currentPrice: Double,
@@ -379,24 +352,11 @@ object MarketPulseStep12Engine {
         resistance: Boolean
     ): Double? {
         if (pivots.isEmpty()) return null
-        val ordered = if (resistance) pivots.sortedBy { it.price }
-            else pivots.sortedByDescending { it.price }
-        val clusters = mutableListOf<MutableList<Step12Swing>>()
-
-        ordered.forEach { pivot ->
-            val cluster = clusters.firstOrNull { group ->
-                abs(group.map { it.price }.average() - pivot.price) <= tolerance
-            }
-            if (cluster == null) clusters += mutableListOf(pivot) else cluster += pivot
-        }
-
-        val chosen = clusters.maxWithOrNull(
-            compareBy<MutableList<Step12Swing>> { it.size }
-                .thenBy { group ->
-                    -abs(group.map { it.price }.average() - currentPrice)
-                }
-        ) ?: return null
-        return chosen.map { it.price }.average()
+        val eligible = if (resistance) pivots.filter { it.price > currentPrice }
+            else pivots.filter { it.price < currentPrice }
+        if (eligible.isEmpty()) return null
+        return if (resistance) eligible.minByOrNull { it.price - currentPrice }?.price
+            else eligible.minByOrNull { currentPrice - it.price }?.price
     }
 
     private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> {
@@ -971,20 +931,18 @@ fun CandlestickChart(
                 } else {
                     null
                 }
-            val previousOrigin = analysis.historicalOrigins
-                .filter { old ->
-                    activeOrigin != null &&
-                        old.direction != activeOrigin.direction &&
-                        old.candleIndex < activeOrigin.candleIndex
-                }
-                .maxByOrNull { it.candleIndex }
-            val visibleOrigins = listOfNotNull(previousOrigin, activeOrigin)
+            val historicalOrigins = analysis.historicalOrigins
+                .filter { old -> activeOrigin == null || old.candleIndex != activeOrigin.candleIndex }
+                .distinctBy { it.price }
+            val visibleOrigins = (historicalOrigins + listOfNotNull(activeOrigin))
                 .distinctBy { it.price }
 
             // Include only the two displayed origin levels in the scale.
             // This keeps the prior origin visible without compressing the
             // candles because of many old levels far away from current price.
-            val structuralPrices = visibleOrigins.map { it.price } +
+            // Historical origins are drawn only when inside the current chart
+            // price window; they must not distort vertical candle scaling.
+            val structuralPrices = listOfNotNull(activeOrigin?.price) +
                 listOfNotNull(analysis.supportLevel, analysis.resistanceLevel)
             val candleMin = visibleCandles.minOf { it.low }
             val candleMax = visibleCandles.maxOf { it.high }
@@ -1234,11 +1192,11 @@ fun CandlestickChart(
                 // and the current confirmed origin (bright).
                 // Each level is anchored to the actual swing wick price;
                 // when no wick exists, high/low equals the candle body edge.
-                previousOrigin?.let { oldOrigin ->
+                historicalOrigins.forEach { oldOrigin ->
                     val oldY = yFor(oldOrigin.price)
                     if (oldY in top..bottom) {
                         drawLine(
-                            Color(0xFFFFC16B).copy(alpha = 0.62f),
+                            Color(0xFFFFC16B).copy(alpha = 0.42f),
                             Offset(left, oldY),
                             Offset(right, oldY),
                             1.5.dp.toPx()
