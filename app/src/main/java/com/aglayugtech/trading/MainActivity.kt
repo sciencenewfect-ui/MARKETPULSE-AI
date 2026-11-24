@@ -931,19 +931,21 @@ fun CandlestickChart(
                 } else {
                     null
                 }
-            val historicalOrigins = analysis.historicalOrigins
-                .filter { old -> activeOrigin == null || old.candleIndex != activeOrigin.candleIndex }
-                .distinctBy { it.price }
-            val visibleOrigins = (historicalOrigins + listOfNotNull(activeOrigin))
-                .distinctBy { it.price }
+            // Show only the immediately previous confirmed trend origin plus
+            // the active origin. Older origins remain in engine history, but
+            // are intentionally not drawn together (prevents line clutter).
+            val previousOrigin = analysis.historicalOrigins
+                .asSequence()
+                .filter { old ->
+                    activeOrigin == null ||
+                        old.candleIndex != activeOrigin.candleIndex ||
+                        old.price != activeOrigin.price
+                }
+                .lastOrNull()
+            val historicalOrigins = listOfNotNull(previousOrigin)
 
-            // Include only the two displayed origin levels in the scale.
-            // This keeps the prior origin visible without compressing the
-            // candles because of many old levels far away from current price.
-            // Historical origins are drawn only when inside the current chart
-            // price window; they must not distort vertical candle scaling.
-            val structuralPrices = listOfNotNull(activeOrigin?.price) +
-                listOfNotNull(analysis.supportLevel, analysis.resistanceLevel)
+            // Only visible origin levels participate in chart scaling.
+            val structuralPrices = listOfNotNull(previousOrigin?.price, activeOrigin?.price)
             val candleMin = visibleCandles.minOf { it.low }
             val candleMax = visibleCandles.maxOf { it.high }
             val rawMin = min(candleMin, structuralPrices.minOrNull() ?: candleMin)
@@ -1167,29 +1169,11 @@ fun CandlestickChart(
                     )
                 }
 
-                // Confirmed horizontal market structure: support and resistance.
-                // These are independent of the active trend-origin line.
-                analysis.resistanceLevel?.let { level ->
-                    val y = yFor(level)
-                    if (y in top..bottom) {
-                        drawLine(
-                            Color(0xFFFFC16B), Offset(left, y), Offset(right, y),
-                            2.dp.toPx()
-                        )
-                    }
-                }
-                analysis.supportLevel?.let { level ->
-                    val y = yFor(level)
-                    if (y in top..bottom) {
-                        drawLine(
-                            Color(0xFF55D6BE), Offset(left, y), Offset(right, y),
-                            2.dp.toPx()
-                        )
-                    }
-                }
-
-                // Trend-origin references: previous confirmed origin (muted)
-                // and the current confirmed origin (bright).
+                // Only confirmed trend-origin references are drawn here.
+                // Support/resistance remain available to the analysis engine
+                // for two-level reversal confirmation, but are not separate
+                // chart lines. This prevents duplicate/temporary S/R lines.
+                // Previous confirmed origin is muted; active origin is bright.
                 // Each level is anchored to the actual swing wick price;
                 // when no wick exists, high/low equals the candle body edge.
                 historicalOrigins.forEach { oldOrigin ->
