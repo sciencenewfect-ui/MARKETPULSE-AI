@@ -117,7 +117,7 @@ data class Step12Analysis(
     val debugReversalStatus: String = "WAITING"
 )
 
-private data class Step12Swing(
+internal data class Step12Swing(
     val index: Int,
     val price: Double,
     val high: Boolean
@@ -334,11 +334,50 @@ object MarketPulseStep12Engine {
             debugCandidateHigh = candidateHigh?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
             debugCandidateLow = candidateLow?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
             debugReversalStatus = when {
-                confirmedDirection.isEmpty() -> "WAITING FOR INITIAL HH+HL / LH+LL"
-                candidateHigh == null && candidateLow == null -> "NO PENDING SHIFT"
-                candidateHigh != null && candidateLow == null -> "WAITING FOR LOW SHIFT"
-                candidateHigh == null && candidateLow != null -> "WAITING FOR HIGH SHIFT"
-                else -> "BOTH CANDIDATES PRESENT • CHECKING CONFIRMATION"
+                confirmedDirection.isEmpty() ->
+                    "WAITING FOR INITIAL CONFIRMED HH+HL / LH+LL"
+
+                confirmedDirection == "UPTREND" -> {
+                    val highShiftedDown = candidateHigh?.let {
+                        referenceHigh != null && it.price < referenceHigh.price
+                    } == true
+                    val lowShiftedDown = candidateLow?.let {
+                        referenceLow != null && it.price < referenceLow.price
+                    } == true
+                    when {
+                        highShiftedDown && lowShiftedDown ->
+                            "BEARISH LH+LL CONFIRMED"
+                        highShiftedDown ->
+                            "WAITING FOR LOWER LOW (SUPPORT SHIFT)"
+                        lowShiftedDown ->
+                            "WAITING FOR LOWER HIGH (RESISTANCE SHIFT)"
+                        candidateHigh != null || candidateLow != null ->
+                            "CANDIDATE PRESENT • NO BEARISH SHIFT YET"
+                        else -> "UPTREND ACTIVE • NO REVERSAL CANDIDATE"
+                    }
+                }
+
+                confirmedDirection == "DOWNTREND" -> {
+                    val highShiftedUp = candidateHigh?.let {
+                        referenceHigh != null && it.price > referenceHigh.price
+                    } == true
+                    val lowShiftedUp = candidateLow?.let {
+                        referenceLow != null && it.price > referenceLow.price
+                    } == true
+                    when {
+                        highShiftedUp && lowShiftedUp ->
+                            "BULLISH HL+HH CONFIRMED"
+                        highShiftedUp ->
+                            "WAITING FOR HIGHER LOW (SUPPORT SHIFT)"
+                        lowShiftedUp ->
+                            "WAITING FOR HIGHER HIGH (RESISTANCE SHIFT)"
+                        candidateHigh != null || candidateLow != null ->
+                            "CANDIDATE PRESENT • NO BULLISH SHIFT YET"
+                        else -> "DOWNTREND ACTIVE • NO REVERSAL CANDIDATE"
+                    }
+                }
+
+                else -> "WAITING FOR STRUCTURE"
             }
         )
     }
@@ -398,8 +437,18 @@ object MarketPulseStep12Engine {
             else eligible.minByOrNull { currentPrice - it.price }?.price
     }
 
+    /**
+     * One shared swing stream for both the trend engine and the structure chart.
+     * Consecutive highs cannot appear without a confirmed low between them,
+     * and consecutive lows cannot appear without a confirmed high between them.
+     * If another pivot of the same type arrives before the opposite pivot,
+     * retain only the more extreme pivot (higher high / lower low).
+     */
+    internal fun confirmedSwingsForChart(candles: List<Candle>): List<Step12Swing> =
+        confirmedSwings(candles)
+
     private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> {
-        val result = mutableListOf<Step12Swing>()
+        val raw = mutableListOf<Step12Swing>()
         // A pivot is eligible only when it has two earlier CLOSED candles
         // and three later CLOSED candles. An unfinished live candle never
         // participates in swing confirmation.
@@ -415,17 +464,35 @@ object MarketPulseStep12Engine {
             if (left.all { current.high > it.high } &&
                 right.all { current.high > it.high }
             ) {
-                result += Step12Swing(index, current.high, true)
+                raw += Step12Swing(index, current.high, true)
             }
 
             if (left.all { current.low < it.low } &&
                 right.all { current.low < it.low }
             ) {
-                result += Step12Swing(index, current.low, false)
+                raw += Step12Swing(index, current.low, false)
             }
         }
 
-        return result.sortedBy { it.index }
+        // Enforce an alternating pivot sequence. A repeated same-side pivot
+        // replaces the previous one only when it is more extreme.
+        val alternating = mutableListOf<Step12Swing>()
+        raw.sortedBy { it.index }.forEach { pivot ->
+            val previous = alternating.lastOrNull()
+            if (previous == null) {
+                alternating += pivot
+            } else if (previous.high == pivot.high) {
+                val isMoreExtreme = if (pivot.high) {
+                    pivot.price > previous.price
+                } else {
+                    pivot.price < previous.price
+                }
+                if (isMoreExtreme) alternating[alternating.lastIndex] = pivot
+            } else {
+                alternating += pivot
+            }
+        }
+        return alternating
     }
 
     private fun empty(message: String) = Step12Analysis(
@@ -1385,21 +1452,12 @@ private fun StructureLineChart(
             } else {
                 val visible = data.takeLast(120)
                 val startIndex = data.size - visible.size
+                // Use the same alternating, 3-right-closed-candle swing stream
+                // as the trend engine. This prevents HH-HH or LL-LL plotting
+                // without an intervening opposite swing.
                 val confirmedPivots = remember(data) {
-                    val pivots = mutableListOf<Pair<Int, Boolean>>()
-                    val left = 2
-                    val right = 3
-                    for (i in left until data.size - right) {
-                        val center = data[i]
-                        val rightCandles = data.subList(i + 1, i + right + 1)
-                        if (!center.isClosed || rightCandles.any { !it.isClosed }) continue
-                        val leftCandles = data.subList(i - left, i)
-                        val isHigh = leftCandles.all { center.high > it.high } && rightCandles.all { center.high > it.high }
-                        val isLow = leftCandles.all { center.low < it.low } && rightCandles.all { center.low < it.low }
-                        if (isHigh) pivots += i to true
-                        if (isLow) pivots += i to false
-                    }
-                    pivots.sortedBy { it.first }
+                    MarketPulseStep12Engine.confirmedSwingsForChart(data)
+                        .map { it.index to it.high }
                 }
                 val visiblePivots = confirmedPivots.filter { it.first >= startIndex }
                 val minPrice = visible.minOf { it.low }
