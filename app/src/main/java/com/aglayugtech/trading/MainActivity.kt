@@ -193,7 +193,12 @@ object MarketPulseStep12Engine {
                 if (direction.isNotEmpty()) {
                     referenceHigh = newHigh
                     referenceLow = newLow
-                    val origin = if (direction == "UPTREND") newLow else newHigh
+                    // Anchor the trend at the launch extreme, not the later HL/LH.
+                    val origin = if (direction == "UPTREND") {
+                        listOf(oldLow, newLow).minBy { it.price }
+                    } else {
+                        listOf(oldHigh, newHigh).maxBy { it.price }
+                    }
                     originIndex = origin.index
                     originPrice = origin.price
                     pressureOriginIndex = origin.index
@@ -235,16 +240,20 @@ object MarketPulseStep12Engine {
 
             if (nextDirection.isNotEmpty()) {
                 val reversed = nextDirection != direction
-                // Advance the displayed trend-start marker on BOTH reversals and
-                // confirmed continuation structures. For a downtrend this is the
-                // latest LH wick; for an uptrend it is the latest HL wick.
-                // This prevents the red trend line remaining anchored to a very old
-                // origin while the active market structure has moved much further on.
-                val newOrigin = if (nextDirection == "DOWNTREND") nextHigh else nextLow
-                if (reversed) direction = nextDirection
-                originIndex = newOrigin.index
-                originPrice = newOrigin.price
-                origins += TrendOrigin(direction, newOrigin.index, newOrigin.price)
+                // Anchor only when direction reverses. Use the launch extreme:
+                // lowest confirmed Low for a new uptrend, highest confirmed High
+                // for a new downtrend. Continuation HL/LH pivots must not move it.
+                if (reversed) {
+                    direction = nextDirection
+                    val newOrigin = if (direction == "UPTREND") {
+                        listOf(baseLow, nextLow).minBy { it.price }
+                    } else {
+                        listOf(baseHigh, nextHigh).maxBy { it.price }
+                    }
+                    originIndex = newOrigin.index
+                    originPrice = newOrigin.price
+                    origins += TrendOrigin(direction, newOrigin.index, newOrigin.price)
+                }
                 referenceHigh = nextHigh
                 referenceLow = nextLow
                 candidateHigh = null
