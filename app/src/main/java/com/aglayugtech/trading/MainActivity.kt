@@ -1,4 +1,3 @@
-
 package com.aglayugtech.trading
 
 import android.content.Intent
@@ -20,7 +19,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -35,13 +33,13 @@ import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 
-private const val ADMIN_UID =
-    "633wZSCp4rYXP9hcPtn3rAZsoiL2"
-
+private const val ADMIN_UID = "633wZSCp4rYXP9hcPtn3rAZsoiL2"
 private const val COINSWITCH_URL =
     "https://coinswitch.co/pro/signup?code=ZUBQFCc"
 
@@ -54,20 +52,42 @@ data class Candle(
     val volume: Double
 )
 
-/**
- * MARKETPULSE AI — Step 1 & Step 2 engine.
- * Uses only the selected timeframe's candles supplied by the dashboard.
- * Swing points are confirmed with two candles on both sides (non-repainting
- * after those right-side candles have closed).
- */
+enum class PressureStrength {
+    WEAK, MEDIUM, STRONG
+}
+
+private fun classifyPressure(value: Double): PressureStrength = when {
+    value >= 85.0 -> PressureStrength.STRONG
+    value >= 61.0 -> PressureStrength.MEDIUM
+    else -> PressureStrength.WEAK
+}
+
+private fun PressureStrength.displayName(): String = when (this) {
+    PressureStrength.WEAK -> "WEAK"
+    PressureStrength.MEDIUM -> "MEDIUM"
+    PressureStrength.STRONG -> "STRONG"
+}
+
+data class TrendOrigin(
+    val direction: String,
+    val candleIndex: Int,
+    val price: Double
+)
+
 data class Step12Analysis(
     val trend: String,
     val trendState: String,
     val trendStartIndex: Int?,
     val trendStartLevel: Double?,
+    val historicalOrigins: List<TrendOrigin>,
     val buyingPercent: Double,
     val sellingPercent: Double,
+    val buyingSignal: String,
+    val sellingSignal: String,
+    val dominantSide: String,
     val pressure: String,
+    // Kept for compatibility with the existing SetupReport / analysis API.
+    // These levels are NOT drawn on the chart in this version.
     val bsl: Double?,
     val ssl: Double?,
     val analyzedCandles: Int,
@@ -92,6 +112,7 @@ object MarketPulseStep12Engine {
         val swings = confirmedSwings(candles)
         val highs = swings.filter { it.high }
         val lows = swings.filter { !it.high }
+
         if (highs.size < 2 || lows.size < 2) {
             return empty("Waiting for two confirmed swing highs and lows")
         }
@@ -106,31 +127,52 @@ object MarketPulseStep12Engine {
         val lowerHigh = latestHigh.price < previousHigh.price
         val lowerLow = latestLow.price < previousLow.price
 
-        // Track the most recent confirmed direction change through the swing history.
-        // Once a trend is confirmed, later higher-lows/lower-highs do not reset its start.
+        // Preserve the current Step 1 direction/origin algorithm supplied
+        // in the user's MainActivity.kt. This update does not redesign Step 1.
         var confirmedDirection = ""
         var confirmedStartIndex = 0
         var confirmedStartLevel = candles.first().close
+        val originHistory = mutableListOf<TrendOrigin>()
+
         val chronological = swings.sortedBy { it.index }
         val seenHighs = mutableListOf<Step12Swing>()
         val seenLows = mutableListOf<Step12Swing>()
+
         chronological.forEach { swing ->
             if (swing.high) seenHighs += swing else seenLows += swing
+
             if (seenHighs.size >= 2 && seenLows.size >= 2) {
-                val hh = seenHighs.last().price > seenHighs[seenHighs.lastIndex - 1].price
-                val lh = seenHighs.last().price < seenHighs[seenHighs.lastIndex - 1].price
-                val hl = seenLows.last().price > seenLows[seenLows.lastIndex - 1].price
-                val ll = seenLows.last().price < seenLows[seenLows.lastIndex - 1].price
+                val hh = seenHighs.last().price >
+                    seenHighs[seenHighs.lastIndex - 1].price
+                val lh = seenHighs.last().price <
+                    seenHighs[seenHighs.lastIndex - 1].price
+                val hl = seenLows.last().price >
+                    seenLows[seenLows.lastIndex - 1].price
+                val ll = seenLows.last().price <
+                    seenLows[seenLows.lastIndex - 1].price
+
                 val nextDirection = when {
                     hh && hl -> "UPTREND"
                     lh && ll -> "DOWNTREND"
                     else -> ""
                 }
-                if (nextDirection.isNotEmpty() && nextDirection != confirmedDirection) {
+
+                if (nextDirection.isNotEmpty() &&
+                    nextDirection != confirmedDirection
+                ) {
                     confirmedDirection = nextDirection
-                    val origin = if (nextDirection == "UPTREND") seenLows.last() else seenHighs.last()
+                    val origin = if (nextDirection == "UPTREND") {
+                        seenLows.last()
+                    } else {
+                        seenHighs.last()
+                    }
                     confirmedStartIndex = origin.index
                     confirmedStartLevel = origin.price
+                    originHistory += TrendOrigin(
+                        direction = nextDirection,
+                        candleIndex = origin.index,
+                        price = origin.price
+                    )
                 }
             }
         }
@@ -144,27 +186,47 @@ object MarketPulseStep12Engine {
             higherHigh && higherLow -> {
                 trend = "UPTREND"
                 state = "Confirmed"
-                startIndex = if (confirmedDirection == "UPTREND") confirmedStartIndex else latestLow.index
-                startLevel = if (confirmedDirection == "UPTREND") confirmedStartLevel else latestLow.price
+                startIndex = if (confirmedDirection == "UPTREND") {
+                    confirmedStartIndex
+                } else latestLow.index
+                startLevel = if (confirmedDirection == "UPTREND") {
+                    confirmedStartLevel
+                } else latestLow.price
             }
+
             lowerHigh && lowerLow -> {
                 trend = "DOWNTREND"
                 state = "Confirmed"
-                startIndex = if (confirmedDirection == "DOWNTREND") confirmedStartIndex else latestHigh.index
-                startLevel = if (confirmedDirection == "DOWNTREND") confirmedStartLevel else latestHigh.price
+                startIndex = if (confirmedDirection == "DOWNTREND") {
+                    confirmedStartIndex
+                } else latestHigh.index
+                startLevel = if (confirmedDirection == "DOWNTREND") {
+                    confirmedStartLevel
+                } else latestHigh.price
             }
+
             lowerHigh && higherLow -> {
                 trend = "UPTREND"
                 state = "Bearish pattern signal — waiting for lower low confirmation"
-                startIndex = if (confirmedDirection == "UPTREND") confirmedStartIndex else previousLow.index
-                startLevel = if (confirmedDirection == "UPTREND") confirmedStartLevel else previousLow.price
+                startIndex = if (confirmedDirection == "UPTREND") {
+                    confirmedStartIndex
+                } else previousLow.index
+                startLevel = if (confirmedDirection == "UPTREND") {
+                    confirmedStartLevel
+                } else previousLow.price
             }
+
             higherLow && !higherHigh && !lowerLow -> {
                 trend = "DOWNTREND"
                 state = "Bullish pattern signal — waiting for higher high confirmation"
-                startIndex = if (confirmedDirection == "DOWNTREND") confirmedStartIndex else previousHigh.index
-                startLevel = if (confirmedDirection == "DOWNTREND") confirmedStartLevel else previousHigh.price
+                startIndex = if (confirmedDirection == "DOWNTREND") {
+                    confirmedStartIndex
+                } else previousHigh.index
+                startLevel = if (confirmedDirection == "DOWNTREND") {
+                    confirmedStartLevel
+                } else previousHigh.price
             }
+
             else -> {
                 trend = "WAIT / STRUCTURE MIXED"
                 state = "No confirmed trend change"
@@ -173,76 +235,127 @@ object MarketPulseStep12Engine {
             }
         }
 
+        // Step 2: average each candle's buyer/seller share separately,
+        // starting from the currently identified trend-origin candle.
         val segmentStart = startIndex.coerceIn(0, candles.lastIndex)
         val trendCandles = candles.subList(segmentStart, candles.size)
-        val totals = trendCandles.fold(0.0 to 0.0) { acc, candle ->
-            val range = (candle.high - candle.low).coerceAtLeast(0.0)
-            if (range <= 0.0) acc else {
-                val green = candle.close >= candle.open
-                val body = kotlin.math.abs(candle.close - candle.open)
-                val upperWick = (candle.high - maxOf(candle.open, candle.close)).coerceAtLeast(0.0)
-                val lowerWick = (minOf(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
-                val buyers = if (green) body + lowerWick else lowerWick
-                val sellers = if (green) upperWick else body + upperWick
-                (acc.first + buyers / range * 100.0) to
-                    (acc.second + sellers / range * 100.0)
-            }
-        }
-        val validCandles = trendCandles.count { it.high > it.low }
-        val buyerAvg = if (validCandles > 0) totals.first / validCandles else 0.0
-        val sellerAvg = if (validCandles > 0) totals.second / validCandles else 0.0
+        val pressure = calculatePressureAverages(trendCandles)
 
-        val alignedPercent = when (trend) {
-            "UPTREND" -> buyerAvg
-            "DOWNTREND" -> sellerAvg
+        val alignedAverage = when (trend) {
+            "UPTREND" -> pressure.first
+            "DOWNTREND" -> pressure.second
             else -> 0.0
         }
-        val pressureSide = when (trend) {
-            "UPTREND" -> "Buying"
-            "DOWNTREND" -> "Selling"
-            else -> "Unclassified"
+
+        val pressureText = when (trend) {
+            "UPTREND" ->
+                "${classifyPressure(pressure.first).displayName()} BUYING PRESSURE"
+            "DOWNTREND" ->
+                "${classifyPressure(pressure.second).displayName()} SELLING PRESSURE"
+            else -> "Not classified"
         }
-        val pressureLevel = when {
-            alignedPercent >= 90.0 -> "Strong"
-            alignedPercent >= 70.0 -> "Medium"
-            else -> "Weak"
-        }
-        val pressureText = if (trend == "WAIT / STRUCTURE MIXED") {
-            "Not classified"
-        } else "$pressureLevel $pressureSide Pressure"
 
         val currentPrice = candles.last().close
-        val bsl = highs.map { it.price }.filter { it > currentPrice }.minOrNull()
-        val ssl = lows.map { it.price }.filter { it < currentPrice }.maxOrNull()
+        val bsl = highs.map { it.price }
+            .filter { it > currentPrice }
+            .minOrNull()
+        val ssl = lows.map { it.price }
+            .filter { it < currentPrice }
+            .maxOrNull()
+
+        val dominantSide = when {
+            pressure.first > pressure.second -> "BUYERS"
+            pressure.second > pressure.first -> "SELLERS"
+            else -> "BALANCED"
+        }
 
         return Step12Analysis(
             trend = trend,
             trendState = state,
             trendStartIndex = startIndex,
             trendStartLevel = startLevel,
-            buyingPercent = buyerAvg,
-            sellingPercent = sellerAvg,
+            historicalOrigins = (
+                originHistory +
+                    TrendOrigin(
+                        direction = trend,
+                        candleIndex = startIndex,
+                        price = startLevel
+                    )
+                ).distinctBy { Triple(it.direction, it.candleIndex, it.price) },
+            buyingPercent = pressure.first,
+            sellingPercent = pressure.second,
+            buyingSignal = classifyPressure(pressure.first).displayName(),
+            sellingSignal = classifyPressure(pressure.second).displayName(),
+            dominantSide = dominantSide,
             pressure = pressureText,
             bsl = bsl,
             ssl = ssl,
-            analyzedCandles = validCandles,
-            message = "Average uses candles from the identified trend start to the latest candle on the selected timeframe."
+            analyzedCandles = pressure.third,
+            message = "Pressure averages use candles from the identified trend origin to the latest selected-timeframe candle. The live candle is provisional until it closes."
         )
+    }
+
+    /**
+     * Each candle contributes its own buyer/seller percentage.
+     * The final values are arithmetic averages across valid candles.
+     * Each valid candle's buyer + seller allocation equals 100%.
+     */
+    private fun calculatePressureAverages(
+        candles: List<Candle>
+    ): Triple<Double, Double, Int> {
+        var buyingTotal = 0.0
+        var sellingTotal = 0.0
+        var count = 0
+
+        candles.forEach { candle ->
+            val range = (candle.high - candle.low).coerceAtLeast(0.0)
+            if (range <= 0.0) return@forEach
+
+            val body = abs(candle.close - candle.open)
+            val upperWick =
+                (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
+            val lowerWick =
+                (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
+
+            val isGreen = candle.close >= candle.open
+            val buyers = if (isGreen) body + lowerWick else lowerWick
+            val sellers = if (isGreen) upperWick else body + upperWick
+
+            buyingTotal += (buyers / range) * 100.0
+            sellingTotal += (sellers / range) * 100.0
+            count++
+        }
+
+        val buyingAverage = if (count == 0) 0.0
+        else (buyingTotal / count).coerceIn(0.0, 100.0)
+
+        val sellingAverage = if (count == 0) 0.0
+        else (sellingTotal / count).coerceIn(0.0, 100.0)
+
+        return Triple(buyingAverage, sellingAverage, count)
     }
 
     private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> {
         val result = mutableListOf<Step12Swing>()
+
         for (i in LEFT_BARS until candles.size - RIGHT_BARS) {
             val current = candles[i]
             val left = candles.subList(i - LEFT_BARS, i)
             val right = candles.subList(i + 1, i + RIGHT_BARS + 1)
-            if (left.all { current.high > it.high } && right.all { current.high > it.high }) {
+
+            if (left.all { current.high > it.high } &&
+                right.all { current.high > it.high }
+            ) {
                 result += Step12Swing(i, current.high, true)
             }
-            if (left.all { current.low < it.low } && right.all { current.low < it.low }) {
+
+            if (left.all { current.low < it.low } &&
+                right.all { current.low < it.low }
+            ) {
                 result += Step12Swing(i, current.low, false)
             }
         }
+
         return result.sortedBy { it.index }
     }
 
@@ -251,8 +364,12 @@ object MarketPulseStep12Engine {
         trendState = "Not enough confirmed structure",
         trendStartIndex = null,
         trendStartLevel = null,
+        historicalOrigins = emptyList(),
         buyingPercent = 0.0,
         sellingPercent = 0.0,
+        buyingSignal = "WEAK",
+        sellingSignal = "WEAK",
+        dominantSide = "WAITING",
         pressure = "Not classified",
         bsl = null,
         ssl = null,
@@ -272,7 +389,6 @@ data class SetupReport(
 )
 
 class PublicMarketFeed {
-
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
@@ -290,33 +406,19 @@ class PublicMarketFeed {
         close()
 
         val ticker = Request.Builder()
-            .url(
-                "wss://stream.binance.com:9443/ws/" +
-                    "${symbol.lowercase()}@ticker"
-            )
+            .url("wss://stream.binance.com:9443/ws/${symbol.lowercase()}@ticker")
             .build()
 
         tickerSocket = client.newWebSocket(
             ticker,
             object : WebSocketListener() {
-
-                override fun onOpen(
-                    ws: WebSocket,
-                    response: Response
-                ) {
+                override fun onOpen(ws: WebSocket, response: Response) {
                     onStatus("Connected • receiving ticker")
                 }
 
-                override fun onMessage(
-                    ws: WebSocket,
-                    text: String
-                ) {
+                override fun onMessage(ws: WebSocket, text: String) {
                     try {
-                        onPrice(
-                            JSONObject(text)
-                                .getString("c")
-                                .toDouble()
-                        )
+                        onPrice(JSONObject(text).getString("c").toDouble())
                         onStatus("LIVE • Binance public market feed")
                     } catch (_: Exception) {
                     }
@@ -327,48 +429,33 @@ class PublicMarketFeed {
                     t: Throwable,
                     response: Response?
                 ) {
-                    onStatus(
-                        "Feed error: ${t.message ?: "unknown"}"
-                    )
+                    onStatus("Feed error: ${t.message ?: "unknown"}")
                 }
 
-                override fun onClosed(
-                    ws: WebSocket,
-                    code: Int,
-                    reason: String
-                ) {
+                override fun onClosed(ws: WebSocket, code: Int, reason: String) {
                     onStatus("Disconnected")
                 }
             }
         )
 
         val candle = Request.Builder()
-            .url(
-                "wss://stream.binance.com:9443/ws/" +
-                    "${symbol.lowercase()}@kline_${timeframe}"
-            )
+            .url("wss://stream.binance.com:9443/ws/${symbol.lowercase()}@kline_$timeframe")
             .build()
 
         candleSocket = client.newWebSocket(
             candle,
             object : WebSocketListener() {
-
-                override fun onMessage(
-                    ws: WebSocket,
-                    text: String
-                ) {
+                override fun onMessage(ws: WebSocket, text: String) {
                     try {
-                        val k = JSONObject(text)
-                            .getJSONObject("k")
-
+                        val k = JSONObject(text).getJSONObject("k")
                         onCandle(
                             Candle(
-                                k.getLong("t"),
-                                k.getString("o").toDouble(),
-                                k.getString("h").toDouble(),
-                                k.getString("l").toDouble(),
-                                k.getString("c").toDouble(),
-                                k.getString("v").toDouble()
+                                time = k.getLong("t"),
+                                open = k.getString("o").toDouble(),
+                                high = k.getString("h").toDouble(),
+                                low = k.getString("l").toDouble(),
+                                close = k.getString("c").toDouble(),
+                                volume = k.getString("v").toDouble()
                             )
                         )
                     } catch (_: Exception) {
@@ -380,52 +467,40 @@ class PublicMarketFeed {
                     t: Throwable,
                     response: Response?
                 ) {
-                    onStatus(
-                        "Candle stream error: " +
-                            (t.message ?: "unknown")
-                    )
+                    onStatus("Candle stream error: ${t.message ?: "unknown"}")
                 }
             }
         )
     }
 
-    suspend fun candles(
-        symbol: String,
-        tf: String
-    ): List<Candle> = withContext(Dispatchers.IO) {
-
-        val req = Request.Builder()
-            .url(
-                "https://api.binance.com/api/v3/klines" +
-                    "?symbol=$symbol&interval=$tf&limit=1000"
-            )
-            .build()
-
-        client.newCall(req).execute().use { response ->
-
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code}")
-            }
-
-            val array = JSONArray(
-                response.body?.string() ?: "[]"
-            )
-
-            (0 until array.length()).map { index ->
-
-                val item = array.getJSONArray(index)
-
-                Candle(
-                    item.getLong(0),
-                    item.getString(1).toDouble(),
-                    item.getString(2).toDouble(),
-                    item.getString(3).toDouble(),
-                    item.getString(4).toDouble(),
-                    item.getString(5).toDouble()
+    suspend fun candles(symbol: String, tf: String): List<Candle> =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url(
+                    "https://api.binance.com/api/v3/klines" +
+                        "?symbol=$symbol&interval=$tf&limit=1000"
                 )
+                .build()
+
+            client.newCall(req).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("HTTP ${response.code}")
+                }
+
+                val array = JSONArray(response.body?.string() ?: "[]")
+                (0 until array.length()).map { index ->
+                    val item = array.getJSONArray(index)
+                    Candle(
+                        time = item.getLong(0),
+                        open = item.getString(1).toDouble(),
+                        high = item.getString(2).toDouble(),
+                        low = item.getString(3).toDouble(),
+                        close = item.getString(4).toDouble(),
+                        volume = item.getString(5).toDouble()
+                    )
+                }
             }
         }
-    }
 
     fun close() {
         tickerSocket?.close(1000, "screen closed")
@@ -436,15 +511,14 @@ class PublicMarketFeed {
 }
 
 fun analyze(candles: List<Candle>): SetupReport {
-
     val full = MarketAnalysisEngine.analyze(candles)
+    val currentPrice = candles.lastOrNull()?.close
 
     val nearestBsl = full.bsl.minByOrNull {
-        abs(it - (candles.lastOrNull()?.close ?: it))
+        abs(it - (currentPrice ?: it))
     }
-
     val nearestSsl = full.ssl.minByOrNull {
-        abs(it - (candles.lastOrNull()?.close ?: it))
+        abs(it - (currentPrice ?: it))
     }
 
     return SetupReport(
@@ -455,23 +529,17 @@ fun analyze(candles: List<Candle>): SetupReport {
         sweep = full.sweep,
         signal = full.signal,
         reason = full.explanation.joinToString(" ")
-            .ifBlank {
-                "Insufficient candle data for analysis."
-            }
+            .ifBlank { "Insufficient candle data for analysis." }
     )
 }
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
-
             AuthGate { uid, email, status, plan ->
-
                 when {
-
                     uid == ADMIN_UID -> {
                         AdminPaymentScreen(
                             onBack = {
@@ -501,58 +569,25 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App() {
-
-    var showCoinSwitch by remember {
-        mutableStateOf(false)
-    }
+    var showCoinSwitch by remember { mutableStateOf(false) }
 
     if (showCoinSwitch) {
-        CoinSwitchScreen(
-            onBack = {
-                showCoinSwitch = false
-            }
-        )
+        CoinSwitchScreen(onBack = { showCoinSwitch = false })
     } else {
-        TradingDashboard(
-            onOpenCoinSwitch = {
-                showCoinSwitch = true
-            }
-        )
+        TradingDashboard(onOpenCoinSwitch = { showCoinSwitch = true })
     }
 }
 
 @Composable
-fun TradingDashboard(
-    onOpenCoinSwitch: () -> Unit
-) {
+fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
+    val feed = remember { PublicMarketFeed() }
 
-    val feed = remember {
-        PublicMarketFeed()
-    }
-
-    var symbol by remember {
-        mutableStateOf("BTCUSDT")
-    }
-
-    var tf by remember {
-        mutableStateOf("1m")
-    }
-
-    var price by remember {
-        mutableStateOf<Double?>(null)
-    }
-
-    var status by remember {
-        mutableStateOf("Connecting…")
-    }
-
-    var candles by remember {
-        mutableStateOf<List<Candle>>(emptyList())
-    }
-
-    var error by remember {
-        mutableStateOf<String?>(null)
-    }
+    var symbol by remember { mutableStateOf("BTCUSDT") }
+    var tf by remember { mutableStateOf("1m") }
+    var price by remember { mutableStateOf<Double?>(null) }
+    var status by remember { mutableStateOf("Connecting…") }
+    var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
 
     val dark = darkColorScheme(
         primary = Color(0xFF55D6BE),
@@ -563,22 +598,19 @@ fun TradingDashboard(
         onSurface = Color(0xFFE8EEF8)
     )
 
+    // Every websocket kline update changes candles; Compose recalculates
+    // Step 1 and Step 2 from the latest selected-timeframe candle list.
     val fullReport = remember(candles, tf) {
         MarketPulseStep12Engine.analyze(candles)
     }
 
-
     DisposableEffect(symbol, tf) {
-
         feed.connect(
             symbol = symbol,
             timeframe = tf,
             onPrice = { price = it },
             onCandle = { incoming ->
-
-                candles = if (
-                    candles.lastOrNull()?.time == incoming.time
-                ) {
+                candles = if (candles.lastOrNull()?.time == incoming.time) {
                     candles.dropLast(1) + incoming
                 } else {
                     (candles + incoming).takeLast(1000)
@@ -587,9 +619,7 @@ fun TradingDashboard(
             onStatus = { status = it }
         )
 
-        onDispose {
-            feed.close()
-        }
+        onDispose { feed.close() }
     }
 
     LaunchedEffect(symbol, tf) {
@@ -602,11 +632,7 @@ fun TradingDashboard(
     }
 
     MaterialTheme(colorScheme = dark) {
-
-        Scaffold(
-            containerColor = dark.background
-        ) { padding ->
-
+        Scaffold(containerColor = dark.background) { padding ->
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -614,22 +640,17 @@ fun TradingDashboard(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-
                 item {
-
                     Text(
                         "MARKETPULSE AI",
                         style = MaterialTheme.typography.headlineMedium,
                         color = dark.primary
                     )
-
                     Text(
                         "Live Market Intelligence • by AGLAYUG TECH",
                         color = dark.secondary
                     )
-
                     Spacer(Modifier.height(8.dp))
-
                     OutlinedButton(
                         onClick = onOpenCoinSwitch,
                         modifier = Modifier.fillMaxWidth()
@@ -639,22 +660,10 @@ fun TradingDashboard(
                 }
 
                 item {
-
-                    Text(
-                        "CRYPTO MARKET",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            "BTCUSDT",
-                            "ETHUSDT",
-                            "SOLUSDT",
-                            "BNBUSDT"
-                        ).forEach { selectedSymbol ->
-
+                    Text("CRYPTO MARKET", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach {
+                            selectedSymbol ->
                             FilterChip(
                                 selected = symbol == selectedSymbol,
                                 onClick = {
@@ -662,51 +671,33 @@ fun TradingDashboard(
                                     price = null
                                     candles = emptyList()
                                 },
-                                label = {
-                                    Text(selectedSymbol.removeSuffix("USDT"))
-                                }
+                                label = { Text(selectedSymbol.removeSuffix("USDT")) }
                             )
                         }
                     }
 
                     Text(
                         "Live Price: " +
-                            (
-                                price?.let {
-                                    "%,.2f".format(it) + " USDT"
-                                } ?: "—"
-                            )
+                            (price?.let {
+                                String.format(Locale.US, "%,.2f USDT", it)
+                            } ?: "—")
                     )
-
                     Text(
                         status,
                         color = if (status.startsWith("LIVE")) {
                             dark.primary
-                        } else {
-                            Color(0xFFFFC16B)
-                        }
+                        } else Color(0xFFFFC16B)
                     )
-
                     error?.let {
-                        Text(
-                            "History error: $it",
-                            color = Color(0xFFFF7185)
-                        )
+                        Text("History error: $it", color = Color(0xFFFF7185))
                     }
                 }
 
                 item {
-
                     Text("Timeframe")
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(
-                            "1m", "5m", "15m", "30m",
-                            "1h", "4h", "1d"
-                        ).forEach { value ->
-
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d").forEach {
+                            value ->
                             FilterChip(
                                 selected = tf == value,
                                 onClick = {
@@ -720,12 +711,10 @@ fun TradingDashboard(
                 }
 
                 item {
-
                     Text(
                         "Live Candlestick Chart",
                         style = MaterialTheme.typography.titleMedium
                     )
-
                     CandlestickChart(
                         data = candles,
                         livePrice = price,
@@ -738,22 +727,12 @@ fun TradingDashboard(
                 }
 
                 item {
-
                     HorizontalDivider()
-
-                    Text(
-                        "MEMBERSHIP",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Text(
-                        "Your membership is active.",
-                        color = dark.primary
-                    )
+                    Text("MEMBERSHIP", style = MaterialTheme.typography.titleMedium)
+                    Text("Your membership is active.", color = dark.primary)
                 }
 
                 item {
-
                     Text(
                         "Informational analysis only. No orders, deposits, or guaranteed signals. Always verify market data and test before risking capital.",
                         style = MaterialTheme.typography.bodySmall
@@ -765,10 +744,7 @@ fun TradingDashboard(
 }
 
 @Composable
-fun CoinSwitchScreen(
-    onBack: () -> Unit
-) {
-
+fun CoinSwitchScreen(onBack: () -> Unit) {
     val context = LocalContext.current
 
     MaterialTheme(
@@ -778,36 +754,28 @@ fun CoinSwitchScreen(
             surface = Color(0xFF111C2E)
         )
     ) {
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-
             TextButton(onClick = onBack) {
                 Text("← Back to Dashboard")
             }
-
             Text(
                 "COINSWITCH",
                 style = MaterialTheme.typography.headlineMedium,
                 color = Color(0xFF55D6BE)
             )
-
             Text("Crypto Exchange Registration")
-
             Text("Continue using the CoinSwitch referral link.")
 
             Button(
                 onClick = {
                     try {
                         context.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse(COINSWITCH_URL)
-                            )
+                            Intent(Intent.ACTION_VIEW, Uri.parse(COINSWITCH_URL))
                         )
                     } catch (_: Exception) {
                     }
@@ -817,11 +785,7 @@ fun CoinSwitchScreen(
                 Text("Continue to CoinSwitch")
             }
 
-            Text(
-                "Referral code: ZUBQFCc",
-                style = MaterialTheme.typography.bodySmall
-            )
-
+            Text("Referral code: ZUBQFCc", style = MaterialTheme.typography.bodySmall)
             Text(
                 "CoinSwitch is an external service. Account creation, KYC and trading are subject to its terms and eligibility requirements.",
                 style = MaterialTheme.typography.bodySmall
@@ -836,7 +800,6 @@ fun CandlestickChart(
     livePrice: Double?,
     analysis: Step12Analysis
 ) {
-
     val up = Color(0xFF089981)
     val down = Color(0xFFF23645)
     val grid = Color(0xFF344054)
@@ -855,19 +818,15 @@ fun CandlestickChart(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             Text(
                 if (selectedIndex >= 0 && selectedIndex < data.size) {
                     "Candle ${selectedIndex + 1} selected"
-                } else {
-                    "Tap a candle to select"
-                },
+                } else "Tap a candle to select",
                 color = Color(0xFFE8EEF8),
                 style = MaterialTheme.typography.labelLarge
             )
@@ -886,109 +845,67 @@ fun CandlestickChart(
         }
 
         if (data.isEmpty()) {
-
             Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(420.dp),
+                Modifier.fillMaxWidth().height(420.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    "Waiting for live candles…",
-                    color = Color(0xFF9AA9BF)
-                )
+                Text("Waiting for live candles…", color = Color(0xFF9AA9BF))
             }
-
         } else {
-
             val visibleCount = 180f
-            val displayCount = (visibleCount / xZoom)
-                .toInt()
-                .coerceIn(30, 1000)
+            val displayCount = (visibleCount / xZoom).toInt().coerceIn(30, 1000)
+            val visibleCandles = data.takeLast(displayCount)
 
-            val candles = data.takeLast(displayCount)
-
-            val rawMin = candles.minOf { it.low }
-            val rawMax = candles.maxOf { it.high }
+            val rawMin = visibleCandles.minOf { it.low }
+            val rawMax = visibleCandles.maxOf { it.high }
             val rawRange = (rawMax - rawMin).coerceAtLeast(1.0)
-
             val minPrice = rawMin - rawRange * 0.05
             val maxPrice = rawMax + rawRange * 0.05
             val range = (maxPrice - minPrice).coerceAtLeast(1.0)
+            val maxVolume = visibleCandles.maxOf { it.volume }.coerceAtLeast(1.0)
 
-            val maxVolume = candles.maxOf { it.volume }
-                .coerceAtLeast(1.0)
-
-            // Independent horizontal zoom control.
             Text(
                 "Horizontal Zoom",
                 color = Color(0xFF7AA7FF),
                 style = MaterialTheme.typography.labelMedium
             )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = {
-                        xZoom = (xZoom / 1.2f).coerceIn(0.25f, 8f)
-                    }
-                ) {
-                    Text("−")
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    xZoom = (xZoom / 1.2f).coerceIn(0.25f, 8f)
+                }) { Text("−") }
 
                 Slider(
                     value = xZoom,
-                    onValueChange = {
-                        xZoom = it.coerceIn(0.25f, 8f)
-                    },
+                    onValueChange = { xZoom = it.coerceIn(0.25f, 8f) },
                     valueRange = 0.25f..8f,
                     modifier = Modifier.weight(1f)
                 )
 
-                TextButton(
-                    onClick = {
-                        xZoom = (xZoom * 1.2f).coerceIn(0.25f, 8f)
-                    }
-                ) {
-                    Text("+")
-                }
+                TextButton(onClick = {
+                    xZoom = (xZoom * 1.2f).coerceIn(0.25f, 8f)
+                }) { Text("+") }
             }
 
-            // Independent vertical zoom control.
             Text(
                 "Vertical Zoom",
                 color = Color(0xFF7AA7FF),
                 style = MaterialTheme.typography.labelMedium
             )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = {
-                        yZoom = (yZoom / 1.2f).coerceIn(0.35f, 8f)
-                    }
-                ) {
-                    Text("−")
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    yZoom = (yZoom / 1.2f).coerceIn(0.35f, 8f)
+                }) { Text("−") }
 
                 Slider(
                     value = yZoom,
-                    onValueChange = {
-                        yZoom = it.coerceIn(0.35f, 8f)
-                    },
+                    onValueChange = { yZoom = it.coerceIn(0.35f, 8f) },
                     valueRange = 0.35f..8f,
                     modifier = Modifier.weight(1f)
                 )
 
-                TextButton(
-                    onClick = {
-                        yZoom = (yZoom * 1.2f).coerceIn(0.35f, 8f)
-                    }
-                ) {
-                    Text("+")
-                }
+                TextButton(onClick = {
+                    yZoom = (yZoom * 1.2f).coerceIn(0.35f, 8f)
+                }) { Text("+") }
             }
 
             Text(
@@ -1002,203 +919,104 @@ fun CandlestickChart(
                     .fillMaxWidth()
                     .height(500.dp)
                     .pointerInput(data.size) {
-
                         awaitEachGesture {
-
-                            awaitFirstDown(
-                                requireUnconsumed = false
-                            )
-
+                            awaitFirstDown(requireUnconsumed = false)
                             do {
                                 val event = awaitPointerEvent()
-                                val pressed = event.changes
-                                    .filter { it.pressed }
+                                val pressed = event.changes.filter { it.pressed }
 
                                 if (pressed.size >= 2) {
-
                                     val a = pressed[0]
                                     val b = pressed[1]
-
                                     val oldDx = abs(
-                                        a.previousPosition.x -
-                                            b.previousPosition.x
+                                        a.previousPosition.x - b.previousPosition.x
                                     )
-
-                                    val newDx = abs(
-                                        a.position.x -
-                                            b.position.x
-                                    )
-
+                                    val newDx = abs(a.position.x - b.position.x)
                                     val oldDy = abs(
-                                        a.previousPosition.y -
-                                            b.previousPosition.y
+                                        a.previousPosition.y - b.previousPosition.y
                                     )
-
-                                    val newDy = abs(
-                                        a.position.y -
-                                            b.position.y
-                                    )
-
+                                    val newDy = abs(a.position.y - b.position.y)
                                     val oldCx =
-                                        (
-                                            a.previousPosition.x +
-                                                b.previousPosition.x
-                                            ) / 2f
-
-                                    val newCx =
-                                        (
-                                            a.position.x +
-                                                b.position.x
-                                            ) / 2f
-
+                                        (a.previousPosition.x + b.previousPosition.x) / 2f
+                                    val newCx = (a.position.x + b.position.x) / 2f
                                     val oldCy =
-                                        (
-                                            a.previousPosition.y +
-                                                b.previousPosition.y
-                                            ) / 2f
+                                        (a.previousPosition.y + b.previousPosition.y) / 2f
+                                    val newCy = (a.position.y + b.position.y) / 2f
 
-                                    val newCy =
-                                        (
-                                            a.position.y +
-                                                b.position.y
-                                            ) / 2f
-
-                                    // Horizontal pinch changes X zoom only.
                                     if (oldDx > 24f && newDx > 0f) {
-
-                                        val factor =
-                                            (newDx / oldDx)
-                                                .coerceIn(0.90f, 1.10f)
-
+                                        val factor = (newDx / oldDx).coerceIn(0.90f, 1.10f)
                                         val oldZoom = latestXZoom
                                         val nextZoom =
-                                            (oldZoom * factor)
-                                                .coerceIn(0.25f, 8f)
-
+                                            (oldZoom * factor).coerceIn(0.25f, 8f)
                                         val anchor = oldCx - panX
-
-                                        panX =
-                                            newCx -
-                                                anchor * (nextZoom / oldZoom)
-
+                                        panX = newCx - anchor * (nextZoom / oldZoom)
                                         xZoom = nextZoom
                                     }
 
-                                    // Vertical pinch changes Y zoom only.
                                     if (oldDy > 24f && newDy > 0f) {
-
-                                        val factor =
-                                            (newDy / oldDy)
-                                                .coerceIn(0.90f, 1.10f)
-
+                                        val factor = (newDy / oldDy).coerceIn(0.90f, 1.10f)
                                         val oldZoom = latestYZoom
                                         val nextZoom =
-                                            (oldZoom * factor)
-                                                .coerceIn(0.35f, 8f)
-
+                                            (oldZoom * factor).coerceIn(0.35f, 8f)
                                         val anchor = oldCy - panY
-
-                                        panY =
-                                            newCy -
-                                                anchor * (nextZoom / oldZoom)
-
+                                        panY = newCy - anchor * (nextZoom / oldZoom)
                                         yZoom = nextZoom
                                     }
 
-                                    pressed.forEach {
-                                        it.consume()
-                                    }
-
+                                    pressed.forEach { it.consume() }
                                 } else if (pressed.size == 1) {
-
                                     val change = pressed[0]
-
-                                    panX +=
-                                        change.position.x -
-                                            change.previousPosition.x
-
-                                    panY +=
-                                        change.position.y -
-                                            change.previousPosition.y
-
+                                    panX += change.position.x - change.previousPosition.x
+                                    panY += change.position.y - change.previousPosition.y
                                     change.consume()
                                 }
-
-                            } while (
-                                event.changes.any { it.pressed }
-                            )
+                            } while (event.changes.any { it.pressed })
                         }
                     }
                     .pointerInput(data.size, xZoom, panX) {
-
                         detectTapGestures { point ->
-
                             val left = 8.dp.toPx()
-                            val right =
-                                size.width - 76.dp.toPx() - 8.dp.toPx()
-
+                            val right = size.width - 76.dp.toPx() - 8.dp.toPx()
                             val plotWidth = right - left
                             val slot = plotWidth / visibleCount
-
-                            val index =
-                                (
-                                    (point.x - left - panX) /
-                                        (slot * xZoom)
-                                    ).toInt()
-
-                            selectedIndex =
-                                index.coerceIn(0, data.lastIndex)
+                            val index = (
+                                (point.x - left - panX) / (slot * xZoom)
+                            ).toInt()
+                            selectedIndex = index.coerceIn(0, data.lastIndex)
                         }
                     }
             ) {
-
                 drawRect(bg, size = size)
 
                 val scaleWidth = 76.dp.toPx()
                 val left = 8.dp.toPx()
-                val right =
-                    size.width - scaleWidth - 8.dp.toPx()
-
+                val right = size.width - scaleWidth - 8.dp.toPx()
                 val top = 12.dp.toPx()
                 val volumeTop = size.height * 0.78f
                 val bottom = volumeTop - 10.dp.toPx()
                 val volumeBottom = size.height - 8.dp.toPx()
-
                 val plotWidth = right - left
                 val slot = plotWidth / visibleCount
 
-                val candleWidth =
-                    (slot * 0.68f * xZoom).coerceIn(
-                        1.5.dp.toPx(),
-                        22.dp.toPx()
-                    )
+                val candleWidth = (slot * 0.68f * xZoom).coerceIn(
+                    1.5.dp.toPx(),
+                    22.dp.toPx()
+                )
 
                 fun baseY(value: Double): Float =
                     bottom - (
-                        ((value - minPrice) / range).toFloat() *
-                            (bottom - top)
-                        )
+                        ((value - minPrice) / range).toFloat() * (bottom - top)
+                    )
 
                 fun yFor(value: Double): Float =
-                    bottom -
-                        (bottom - baseY(value)) * yZoom +
-                        panY
+                    bottom - (bottom - baseY(value)) * yZoom + panY
 
                 fun xFor(index: Int): Float =
-                    left +
-                        (index + 0.5f) * slot * xZoom +
-                        panX
+                    left + (index + 0.5f) * slot * xZoom + panX
 
                 for (i in 0..5) {
-
                     val y = top + (bottom - top) * i / 5f
-
-                    drawLine(
-                        grid,
-                        Offset(left, y),
-                        Offset(right, y),
-                        0.8.dp.toPx()
-                    )
+                    drawLine(grid, Offset(left, y), Offset(right, y), 0.8.dp.toPx())
                 }
 
                 drawLine(
@@ -1209,21 +1027,11 @@ fun CandlestickChart(
                 )
 
                 drawContext.canvas.save()
+                drawContext.canvas.clipRect(left, top, right, volumeBottom)
 
-                drawContext.canvas.clipRect(
-                    left,
-                    top,
-                    right,
-                    volumeBottom
-                )
-
-                candles.forEachIndexed { index, candle ->
-
+                visibleCandles.forEachIndexed { index, candle ->
                     val x = xFor(index)
-
-                    val candleColor =
-                        if (candle.close >= candle.open) up else down
-
+                    val candleColor = if (candle.close >= candle.open) up else down
                     val highY = yFor(candle.high)
                     val lowY = yFor(candle.low)
 
@@ -1234,29 +1042,20 @@ fun CandlestickChart(
                         1.4.dp.toPx()
                     )
 
-                    val bodyTop =
-                        yFor(maxOf(candle.open, candle.close))
-
-                    val bodyBottom =
-                        yFor(minOf(candle.open, candle.close))
+                    val bodyTop = yFor(max(candle.open, candle.close))
+                    val bodyBottom = yFor(min(candle.open, candle.close))
 
                     drawRect(
                         candleColor,
-                        Offset(
-                            x - candleWidth / 2,
-                            bodyTop
-                        ),
+                        Offset(x - candleWidth / 2, bodyTop),
                         Size(
                             candleWidth,
-                            (bodyBottom - bodyTop)
-                                .coerceAtLeast(2.dp.toPx())
+                            (bodyBottom - bodyTop).coerceAtLeast(2.dp.toPx())
                         )
                     )
 
-                    if (
-                        selectedIndex >= 0 &&
-                        index == selectedIndex - (data.size - candles.size)
-                    ) {
+                    val globalIndex = data.size - visibleCandles.size + index
+                    if (selectedIndex == globalIndex) {
                         drawLine(
                             Color(0xFFFFC16B),
                             Offset(x, top),
@@ -1268,28 +1067,36 @@ fun CandlestickChart(
                     val volumeHeight =
                         (candle.volume / maxVolume).toFloat() *
                             (volumeBottom - volumeTop - 4.dp.toPx())
-
                     val volumeWidth =
-                        (slot * 0.68f * xZoom)
-                            .coerceAtLeast(1.dp.toPx())
+                        (slot * 0.68f * xZoom).coerceAtLeast(1.dp.toPx())
 
                     drawRect(
                         candleColor.copy(alpha = 0.55f),
-                        Offset(
-                            x - volumeWidth / 2,
-                            volumeBottom - volumeHeight
-                        ),
-                        Size(
-                            volumeWidth,
-                            volumeHeight.coerceAtLeast(1f)
-                        )
+                        Offset(x - volumeWidth / 2, volumeBottom - volumeHeight),
+                        Size(volumeWidth, volumeHeight.coerceAtLeast(1f))
                     )
                 }
 
-                // Old four-step setup drawings removed. Keep the live price line,
-                // candles, volume, zoom, drag and candle selection unchanged.
+                // Historical Trend Origin levels remain visible as references.
+                // The active origin is brighter; previous origins are subdued.
+                // Pink BSL and blue SSL chart lines are intentionally removed.
+                analysis.historicalOrigins
+                    .filterNot {
+                        it.candleIndex == analysis.trendStartIndex &&
+                            it.price == analysis.trendStartLevel
+                    }
+                    .forEach { oldOrigin ->
+                        val oldY = yFor(oldOrigin.price)
+                        if (oldY in top..bottom) {
+                            drawLine(
+                                Color(0xFFFFC16B).copy(alpha = 0.42f),
+                                Offset(left, oldY),
+                                Offset(right, oldY),
+                                1.dp.toPx()
+                            )
+                        }
+                    }
 
-                // Step 1: confirmed trend-start horizontal level.
                 analysis.trendStartLevel?.let { level ->
                     val levelY = yFor(level)
                     if (levelY in top..bottom) {
@@ -1297,37 +1104,12 @@ fun CandlestickChart(
                             Color(0xFFFFC16B),
                             Offset(left, levelY),
                             Offset(right, levelY),
-                            1.5.dp.toPx()
-                        )
-                    }
-                }
-                // Step 2: nearest confirmed liquidity levels above/below price.
-                analysis.bsl?.let { level ->
-                    val levelY = yFor(level)
-                    if (levelY in top..bottom) {
-                        drawLine(
-                            Color(0xFFE879F9),
-                            Offset(left, levelY),
-                            Offset(right, levelY),
-                            1.dp.toPx()
-                        )
-                    }
-                }
-                analysis.ssl?.let { level ->
-                    val levelY = yFor(level)
-                    if (levelY in top..bottom) {
-                        drawLine(
-                            Color(0xFF60A5FA),
-                            Offset(left, levelY),
-                            Offset(right, levelY),
-                            1.dp.toPx()
+                            1.8.dp.toPx()
                         )
                     }
                 }
 
-                val current =
-                    livePrice ?: candles.last().close
-
+                val current = livePrice ?: visibleCandles.last().close
                 val currentY = yFor(current)
 
                 if (currentY in top..bottom) {
@@ -1339,34 +1121,19 @@ fun CandlestickChart(
                     )
                 }
 
-                drawContext.canvas.restore()
-
                 val paint = android.graphics.Paint().apply {
                     color = android.graphics.Color.LTGRAY
                     textSize = 10.dp.toPx()
                     isAntiAlias = true
                 }
 
-                // Right-side price scale.
                 for (i in 0..6) {
-
                     val y = top + (bottom - top) * i / 6f
-
-                    val value =
-                        minPrice +
-                            (
-                                (
-                                    (bottom - (y - panY)) /
-                                        (bottom - top)
-                                    ) / yZoom * range
-                                )
-
+                    val value = minPrice + (
+                        ((bottom - (y - panY)) / (bottom - top)) / yZoom * range
+                    )
                     drawContext.canvas.nativeCanvas.drawText(
-                        String.format(
-                            java.util.Locale.US,
-                            "%,.2f",
-                            value
-                        ),
+                        String.format(Locale.US, "%,.2f", value),
                         right + 5.dp.toPx(),
                         y + paint.textSize / 3f,
                         paint
@@ -1374,30 +1141,55 @@ fun CandlestickChart(
                 }
 
                 if (currentY in top..bottom) {
-
-                    val labelPaint =
-                        android.graphics.Paint(paint).apply {
-                            color = android.graphics.Color.rgb(
-                                255, 193, 75
-                            )
-                            textSize = 10.dp.toPx()
-                            isFakeBoldText = true
-                        }
-
+                    val labelPaint = android.graphics.Paint(paint).apply {
+                        color = android.graphics.Color.rgb(255, 193, 75)
+                        textSize = 10.dp.toPx()
+                        isFakeBoldText = true
+                    }
                     drawContext.canvas.nativeCanvas.drawText(
-                        String.format(
-                            java.util.Locale.US,
-                            "%.2f",
-                            current
-                        ),
+                        String.format(Locale.US, "%.2f", current),
                         right + 4.dp.toPx(),
-                        currentY.coerceIn(
-                            12.dp.toPx(),
-                            size.height - 4.dp.toPx()
-                        ),
+                        currentY.coerceIn(12.dp.toPx(), size.height - 4.dp.toPx()),
                         labelPaint
                     )
                 }
+
+                // Live Step 2 overlay: both sides are always displayed separately.
+                val overlayPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.WHITE
+                    textSize = 10.dp.toPx()
+                    isAntiAlias = true
+                    isFakeBoldText = true
+                    setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
+                }
+
+                val buyingText = String.format(
+                    Locale.US,
+                    "BUY %.1f%%  %s",
+                    analysis.buyingPercent,
+                    analysis.buyingSignal
+                )
+                val sellingText = String.format(
+                    Locale.US,
+                    "SELL %.1f%%  %s",
+                    analysis.sellingPercent,
+                    analysis.sellingSignal
+                )
+
+                drawContext.canvas.nativeCanvas.drawText(
+                    buyingText,
+                    left + 6.dp.toPx(),
+                    top + 16.dp.toPx(),
+                    overlayPaint
+                )
+                drawContext.canvas.nativeCanvas.drawText(
+                    sellingText,
+                    left + 6.dp.toPx(),
+                    top + 30.dp.toPx(),
+                    overlayPaint
+                )
+
+                drawContext.canvas.restore()
             }
 
             Text(
@@ -1409,10 +1201,10 @@ fun CandlestickChart(
     }
 }
 
-
 @Composable
 private fun TrendPressurePanel(report: Step12Analysis) {
     val accent = Color(0xFF55D6BE)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF111C2E))
@@ -1426,22 +1218,56 @@ private fun TrendPressurePanel(report: Step12Analysis) {
                 color = accent,
                 style = MaterialTheme.typography.titleMedium
             )
+
             Text("STEP 1 • TREND: ${report.trend}")
             Text(
                 report.trendState,
                 color = Color(0xFFFFC16B),
                 style = MaterialTheme.typography.bodySmall
             )
+
             report.trendStartLevel?.let {
-                Text("Trend start level: ${"%.4f".format(it)}")
+                Text(
+                    "Trend Origin Level: " +
+                        String.format(Locale.US, "%.4f", it)
+                )
             }
+
             HorizontalDivider(color = Color(0xFF34445C))
-            Text("STEP 2 • ${report.pressure}")
-            Text("Average Buyers: ${"%.1f".format(report.buyingPercent)}%")
-            Text("Average Sellers: ${"%.1f".format(report.sellingPercent)}%")
+
+            Text("STEP 2 • BUYING & SELLING PRESSURE")
+            Text(
+                "Average Buying Pressure: " +
+                    String.format(Locale.US, "%.1f%%", report.buyingPercent)
+            )
+            Text(
+                "Buying Signal: ${report.buyingSignal}",
+                color = if (report.buyingSignal == "STRONG") {
+                    Color(0xFF55D6BE)
+                } else Color(0xFFE8EEF8)
+            )
+
+            Text(
+                "Average Selling Pressure: " +
+                    String.format(Locale.US, "%.1f%%", report.sellingPercent)
+            )
+            Text(
+                "Selling Signal: ${report.sellingSignal}",
+                color = if (report.sellingSignal == "STRONG") {
+                    Color(0xFFFF7185)
+                } else Color(0xFFE8EEF8)
+            )
+
+            Text("Dominant Side: ${report.dominantSide}")
+            Text("Pressure Signal: ${report.pressure}")
             Text("Trend candles analyzed: ${report.analyzedCandles}")
-            Text("Liquidity above (BSL): ${report.bsl?.let { "%.4f".format(it) } ?: "—"}")
-            Text("Liquidity below (SSL): ${report.ssl?.let { "%.4f".format(it) } ?: "—"}")
+
+            Text(
+                "Classification: 1–60% WEAK • 61–84% MEDIUM • 85–100% STRONG",
+                color = Color(0xFF9FB0C8),
+                style = MaterialTheme.typography.bodySmall
+            )
+
             Text(
                 report.message,
                 color = Color(0xFF9FB0C8),
