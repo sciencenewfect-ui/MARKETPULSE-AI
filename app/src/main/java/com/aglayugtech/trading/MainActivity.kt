@@ -52,6 +52,19 @@ data class Candle(
     val volume: Double
 )
 
+/** Merge REST history with websocket updates; live candle wins for matching open time. */
+private fun mergeCandleLists(
+    history: List<Candle>,
+    live: List<Candle>,
+    limit: Int = 1000
+): List<Candle> {
+    return (history + live)
+        .groupBy { it.time }
+        .map { (_, versions) -> versions.last() }
+        .sortedBy { it.time }
+        .takeLast(limit)
+}
+
 enum class PressureStrength {
     WEAK, MEDIUM, STRONG
 }
@@ -80,14 +93,15 @@ data class Step12Analysis(
     val trendStartIndex: Int?,
     val trendStartLevel: Double?,
     val historicalOrigins: List<TrendOrigin>,
+    val supportLevel: Double?,
+    val resistanceLevel: Double?,
     val buyingPercent: Double,
     val sellingPercent: Double,
     val buyingSignal: String,
     val sellingSignal: String,
     val dominantSide: String,
     val pressure: String,
-    // Kept for compatibility with the existing SetupReport / analysis API.
-    // These levels are NOT drawn on the chart in this version.
+    // Legacy BSL/SSL aliases retained for downstream compatibility.
     val bsl: Double?,
     val ssl: Double?,
     val analyzedCandles: Int,
@@ -127,8 +141,9 @@ object MarketPulseStep12Engine {
         val lowerHigh = latestHigh.price < previousHigh.price
         val lowerLow = latestLow.price < previousLow.price
 
-        // Preserve the current Step 1 direction/origin algorithm supplied
-        // in the user's MainActivity.kt. This update does not redesign Step 1.
+        // Track each confirmed structural direction and refresh its origin
+        // whenever a newer higher-low / lower-high pivot is confirmed.
+        // This prevents the origin line from remaining anchored to an old swing.
         var confirmedDirection = ""
         var confirmedStartIndex = 0
         var confirmedStartLevel = candles.first().close
@@ -142,37 +157,35 @@ object MarketPulseStep12Engine {
             if (swing.high) seenHighs += swing else seenLows += swing
 
             if (seenHighs.size >= 2 && seenLows.size >= 2) {
-                val hh = seenHighs.last().price >
-                    seenHighs[seenHighs.lastIndex - 1].price
-                val lh = seenHighs.last().price <
-                    seenHighs[seenHighs.lastIndex - 1].price
-                val hl = seenLows.last().price >
-                    seenLows[seenLows.lastIndex - 1].price
-                val ll = seenLows.last().price <
-                    seenLows[seenLows.lastIndex - 1].price
+                val lastHigh = seenHighs.last()
+                val priorHigh = seenHighs[seenHighs.lastIndex - 1]
+                val lastLow = seenLows.last()
+                val priorLow = seenLows[seenLows.lastIndex - 1]
 
                 val nextDirection = when {
-                    hh && hl -> "UPTREND"
-                    lh && ll -> "DOWNTREND"
+                    lastHigh.price > priorHigh.price && lastLow.price > priorLow.price -> "UPTREND"
+                    lastHigh.price < priorHigh.price && lastLow.price < priorLow.price -> "DOWNTREND"
                     else -> ""
                 }
 
-                if (nextDirection.isNotEmpty() &&
-                    nextDirection != confirmedDirection
-                ) {
+                if (nextDirection.isNotEmpty()) {
+                    // The active origin is the latest confirmed HL for an
+                    // uptrend, or latest confirmed LH for a downtrend.
+                    val origin = if (nextDirection == "UPTREND") lastLow else lastHigh
+                    val originChanged = nextDirection != confirmedDirection ||
+                        origin.index != confirmedStartIndex
+
                     confirmedDirection = nextDirection
-                    val origin = if (nextDirection == "UPTREND") {
-                        seenLows.last()
-                    } else {
-                        seenHighs.last()
-                    }
                     confirmedStartIndex = origin.index
                     confirmedStartLevel = origin.price
-                    originHistory += TrendOrigin(
-                        direction = nextDirection,
-                        candleIndex = origin.index,
-                        price = origin.price
-                    )
+
+                    if (originChanged) {
+                        originHistory += TrendOrigin(
+                            direction = nextDirection,
+                            candleIndex = origin.index,
+                            price = origin.price
+                        )
+                    }
                 }
             }
         }
@@ -186,23 +199,15 @@ object MarketPulseStep12Engine {
             higherHigh && higherLow -> {
                 trend = "UPTREND"
                 state = "Confirmed • Higher High + Higher Low"
-                startIndex = if (confirmedDirection == "UPTREND") {
-                    confirmedStartIndex
-                } else latestLow.index
-                startLevel = if (confirmedDirection == "UPTREND") {
-                    confirmedStartLevel
-                } else latestLow.price
+                startIndex = latestLow.index
+                startLevel = latestLow.price
             }
 
             lowerHigh && lowerLow -> {
                 trend = "DOWNTREND"
                 state = "Confirmed • Lower High + Lower Low"
-                startIndex = if (confirmedDirection == "DOWNTREND") {
-                    confirmedStartIndex
-                } else latestHigh.index
-                startLevel = if (confirmedDirection == "DOWNTREND") {
-                    confirmedStartLevel
-                } else latestHigh.price
+                startIndex = latestHigh.index
+                startLevel = latestHigh.price
             }
 
             lowerHigh && higherLow -> {
@@ -269,12 +274,18 @@ object MarketPulseStep12Engine {
         }
 
         val currentPrice = candles.last().close
-        val bsl = highs.map { it.price }
-            .filter { it > currentPrice }
-            .minOrNull()
-        val ssl = lows.map { it.price }
-            .filter { it < currentPrice }
-            .maxOrNull()
+        val averageRange = candles.takeLast(50).map { (it.high - it.low).coerceAtLeast(0.0) }
+            .average().takeIf { it.isFinite() && it > 0.0 } ?: currentPrice * 0.001
+        val levelTolerance = max(averageRange * 0.35, currentPrice * 0.0005)
+        val support = selectStructuralLevel(
+            lows.filter { it.price < currentPrice }, currentPrice, levelTolerance, resistance = false
+        )
+        val resistance = selectStructuralLevel(
+            highs.filter { it.price > currentPrice }, currentPrice, levelTolerance, resistance = true
+        )
+        // Keep legacy BSL/SSL outputs for downstream compatibility.
+        val bsl = resistance
+        val ssl = support
 
         val dominantSide = when {
             pressure.first > pressure.second -> "BUYERS"
@@ -299,6 +310,8 @@ object MarketPulseStep12Engine {
                         }
                     )
                 ).distinctBy { Triple(it.direction, it.candleIndex, it.price) },
+            supportLevel = support,
+            resistanceLevel = resistance,
             buyingPercent = pressure.first,
             sellingPercent = pressure.second,
             buyingSignal = classifyPressure(pressure.first).displayName(),
@@ -352,6 +365,38 @@ object MarketPulseStep12Engine {
         return Triple(buyingAverage, sellingAverage, count)
     }
 
+    /**
+     * Select a repeated, confirmed swing level nearest the current market.
+     * Nearby pivots are clustered using a volatility-aware tolerance; the
+     * cluster with the most touches wins, with proximity as the tie-breaker.
+     */
+    private fun selectStructuralLevel(
+        pivots: List<Step12Swing>,
+        currentPrice: Double,
+        tolerance: Double,
+        resistance: Boolean
+    ): Double? {
+        if (pivots.isEmpty()) return null
+        val ordered = if (resistance) pivots.sortedBy { it.price }
+            else pivots.sortedByDescending { it.price }
+        val clusters = mutableListOf<MutableList<Step12Swing>>()
+
+        ordered.forEach { pivot ->
+            val cluster = clusters.firstOrNull { group ->
+                abs(group.map { it.price }.average() - pivot.price) <= tolerance
+            }
+            if (cluster == null) clusters += mutableListOf(pivot) else cluster += pivot
+        }
+
+        val chosen = clusters.maxWithOrNull(
+            compareBy<MutableList<Step12Swing>> { it.size }
+                .thenBy { group ->
+                    -abs(group.map { it.price }.average() - currentPrice)
+                }
+        ) ?: return null
+        return chosen.map { it.price }.average()
+    }
+
     private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> {
         val result = mutableListOf<Step12Swing>()
 
@@ -382,6 +427,8 @@ object MarketPulseStep12Engine {
         trendStartIndex = null,
         trendStartLevel = null,
         historicalOrigins = emptyList(),
+        supportLevel = null,
+        resistanceLevel = null,
         buyingPercent = 0.0,
         sellingPercent = 0.0,
         buyingSignal = "WEAK",
@@ -605,6 +652,9 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
     var status by remember { mutableStateOf("Connecting…") }
     var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Every selected symbol/timeframe has its own feed key. Late callbacks from
+    // a previously selected timeframe are ignored.
+    var activeFeedKey by remember { mutableStateOf("BTCUSDT|1m") }
 
     val dark = darkColorScheme(
         primary = Color(0xFF55D6BE),
@@ -622,29 +672,48 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
     }
 
     DisposableEffect(symbol, tf) {
+        val feedKey = "$symbol|$tf"
+        activeFeedKey = feedKey
         feed.connect(
             symbol = symbol,
             timeframe = tf,
-            onPrice = { price = it },
+            onPrice = { incomingPrice ->
+                if (activeFeedKey == feedKey) price = incomingPrice
+            },
             onCandle = { incoming ->
-                candles = if (candles.lastOrNull()?.time == incoming.time) {
-                    candles.dropLast(1) + incoming
-                } else {
-                    (candles + incoming).takeLast(1000)
+                if (activeFeedKey == feedKey) {
+                    candles = mergeCandleLists(candles, listOf(incoming))
                 }
             },
-            onStatus = { status = it }
+            onStatus = { incomingStatus ->
+                if (activeFeedKey == feedKey) status = incomingStatus
+            }
         )
 
         onDispose { feed.close() }
     }
 
     LaunchedEffect(symbol, tf) {
+        val requestSymbol = symbol
+        val requestTf = tf
+        val requestKey = "$requestSymbol|$requestTf"
+        activeFeedKey = requestKey
+        // Do not show the previous timeframe's candles/analysis while loading.
+        candles = emptyList()
+        error = null
+        status = "Loading $requestTf history…"
         try {
-            candles = feed.candles(symbol, tf)
-            error = null
+            val history = feed.candles(requestSymbol, requestTf)
+            // Ignore a late REST response if the user has already changed
+            // symbol or timeframe. Preserve websocket candles received meanwhile.
+            if (activeFeedKey == requestKey) {
+                candles = mergeCandleLists(history, candles)
+                error = null
+            }
         } catch (exception: Exception) {
-            error = exception.message
+            if (activeFeedKey == requestKey) {
+                error = exception.message
+            }
         }
     }
 
@@ -684,6 +753,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                             FilterChip(
                                 selected = symbol == selectedSymbol,
                                 onClick = {
+                                    activeFeedKey = "$selectedSymbol|$tf"
                                     symbol = selectedSymbol
                                     price = null
                                     candles = emptyList()
@@ -718,6 +788,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                             FilterChip(
                                 selected = tf == value,
                                 onClick = {
+                                    activeFeedKey = "$symbol|$value"
                                     tf = value
                                     candles = emptyList()
                                 },
@@ -729,7 +800,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
 
                 item {
                     Text(
-                        "Live Candlestick Chart",
+                        "Live Candlestick Chart • $tf",
                         style = MaterialTheme.typography.titleMedium
                     )
                     CandlestickChart(
@@ -740,7 +811,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                 }
 
                 item {
-                    TrendPressurePanel(report = fullReport)
+                    TrendPressurePanel(report = fullReport, timeframe = tf)
                 }
 
                 item {
@@ -902,11 +973,12 @@ fun CandlestickChart(
             // Include only the two displayed origin levels in the scale.
             // This keeps the prior origin visible without compressing the
             // candles because of many old levels far away from current price.
-            val originPrices = visibleOrigins.map { it.price }
+            val structuralPrices = visibleOrigins.map { it.price } +
+                listOfNotNull(analysis.supportLevel, analysis.resistanceLevel)
             val candleMin = visibleCandles.minOf { it.low }
             val candleMax = visibleCandles.maxOf { it.high }
-            val rawMin = min(candleMin, originPrices.minOrNull() ?: candleMin)
-            val rawMax = max(candleMax, originPrices.maxOrNull() ?: candleMax)
+            val rawMin = min(candleMin, structuralPrices.minOrNull() ?: candleMin)
+            val rawMax = max(candleMax, structuralPrices.maxOrNull() ?: candleMax)
             val rawRange = (rawMax - rawMin).coerceAtLeast(1.0)
             val minPrice = rawMin - rawRange * 0.05
             val maxPrice = rawMax + rawRange * 0.05
@@ -1126,8 +1198,29 @@ fun CandlestickChart(
                     )
                 }
 
-                // Keep exactly two structural references on the chart:
-                // previous trend origin (muted) and active trend origin (bright).
+                // Confirmed horizontal market structure: support and resistance.
+                // These are independent of the active trend-origin line.
+                analysis.resistanceLevel?.let { level ->
+                    val y = yFor(level)
+                    if (y in top..bottom) {
+                        drawLine(
+                            Color(0xFFFFC16B), Offset(left, y), Offset(right, y),
+                            2.dp.toPx()
+                        )
+                    }
+                }
+                analysis.supportLevel?.let { level ->
+                    val y = yFor(level)
+                    if (y in top..bottom) {
+                        drawLine(
+                            Color(0xFF55D6BE), Offset(left, y), Offset(right, y),
+                            2.dp.toPx()
+                        )
+                    }
+                }
+
+                // Trend-origin references: previous confirmed origin (muted)
+                // and the current confirmed origin (bright).
                 // Each level is anchored to the actual swing wick price;
                 // when no wick exists, high/low equals the candle body edge.
                 previousOrigin?.let { oldOrigin ->
@@ -1255,7 +1348,10 @@ fun CandlestickChart(
 }
 
 @Composable
-private fun TrendPressurePanel(report: Step12Analysis) {
+private fun TrendPressurePanel(
+    report: Step12Analysis,
+    timeframe: String
+) {
     val accent = Color(0xFF55D6BE)
 
     Card(
@@ -1267,7 +1363,7 @@ private fun TrendPressurePanel(report: Step12Analysis) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                "MARKETPULSE AI • STEP 1 & STEP 2",
+                "MARKETPULSE AI • STEP 1 & STEP 2 • $timeframe",
                 color = accent,
                 style = MaterialTheme.typography.titleMedium
             )
@@ -1288,6 +1384,19 @@ private fun TrendPressurePanel(report: Step12Analysis) {
                 "Trend Origin Level: Waiting for confirmed trend",
                 color = Color(0xFF9FB0C8),
                 style = MaterialTheme.typography.bodySmall
+            )
+
+            Text(
+                "Resistance: " + (report.resistanceLevel?.let {
+                    String.format(Locale.US, "%.4f", it)
+                } ?: "Waiting for confirmed swing high"),
+                color = Color(0xFFFFC16B)
+            )
+            Text(
+                "Support: " + (report.supportLevel?.let {
+                    String.format(Locale.US, "%.4f", it)
+                } ?: "Waiting for confirmed swing low"),
+                color = Color(0xFF55D6BE)
             )
 
             HorizontalDivider(color = Color(0xFF34445C))
