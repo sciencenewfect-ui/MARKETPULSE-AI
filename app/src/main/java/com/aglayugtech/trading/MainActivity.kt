@@ -107,7 +107,13 @@ data class Step12Analysis(
     val bsl: Double?,
     val ssl: Double?,
     val analyzedCandles: Int,
-    val message: String
+    val message: String,
+    // Step 1 diagnostics: expose the exact structure references used by the engine.
+    val debugReferenceHigh: String = "—",
+    val debugReferenceLow: String = "—",
+    val debugCandidateHigh: String = "—",
+    val debugCandidateLow: String = "—",
+    val debugReversalStatus: String = "WAITING"
 )
 
 private data class Step12Swing(
@@ -321,7 +327,18 @@ object MarketPulseStep12Engine {
             bsl = bsl,
             ssl = ssl,
             analyzedCandles = pressure.third,
-            message = "Pressure averages use candles from the identified trend origin to the latest selected-timeframe candle. The live candle is provisional until it closes."
+            message = "Pressure averages use candles from the identified trend origin to the latest selected-timeframe candle. The live candle is provisional until it closes.",
+            debugReferenceHigh = referenceHigh?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
+            debugReferenceLow = referenceLow?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
+            debugCandidateHigh = candidateHigh?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
+            debugCandidateLow = candidateLow?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
+            debugReversalStatus = when {
+                confirmedDirection.isEmpty() -> "WAITING FOR INITIAL HH+HL / LH+LL"
+                candidateHigh == null && candidateLow == null -> "NO PENDING SHIFT"
+                candidateHigh != null && candidateLow == null -> "WAITING FOR LOW SHIFT"
+                candidateHigh == null && candidateLow != null -> "WAITING FOR HIGH SHIFT"
+                else -> "BOTH CANDIDATES PRESENT • CHECKING CONFIRMATION"
+            }
         )
     }
 
@@ -1348,6 +1365,15 @@ private fun TrendPressurePanel(
                 color = Color(0xFFFFC16B),
                 style = MaterialTheme.typography.bodySmall
             )
+
+            // Diagnostic panel is read-only; it does not change trend or pressure logic.
+            HorizontalDivider(color = Color(0xFF34445C))
+            Text("STEP 1 • STRUCTURE DEBUG", color = accent, style = MaterialTheme.typography.titleSmall)
+            Text("Locked Reference High: ${report.debugReferenceHigh}", style = MaterialTheme.typography.bodySmall)
+            Text("Locked Reference Low: ${report.debugReferenceLow}", style = MaterialTheme.typography.bodySmall)
+            Text("Candidate High: ${report.debugCandidateHigh}", style = MaterialTheme.typography.bodySmall)
+            Text("Candidate Low: ${report.debugCandidateLow}", style = MaterialTheme.typography.bodySmall)
+            Text("Reversal Status: ${report.debugReversalStatus}", color = Color(0xFFFFC16B), style = MaterialTheme.typography.bodySmall)
 
             report.trendStartLevel?.let {
                 Text(
