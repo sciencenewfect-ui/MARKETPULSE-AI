@@ -49,7 +49,9 @@ data class Candle(
     val high: Double,
     val low: Double,
     val close: Double,
-    val volume: Double
+    val volume: Double,
+    // False while Binance is still updating the current interval candle.
+    val isClosed: Boolean = true
 )
 
 /** Merge REST history with websocket updates; live candle wins for matching open time. */
@@ -116,7 +118,7 @@ private data class Step12Swing(
 
 object MarketPulseStep12Engine {
     private const val LEFT_BARS = 2
-    private const val RIGHT_BARS = 2
+    private const val RIGHT_BARS = 3
 
     fun analyze(candles: List<Candle>): Step12Analysis {
         if (candles.size < LEFT_BARS + RIGHT_BARS + 5) {
@@ -399,22 +401,28 @@ object MarketPulseStep12Engine {
 
     private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> {
         val result = mutableListOf<Step12Swing>()
+        // A pivot is eligible only when it has two earlier CLOSED candles
+        // and three later CLOSED candles. An unfinished live candle never
+        // participates in swing confirmation.
+        val closed = candles.mapIndexedNotNull { index, candle ->
+            if (candle.isClosed) index to candle else null
+        }
 
-        for (i in LEFT_BARS until candles.size - RIGHT_BARS) {
-            val current = candles[i]
-            val left = candles.subList(i - LEFT_BARS, i)
-            val right = candles.subList(i + 1, i + RIGHT_BARS + 1)
+        for (position in LEFT_BARS until closed.size - RIGHT_BARS) {
+            val (index, current) = closed[position]
+            val left = closed.subList(position - LEFT_BARS, position).map { it.second }
+            val right = closed.subList(position + 1, position + RIGHT_BARS + 1).map { it.second }
 
             if (left.all { current.high > it.high } &&
                 right.all { current.high > it.high }
             ) {
-                result += Step12Swing(i, current.high, true)
+                result += Step12Swing(index, current.high, true)
             }
 
             if (left.all { current.low < it.low } &&
                 right.all { current.low < it.low }
             ) {
-                result += Step12Swing(i, current.low, false)
+                result += Step12Swing(index, current.low, false)
             }
         }
 
@@ -519,7 +527,8 @@ class PublicMarketFeed {
                                 high = k.getString("h").toDouble(),
                                 low = k.getString("l").toDouble(),
                                 close = k.getString("c").toDouble(),
-                                volume = k.getString("v").toDouble()
+                                volume = k.getString("v").toDouble(),
+                                isClosed = k.optBoolean("x", false)
                             )
                         )
                     } catch (_: Exception) {
@@ -560,7 +569,9 @@ class PublicMarketFeed {
                         high = item.getString(2).toDouble(),
                         low = item.getString(3).toDouble(),
                         close = item.getString(4).toDouble(),
-                        volume = item.getString(5).toDouble()
+                        volume = item.getString(5).toDouble(),
+                        // Binance REST kline index 6 is close time in milliseconds.
+                        isClosed = item.getLong(6) < System.currentTimeMillis()
                     )
                 }
             }
