@@ -180,12 +180,12 @@ object MarketPulseStep12Engine {
         val trend: String
         val state: String
         val startIndex: Int
-        val startLevel: Double
+        val startLevel: Double?
 
         when {
             higherHigh && higherLow -> {
                 trend = "UPTREND"
-                state = "Confirmed"
+                state = "Confirmed • Higher High + Higher Low"
                 startIndex = if (confirmedDirection == "UPTREND") {
                     confirmedStartIndex
                 } else latestLow.index
@@ -196,7 +196,7 @@ object MarketPulseStep12Engine {
 
             lowerHigh && lowerLow -> {
                 trend = "DOWNTREND"
-                state = "Confirmed"
+                state = "Confirmed • Lower High + Lower Low"
                 startIndex = if (confirmedDirection == "DOWNTREND") {
                     confirmedStartIndex
                 } else latestHigh.index
@@ -206,32 +206,45 @@ object MarketPulseStep12Engine {
             }
 
             lowerHigh && higherLow -> {
-                trend = "UPTREND"
-                state = "Bearish pattern signal — waiting for lower low confirmation"
-                startIndex = if (confirmedDirection == "UPTREND") {
+                // Contracting structure is not itself a confirmed trend flip.
+                // Preserve the last confirmed trend and its original origin.
+                trend = confirmedDirection.ifBlank { "WAIT / STRUCTURE MIXED" }
+                state = "Mixed structure • waiting for breakout confirmation"
+                startIndex = if (confirmedDirection.isNotBlank()) {
                     confirmedStartIndex
-                } else previousLow.index
-                startLevel = if (confirmedDirection == "UPTREND") {
+                } else minOf(previousHigh.index, previousLow.index)
+                startLevel = if (confirmedDirection.isNotBlank()) {
                     confirmedStartLevel
-                } else previousLow.price
+                } else null
             }
 
             higherLow && !higherHigh && !lowerLow -> {
-                trend = "DOWNTREND"
-                state = "Bullish pattern signal — waiting for higher high confirmation"
-                startIndex = if (confirmedDirection == "DOWNTREND") {
+                // A higher low at a downtrend bottom is only a bullish setup.
+                // Do not call it UPTREND until a confirmed higher high exists.
+                trend = confirmedDirection.ifBlank { "WAIT / STRUCTURE MIXED" }
+                state = "Bullish reversal setup • waiting for higher high confirmation"
+                startIndex = if (confirmedDirection.isNotBlank()) {
                     confirmedStartIndex
-                } else previousHigh.index
-                startLevel = if (confirmedDirection == "DOWNTREND") {
+                } else previousLow.index
+                startLevel = if (confirmedDirection.isNotBlank()) {
                     confirmedStartLevel
-                } else previousHigh.price
+                } else null
+            }
+
+            confirmedDirection.isNotBlank() -> {
+                // Do not erase a valid prior trend just because the newest
+                // pair of swings is temporarily mixed or not yet confirmed.
+                trend = confirmedDirection
+                state = "Previous confirmed trend retained • structure updating"
+                startIndex = confirmedStartIndex
+                startLevel = confirmedStartLevel
             }
 
             else -> {
                 trend = "WAIT / STRUCTURE MIXED"
-                state = "No confirmed trend change"
+                state = "No confirmed trend yet • waiting for HH/HL or LH/LL"
                 startIndex = minOf(latestHigh.index, latestLow.index)
-                startLevel = candles[startIndex].close
+                startLevel = null
             }
         }
 
@@ -856,8 +869,35 @@ fun CandlestickChart(
             val displayCount = (visibleCount / xZoom).toInt().coerceIn(30, 1000)
             val visibleCandles = data.takeLast(displayCount)
 
-            val rawMin = visibleCandles.minOf { it.low }
-            val rawMax = visibleCandles.maxOf { it.high }
+            // Display only the active origin and the immediately previous
+            // trend origin. The complete in-memory origin history is retained
+            // by the analysis engine, but older levels are not all drawn at
+            // once because that creates a cluttered chart.
+            val activeOrigin = analysis.trendStartLevel?.let { level ->
+                TrendOrigin(
+                    direction = analysis.trend,
+                    candleIndex = analysis.trendStartIndex ?: -1,
+                    price = level
+                )
+            }
+            val previousOrigin = analysis.historicalOrigins
+                .filter { old ->
+                    activeOrigin != null &&
+                        old.direction != activeOrigin.direction &&
+                        old.candleIndex < activeOrigin.candleIndex
+                }
+                .maxByOrNull { it.candleIndex }
+            val visibleOrigins = listOfNotNull(previousOrigin, activeOrigin)
+                .distinctBy { it.price }
+
+            // Include only the two displayed origin levels in the scale.
+            // This keeps the prior origin visible without compressing the
+            // candles because of many old levels far away from current price.
+            val originPrices = visibleOrigins.map { it.price }
+            val candleMin = visibleCandles.minOf { it.low }
+            val candleMax = visibleCandles.maxOf { it.high }
+            val rawMin = min(candleMin, originPrices.minOrNull() ?: candleMin)
+            val rawMax = max(candleMax, originPrices.maxOrNull() ?: candleMax)
             val rawRange = (rawMax - rawMin).coerceAtLeast(1.0)
             val minPrice = rawMin - rawRange * 0.05
             val maxPrice = rawMax + rawRange * 0.05
@@ -1077,34 +1117,30 @@ fun CandlestickChart(
                     )
                 }
 
-                // Historical Trend Origin levels remain visible as references.
-                // The active origin is brighter; previous origins are subdued.
-                // Pink BSL and blue SSL chart lines are intentionally removed.
-                analysis.historicalOrigins
-                    .filterNot {
-                        it.candleIndex == analysis.trendStartIndex &&
-                            it.price == analysis.trendStartLevel
+                // Keep exactly two structural references on the chart:
+                // previous trend origin (muted) and active trend origin (bright).
+                // Each level is anchored to the actual swing wick price;
+                // when no wick exists, high/low equals the candle body edge.
+                previousOrigin?.let { oldOrigin ->
+                    val oldY = yFor(oldOrigin.price)
+                    if (oldY in top..bottom) {
+                        drawLine(
+                            Color(0xFFFFC16B).copy(alpha = 0.62f),
+                            Offset(left, oldY),
+                            Offset(right, oldY),
+                            1.5.dp.toPx()
+                        )
                     }
-                    .forEach { oldOrigin ->
-                        val oldY = yFor(oldOrigin.price)
-                        if (oldY in top..bottom) {
-                            drawLine(
-                                Color(0xFFFFC16B).copy(alpha = 0.42f),
-                                Offset(left, oldY),
-                                Offset(right, oldY),
-                                1.dp.toPx()
-                            )
-                        }
-                    }
+                }
 
-                analysis.trendStartLevel?.let { level ->
-                    val levelY = yFor(level)
+                activeOrigin?.let { origin ->
+                    val levelY = yFor(origin.price)
                     if (levelY in top..bottom) {
                         drawLine(
                             Color(0xFFFFC16B),
                             Offset(left, levelY),
                             Offset(right, levelY),
-                            1.8.dp.toPx()
+                            2.dp.toPx()
                         )
                     }
                 }
@@ -1121,10 +1157,17 @@ fun CandlestickChart(
                     )
                 }
 
-                val paint = android.graphics.Paint().apply {
-                    color = android.graphics.Color.LTGRAY
-                    textSize = 10.dp.toPx()
+                // End the candle/plot clipping before drawing the right axis.
+                // Otherwise all price labels beyond the plot edge are clipped.
+                drawContext.canvas.restore()
+
+                // Right-side price axis. Keep it outside the candle clip
+                // and reserve a fixed right margin for readable labels.
+                val axisPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.rgb(205, 216, 232)
+                    textSize = 11.dp.toPx()
                     isAntiAlias = true
+                    isFakeBoldText = false
                 }
 
                 for (i in 0..6) {
@@ -1132,16 +1175,19 @@ fun CandlestickChart(
                     val value = minPrice + (
                         ((bottom - (y - panY)) / (bottom - top)) / yZoom * range
                     )
+                    val labelY = (y + axisPaint.textSize / 3f)
+                        .coerceIn(axisPaint.textSize, size.height - 4.dp.toPx())
+
                     drawContext.canvas.nativeCanvas.drawText(
                         String.format(Locale.US, "%,.2f", value),
-                        right + 5.dp.toPx(),
-                        y + paint.textSize / 3f,
-                        paint
+                        right + 7.dp.toPx(),
+                        labelY,
+                        axisPaint
                     )
                 }
 
                 if (currentY in top..bottom) {
-                    val labelPaint = android.graphics.Paint(paint).apply {
+                    val labelPaint = android.graphics.Paint(axisPaint).apply {
                         color = android.graphics.Color.rgb(255, 193, 75)
                         textSize = 10.dp.toPx()
                         isFakeBoldText = true
@@ -1188,8 +1234,6 @@ fun CandlestickChart(
                     top + 30.dp.toPx(),
                     overlayPaint
                 )
-
-                drawContext.canvas.restore()
             }
 
             Text(
@@ -1231,7 +1275,11 @@ private fun TrendPressurePanel(report: Step12Analysis) {
                     "Trend Origin Level: " +
                         String.format(Locale.US, "%.4f", it)
                 )
-            }
+            } ?: Text(
+                "Trend Origin Level: Waiting for confirmed trend",
+                color = Color(0xFF9FB0C8),
+                style = MaterialTheme.typography.bodySmall
+            )
 
             HorizontalDivider(color = Color(0xFF34445C))
 
