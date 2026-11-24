@@ -115,7 +115,12 @@ data class Step12Analysis(
     val debugCandidateLow: String = "—",
     val debugReversalStatus: String = "WAITING",
     // Confirmed pivots at/after the current trend origin; historical pivots remain available separately.
-    val activeSwingIndices: List<Int> = emptyList()
+    val activeSwingIndices: List<Int> = emptyList(),
+    // Latest confirmed wick pivot drives the bright yellow structure reference line.
+    // This is deliberately separate from trendStartLevel (the immutable trend origin).
+    val latestConfirmedSwingLevel: Double? = null,
+    val latestConfirmedSwingIsHigh: Boolean? = null,
+    val latestConfirmedSwingIndex: Int? = null
 )
 
 internal data class Step12Swing(
@@ -134,7 +139,7 @@ private data class StructurePlotPoint(
 
 object MarketPulseStep12Engine {
     private const val LEFT_BARS = 2
-    private const val RIGHT_BARS = 2
+    private const val RIGHT_BARS = 1
 
     fun analyze(candles: List<Candle>): Step12Analysis {
         if (candles.size < LEFT_BARS + RIGHT_BARS + 5) {
@@ -286,17 +291,11 @@ object MarketPulseStep12Engine {
             else -> "Not classified"
         }
 
-        val currentPrice = candles.last().close
-        val averageRange = candles.takeLast(50)
-            .map { (it.high - it.low).coerceAtLeast(0.0) }
-            .average().takeIf { it.isFinite() && it > 0.0 } ?: currentPrice * 0.001
-        val levelTolerance = max(averageRange * 0.35, currentPrice * 0.0005)
-        val support = selectStructuralLevel(
-            lows.filter { it.price < currentPrice }, currentPrice, levelTolerance, resistance = false
-        )
-        val resistance = selectStructuralLevel(
-            highs.filter { it.price > currentPrice }, currentPrice, levelTolerance, resistance = true
-        )
+        // S/R are the most recently confirmed actual wick pivots on each side.
+        // Do not let an older, more frequently tested cluster keep the line
+        // stuck at a stale price after a fresh Low/High has been confirmed.
+        val support = lows.lastOrNull()?.price
+        val resistance = highs.lastOrNull()?.price
 
         val dominant = when {
             pressure.first > pressure.second -> "BUYERS"
@@ -344,7 +343,10 @@ object MarketPulseStep12Engine {
                     else -> "DOWNTREND ACTIVE • NO REVERSAL CANDIDATE"
                 }
             },
-            activeSwingIndices = if (originIndex >= 0) swings.filter { it.index >= originIndex }.map { it.index } else emptyList()
+            activeSwingIndices = if (originIndex >= 0) swings.filter { it.index >= originIndex }.map { it.index } else emptyList(),
+            latestConfirmedSwingLevel = swings.lastOrNull()?.price,
+            latestConfirmedSwingIsHigh = swings.lastOrNull()?.high,
+            latestConfirmedSwingIndex = swings.lastOrNull()?.index
         )
     }
 
@@ -371,23 +373,6 @@ object MarketPulseStep12Engine {
         return Triple(buyingAverage, sellingAverage, count)
     }
 
-    /** Select a real wick price from the nearest repeated-pivot cluster. */
-    private fun selectStructuralLevel(
-        pivots: List<Step12Swing>, currentPrice: Double, tolerance: Double, resistance: Boolean
-    ): Double? {
-        val eligible = pivots.filter { if (resistance) it.price > currentPrice else it.price < currentPrice }
-        if (eligible.isEmpty()) return null
-        val nearest = eligible.minByOrNull { abs(it.price - currentPrice) } ?: return null
-        // Count nearby confirmed pivot tests around each candidate. The
-        // returned value remains an actual wick price, never an average.
-        val winningPivot = eligible.maxWithOrNull(
-            compareBy<Step12Swing> { candidate ->
-                eligible.count { abs(it.price - candidate.price) <= tolerance }
-            }.thenBy { -abs(it.price - currentPrice) }
-        )
-        return winningPivot?.price ?: nearest.price
-    }
-
     internal fun confirmedSwingsForChart(candles: List<Candle>): List<Step12Swing> = confirmedSwings(candles)
 
     private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> {
@@ -397,11 +382,17 @@ object MarketPulseStep12Engine {
         for (position in LEFT_BARS until closed.size - RIGHT_BARS) {
             val (index, current) = closed[position]
             val left = closed.subList(position - LEFT_BARS, position).map { it.second }
-            val right = closed.subList(position + 1, position + RIGHT_BARS + 1).map { it.second }
-            val isHigh = left.all { current.high > it.high } && right.all { current.high > it.high }
-            val isLow = left.all { current.low < it.low } && right.all { current.low < it.low }
-            // An outside candle can satisfy both tests. Skip it rather than
-            // inventing an arbitrary High->Low order on the same candle.
+            val confirmation = closed[position + 1].second
+            // User-defined confirmation: the pivot candle must be the extreme
+            // against the two candles to its left. The FIRST following fully
+            // closed candle confirms it by candle direction: bullish after a
+            // Low, bearish after a High. No second/third right-side candle wait.
+            val bullishConfirmation = confirmation.close > confirmation.open
+            val bearishConfirmation = confirmation.close < confirmation.open
+            val isHigh = left.all { current.high > it.high } && bearishConfirmation
+            val isLow = left.all { current.low < it.low } && bullishConfirmation
+            // Do not assign an arbitrary order if one candle could qualify as
+            // both a High and a Low (e.g. an outside candle).
             if (isHigh xor isLow) raw += Step12Swing(index, if (isHigh) current.high else current.low, isHigh)
         }
 
@@ -961,13 +952,19 @@ fun CandlestickChart(
             val displayCount = (visibleCount / xZoom).toInt().coerceIn(30, 1000)
             val visibleCandles = data.takeLast(displayCount)
 
-            val activeOrigin = analysis.historicalOrigins.lastOrNull()
+            val activeTrendOrigin = analysis.historicalOrigins.lastOrNull()
             val visibleStartIndex = data.size - visibleCandles.size
-            val historicalOrigins = analysis.historicalOrigins.dropLast(1)
+            val historicalOrigins = analysis.historicalOrigins
                 .filter { it.candleIndex >= visibleStartIndex }
-            // Keep every historical origin that belongs to the visible candle
-            // window, plus the active origin even if its candle is off-screen.
-            val structuralPrices = historicalOrigins.map { it.price } + listOfNotNull(activeOrigin?.price)
+            // Keep trend origins for historical context and include the latest
+            // confirmed wick pivot that drives the bright, moving structure line.
+            val structuralPrices = historicalOrigins.map { it.price } +
+                listOfNotNull(
+                    activeTrendOrigin?.price,
+                    analysis.latestConfirmedSwingLevel,
+                    analysis.supportLevel,
+                    analysis.resistanceLevel
+                )
             val candleMin = visibleCandles.minOf { it.low }
             val candleMax = visibleCandles.maxOf { it.high }
             val rawMin = min(candleMin, structuralPrices.minOrNull() ?: candleMin)
@@ -1191,34 +1188,43 @@ fun CandlestickChart(
                     )
                 }
 
-                // Only confirmed trend-origin references are drawn here.
-                // Support/resistance remain available to the analysis engine
-                // for two-level reversal confirmation, but are not separate
-                // chart lines. This prevents duplicate/temporary S/R lines.
-                // Previous confirmed origin is muted; active origin is bright.
-                // Each level is anchored to the actual swing wick price;
-                // when no wick exists, high/low equals the candle body edge.
+                // Historical trend origins remain faint and are never deleted.
+                // The bright yellow line follows the latest confirmed swing wick
+                // (Low -> exact low wick, High -> exact high wick), independently
+                // of the immutable origin used by the trend/pressure calculation.
                 historicalOrigins.forEach { oldOrigin ->
                     val oldY = yFor(oldOrigin.price)
                     if (oldY in top..bottom) {
                         drawLine(
-                            Color(0xFFFFC16B).copy(alpha = 0.42f),
+                            Color(0xFFFFC16B).copy(alpha = 0.28f),
                             Offset(left, oldY),
                             Offset(right, oldY),
-                            1.5.dp.toPx()
+                            1.2.dp.toPx()
                         )
                     }
                 }
 
-                activeOrigin?.let { origin ->
-                    val levelY = yFor(origin.price)
+                analysis.latestConfirmedSwingLevel?.let { confirmedWick ->
+                    val levelY = yFor(confirmedWick)
                     if (levelY in top..bottom) {
                         drawLine(
                             Color(0xFFFFC16B),
                             Offset(left, levelY),
                             Offset(right, levelY),
-                            2.dp.toPx()
+                            2.2.dp.toPx()
                         )
+                    }
+                }
+                analysis.resistanceLevel?.let { level ->
+                    val levelY = yFor(level)
+                    if (levelY in top..bottom) {
+                        drawLine(Color(0xFFFFC16B).copy(alpha = 0.78f), Offset(left, levelY), Offset(right, levelY), 1.4.dp.toPx())
+                    }
+                }
+                analysis.supportLevel?.let { level ->
+                    val levelY = yFor(level)
+                    if (levelY in top..bottom) {
+                        drawLine(Color(0xFF55D6BE).copy(alpha = 0.85f), Offset(left, levelY), Offset(right, levelY), 1.4.dp.toPx())
                     }
                 }
 
@@ -1326,7 +1332,8 @@ fun CandlestickChart(
 /**
  * Companion structure chart built from the exact same selected-timeframe candles.
  * It plots confirmed swing pivots and horizontal structure levels; the live close-price trace is intentionally hidden.
- * A pivot is confirmed only after 2 fully closed candles to its right.
+ * A pivot is confirmed by the FIRST fully closed candle to its right:
+ * bullish close after a Low, bearish close after a High.
  */
 @Composable
 private fun StructureLineChart(
@@ -1496,18 +1503,18 @@ private fun StructureLineChart(
 
                     // Draw origin levels from the same analysis result used by
                     // the trend panel. Historical levels stay faint; active stays bright.
-                    analysis.historicalOrigins.dropLast(1).forEach { oldOrigin ->
+                    analysis.historicalOrigins.forEach { oldOrigin ->
                         if (oldOrigin.candleIndex >= startIndex && isNearVisibleRange(oldOrigin.price)) {
                             val y = yFor(oldOrigin.price)
                             if (y in topPad..(topPad + plotHeight)) {
-                                drawLine(highColor.copy(alpha = 0.32f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
+                                drawLine(highColor.copy(alpha = 0.24f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
                             }
                         }
                     }
-                    analysis.trendStartLevel?.takeIf(::isNearVisibleRange)?.let { origin ->
-                        val y = yFor(origin)
+                    analysis.latestConfirmedSwingLevel?.takeIf(::isNearVisibleRange)?.let { latestWick ->
+                        val y = yFor(latestWick)
                         if (y in topPad..(topPad + plotHeight)) {
-                            drawLine(highColor, Offset(leftPad, y), Offset(size.width - rightPad, y), 1.8.dp.toPx())
+                            drawLine(highColor, Offset(leftPad, y), Offset(size.width - rightPad, y), 2.2.dp.toPx())
                         }
                     }
                     analysis.resistanceLevel?.takeIf(::isNearVisibleRange)?.let { level ->
@@ -1525,10 +1532,10 @@ private fun StructureLineChart(
                         Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("HH / HL = higher structure • LH / LL = lower structure", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
-                    Text("Historical origins (faint) • Active origin (bright)", color = swingLine, style = MaterialTheme.typography.labelSmall)
+                    Text("Historical trend origins (faint) • Latest confirmed wick level (bright)", color = swingLine, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Swings appear only after 2 fully closed candles to the right. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
+                    "A Low confirms when the first next closed candle is bullish; a High confirms when the first next closed candle is bearish. The bright yellow line follows the latest confirmed swing wick; historical trend origins remain faint. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.bodySmall
                 )
