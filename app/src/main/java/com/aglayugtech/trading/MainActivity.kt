@@ -379,20 +379,28 @@ object MarketPulseStep12Engine {
         val closed = candles.mapIndexedNotNull { index, candle -> if (candle.isClosed) index to candle else null }
         val raw = mutableListOf<Step12Swing>()
         if (closed.size < LEFT_BARS + RIGHT_BARS + 1) return raw
-        for (position in LEFT_BARS until closed.size - RIGHT_BARS) {
+        for (position in LEFT_BARS until closed.size) {
             val (index, current) = closed[position]
             val left = closed.subList(position - LEFT_BARS, position).map { it.second }
-            val confirmation = closed[position + 1].second
-            // User-defined confirmation: the pivot candle must be the extreme
-            // against the two candles to its left. The FIRST following fully
-            // closed candle confirms it by candle direction: bullish after a
-            // Low, bearish after a High. No second/third right-side candle wait.
-            val bullishConfirmation = confirmation.close > confirmation.open
-            val bearishConfirmation = confirmation.close < confirmation.open
+            val range = (current.high - current.low).coerceAtLeast(0.0)
+            val priorRanges = closed.subList(max(0, position - 20), position)
+                .map { (it.second.high - it.second.low).coerceAtLeast(0.0) }
+                .filter { it > 0.0 }
+            val averagePriorRange = priorRanges.average().takeIf { it.isFinite() && it > 0.0 }
+            // A wide impulse candle is defined objectively as >= 1.5x the
+            // average range of up to the previous 20 closed candles.
+            val impulse = averagePriorRange != null && range >= averagePriorRange * 1.5
+            val requiredReactionBars = if (impulse) 2 else 1
+            if (position + requiredReactionBars >= closed.size) continue
+            val reactions = closed.subList(position + 1, position + requiredReactionBars + 1)
+                .map { it.second }
+            val bullishConfirmation = reactions.all { it.close > it.open }
+            val bearishConfirmation = reactions.all { it.close < it.open }
             val isHigh = left.all { current.high > it.high } && bearishConfirmation
             val isLow = left.all { current.low < it.low } && bullishConfirmation
-            // Do not assign an arbitrary order if one candle could qualify as
-            // both a High and a Low (e.g. an outside candle).
+            // Ordinary pivot: one opposite-color closed reaction candle.
+            // Large impulse pivot: two consecutive opposite-color closed
+            // reaction candles. The pivot price remains the impulse wick.
             if (isHigh xor isLow) raw += Step12Swing(index, if (isHigh) current.high else current.low, isHigh)
         }
 
@@ -1215,6 +1223,25 @@ fun CandlestickChart(
                         )
                     }
                 }
+                // Red trend signal: the confirmed trend's immutable origin level.
+                analysis.trendStartLevel?.let { trendLevel ->
+                    val trendY = yFor(trendLevel)
+                    if (trendY in top..bottom) {
+                        drawLine(Color(0xFFFF4D5A), Offset(left, trendY), Offset(right, trendY), 2.4.dp.toPx())
+                        val trendPaint = android.graphics.Paint().apply {
+                            color = android.graphics.Color.rgb(255, 77, 90)
+                            textSize = 10.dp.toPx()
+                            isAntiAlias = true
+                            isFakeBoldText = true
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(
+                            "${analysis.trend} FROM ${String.format(Locale.US, "%.2f", trendLevel)}",
+                            left + 5.dp.toPx(),
+                            (trendY - 5.dp.toPx()).coerceAtLeast(top + trendPaint.textSize),
+                            trendPaint
+                        )
+                    }
+                }
                 analysis.resistanceLevel?.let { level ->
                     val levelY = yFor(level)
                     if (levelY in top..bottom) {
@@ -1511,6 +1538,21 @@ private fun StructureLineChart(
                             }
                         }
                     }
+                    analysis.trendStartLevel?.takeIf(::isNearVisibleRange)?.let { trendLevel ->
+                        val y = yFor(trendLevel)
+                        if (y in topPad..(topPad + plotHeight)) {
+                            drawLine(Color(0xFFFF4D5A), Offset(leftPad, y), Offset(size.width - rightPad, y), 2.4.dp.toPx())
+                            val p = android.graphics.Paint().apply {
+                                color = android.graphics.Color.rgb(255, 77, 90)
+                                textSize = 10.dp.toPx()
+                                isAntiAlias = true
+                                isFakeBoldText = true
+                            }
+                            val ruleLabel = if (analysis.trend == "UPTREND") "HL + HH" else if (analysis.trend == "DOWNTREND") "LH + LL" else "WAITING FOR STRUCTURE"
+                            val label = "${analysis.trend} START • $ruleLabel • ${String.format(Locale.US, "%.2f", trendLevel)}"
+                            drawContext.canvas.nativeCanvas.drawText(label, leftPad + 4.dp.toPx(), (y - 5.dp.toPx()).coerceAtLeast(topPad + p.textSize), p)
+                        }
+                    }
                     analysis.latestConfirmedSwingLevel?.takeIf(::isNearVisibleRange)?.let { latestWick ->
                         val y = yFor(latestWick)
                         if (y in topPad..(topPad + plotHeight)) {
@@ -1531,11 +1573,11 @@ private fun StructureLineChart(
                         Text("Swing High", color = highColor, style = MaterialTheme.typography.labelSmall)
                         Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
                     }
-                    Text("HH / HL = higher structure • LH / LL = lower structure", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
+                    Text("UPTREND starts on HL + HH • DOWNTREND starts on LH + LL", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                     Text("Historical trend origins (faint) • Latest confirmed wick level (bright)", color = swingLine, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "A Low confirms when the first next closed candle is bullish; a High confirms when the first next closed candle is bearish. The bright yellow line follows the latest confirmed swing wick; historical trend origins remain faint. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
+                    "Normal pivots confirm on one opposite-color closed candle; wide impulse pivots (range >= 1.5x the prior 20-candle average) confirm after two consecutive opposite-color closed candles. The bright yellow line follows the latest confirmed swing wick; historical trend origins remain faint. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.bodySmall
                 )
