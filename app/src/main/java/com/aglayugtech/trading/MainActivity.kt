@@ -143,9 +143,10 @@ object MarketPulseStep12Engine {
         val lowerHigh = latestHigh.price < previousHigh.price
         val lowerLow = latestLow.price < previousLow.price
 
-        // State-based Step 1 structure. A reversal from an established trend
-        // requires BOTH corresponding confirmed levels to shift. Each pivot
-        // is already confirmed only after three fully closed candles to right.
+        // Step 1: locked-reference structure engine.
+        // The reference high/low pair is NOT changed when only one side shifts.
+        // Both newer, confirmed pivots must agree before continuation/reversal
+        // can advance the reference structure.
         var confirmedDirection = ""
         var confirmedStartIndex = 0
         var confirmedStartLevel = candles.first().close
@@ -154,56 +155,76 @@ object MarketPulseStep12Engine {
         val chronological = swings.sortedBy { it.index }
         val seenHighs = mutableListOf<Step12Swing>()
         val seenLows = mutableListOf<Step12Swing>()
+        var referenceHigh: Step12Swing? = null
+        var referenceLow: Step12Swing? = null
+        var candidateHigh: Step12Swing? = null
+        var candidateLow: Step12Swing? = null
+
         chronological.forEach { swing ->
-            if (swing.high) seenHighs += swing else seenLows += swing
-            if (seenHighs.size < 2 || seenLows.size < 2) return@forEach
+            if (confirmedDirection.isEmpty()) {
+                if (swing.high) seenHighs += swing else seenLows += swing
+                if (seenHighs.size >= 2 && seenLows.size >= 2) {
+                    val priorHigh = seenHighs[seenHighs.lastIndex - 1]
+                    val latestHigh = seenHighs.last()
+                    val priorLow = seenLows[seenLows.lastIndex - 1]
+                    val latestLow = seenLows.last()
+                    val initialDirection = when {
+                        latestHigh.price > priorHigh.price && latestLow.price > priorLow.price -> "UPTREND"
+                        latestHigh.price < priorHigh.price && latestLow.price < priorLow.price -> "DOWNTREND"
+                        else -> ""
+                    }
+                    if (initialDirection.isNotEmpty()) {
+                        confirmedDirection = initialDirection
+                        referenceHigh = latestHigh
+                        referenceLow = latestLow
+                        confirmedStartIndex = if (initialDirection == "UPTREND") latestLow.index else latestHigh.index
+                        confirmedStartLevel = if (initialDirection == "UPTREND") latestLow.price else latestHigh.price
+                        originHistory += TrendOrigin(initialDirection, confirmedStartIndex, confirmedStartLevel)
+                    }
+                }
+                return@forEach
+            }
 
-            val priorHigh = seenHighs[seenHighs.lastIndex - 1]
-            val lastHigh = seenHighs.last()
-            val priorLow = seenLows[seenLows.lastIndex - 1]
-            val lastLow = seenLows.last()
+            if (swing.high) candidateHigh = swing else candidateLow = swing
+            val baseHigh = referenceHigh ?: return@forEach
+            val baseLow = referenceLow ?: return@forEach
+            val newHigh = candidateHigh?.takeIf { it.index > baseHigh.index } ?: return@forEach
+            val newLow = candidateLow?.takeIf { it.index > baseLow.index } ?: return@forEach
 
-            val nextDirection = when (confirmedDirection) {
+            val highHigher = newHigh.price > baseHigh.price
+            val lowHigher = newLow.price > baseLow.price
+            val highLower = newHigh.price < baseHigh.price
+            val lowLower = newLow.price < baseLow.price
+
+            val confirmedNext = when (confirmedDirection) {
                 "UPTREND" -> when {
-                    lastHigh.price < priorHigh.price && lastLow.price < priorLow.price -> "DOWNTREND"
-                    lastHigh.price > priorHigh.price && lastLow.price > priorLow.price -> "UPTREND"
+                    highLower && lowLower -> "DOWNTREND"
+                    highHigher && lowHigher -> "UPTREND"
                     else -> ""
                 }
                 "DOWNTREND" -> when {
-                    lastHigh.price > priorHigh.price && lastLow.price > priorLow.price -> "UPTREND"
-                    lastHigh.price < priorHigh.price && lastLow.price < priorLow.price -> "DOWNTREND"
+                    highHigher && lowHigher -> "UPTREND"
+                    highLower && lowLower -> "DOWNTREND"
                     else -> ""
                 }
-                else -> when {
-                    lastHigh.price > priorHigh.price && lastLow.price > priorLow.price -> "UPTREND"
-                    lastHigh.price < priorHigh.price && lastLow.price < priorLow.price -> "DOWNTREND"
-                    else -> ""
-                }
+                else -> ""
             }
 
-            if (nextDirection.isNotEmpty()) {
-                val isReversal = confirmedDirection.isNotEmpty() &&
-                    nextDirection != confirmedDirection
-                val origin = when {
-                    isReversal && nextDirection == "DOWNTREND" -> lastHigh
-                    isReversal && nextDirection == "UPTREND" -> lastLow
-                    confirmedDirection.isEmpty() && nextDirection == "UPTREND" -> lastLow
-                    confirmedDirection.isEmpty() && nextDirection == "DOWNTREND" -> lastHigh
-                    else -> null // continuation does not move the trend's origin
-                }
-
-                if (origin != null) {
-                    confirmedDirection = nextDirection
+            if (confirmedNext.isNotEmpty()) {
+                val changedDirection = confirmedNext != confirmedDirection
+                if (changedDirection) {
+                    val origin = if (confirmedNext == "DOWNTREND") newHigh else newLow
+                    confirmedDirection = confirmedNext
                     confirmedStartIndex = origin.index
                     confirmedStartLevel = origin.price
-                    originHistory += TrendOrigin(
-                        direction = nextDirection,
-                        candleIndex = origin.index,
-                        price = origin.price
-                    )
-                } else {
-                    confirmedDirection = nextDirection
+                    originHistory += TrendOrigin(confirmedNext, origin.index, origin.price)
                 }
+                // Advance the locked reference pair only after BOTH levels
+                // have confirmed the same structure (continuation or reversal).
+                referenceHigh = newHigh
+                referenceLow = newLow
+                candidateHigh = null
+                candidateLow = null
             }
         }
 
