@@ -1335,9 +1335,31 @@ private fun StructureLineChart(
         colors = CardDefaults.cardColors(containerColor = background)
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("CONFIRMED STRUCTURE + SUPPORT / RESISTANCE", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
-                Text(analysis.trend, color = if (analysis.trend == "UPTREND") lowColor else if (analysis.trend == "DOWNTREND") Color(0xFFFF7185) else Color(0xFFFFC16B), style = MaterialTheme.typography.labelSmall)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "CONFIRMED SWING STRUCTURE",
+                    color = Color(0xFFE8EEF8),
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Surface(
+                    color = when (analysis.trend) {
+                        "UPTREND" -> lowColor.copy(alpha = 0.14f)
+                        "DOWNTREND" -> Color(0xFFFF7185).copy(alpha = 0.14f)
+                        else -> Color(0xFFFFC16B).copy(alpha = 0.14f)
+                    },
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        "TREND: ${analysis.trend}",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = when (analysis.trend) {
+                            "UPTREND" -> lowColor
+                            "DOWNTREND" -> Color(0xFFFF7185)
+                            else -> Color(0xFFFFC16B)
+                        },
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
             if (data.size < 8) {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
@@ -1354,22 +1376,27 @@ private fun StructureLineChart(
                         .map { it.index to it.high }
                 }
                 val visiblePivots = confirmedPivots.filter { it.first >= startIndex }
-                val visibleStructuralPrices = buildList {
-                    addAll(visible.map { it.low })
-                    addAll(visible.map { it.high })
-                    analysis.trendStartLevel?.let(::add)
-                    analysis.supportLevel?.let(::add)
-                    analysis.resistanceLevel?.let(::add)
-                    analysis.historicalOrigins
-                        .filter { it.candleIndex >= startIndex }
-                        .forEach { add(it.price) }
+                // Scale around confirmed swing prices, not every candle wick.
+                // A single unconfirmed spike must not squash the whole structure.
+                val pivotPrices = visiblePivots.map { pivot ->
+                    val candle = data[pivot.first]
+                    if (pivot.second) candle.high else candle.low
                 }
-                val minPrice = visibleStructuralPrices.minOrNull() ?: visible.minOf { it.low }
-                val maxPrice = visibleStructuralPrices.maxOrNull() ?: visible.maxOf { it.high }
-                val paddedRange = (maxPrice - minPrice).coerceAtLeast(0.0000001)
-                val chartMin = minPrice - paddedRange * 0.04
-                val chartMax = maxPrice + paddedRange * 0.04
-                val range = (chartMax - chartMin).coerceAtLeast(0.0000001)
+                val baseMin = pivotPrices.minOrNull() ?: visible.minOf { it.low }
+                val baseMax = pivotPrices.maxOrNull() ?: visible.maxOf { it.high }
+                val baseRange = (baseMax - baseMin).coerceAtLeast(
+                    max(abs(baseMax) * 0.000001, 0.0000001)
+                )
+                val scaleMin = baseMin - baseRange * 0.12
+                val scaleMax = baseMax + baseRange * 0.12
+                val range = (scaleMax - scaleMin).coerceAtLeast(0.0000001)
+                val chartMin = scaleMin
+                val chartMax = scaleMax
+                // Keep nearby origin/SR levels visible without allowing an old,
+                // distant level to distort the current swing-structure scale.
+                fun isNearVisibleRange(level: Double): Boolean =
+                    level >= baseMin - baseRange * 0.20 &&
+                        level <= baseMax + baseRange * 0.20
                 Canvas(Modifier.fillMaxWidth().height(250.dp)) {
                     val leftPad = 8.dp.toPx()
                     val rightPad = 8.dp.toPx()
@@ -1420,24 +1447,24 @@ private fun StructureLineChart(
                     }
 
                     analysis.historicalOrigins.dropLast(1).forEach { oldOrigin ->
-                        if (oldOrigin.candleIndex >= startIndex) {
+                        if (oldOrigin.candleIndex >= startIndex && isNearVisibleRange(oldOrigin.price)) {
                             val y = yFor(oldOrigin.price)
                             if (y in topPad..(topPad + plotHeight)) {
                                 drawLine(highColor.copy(alpha = 0.32f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
                             }
                         }
                     }
-                    analysis.trendStartLevel?.let { origin ->
+                    analysis.trendStartLevel?.takeIf(::isNearVisibleRange)?.let { origin ->
                         val y = yFor(origin)
                         if (y in topPad..(topPad + plotHeight)) {
                             drawLine(highColor, Offset(leftPad, y), Offset(size.width - rightPad, y), 1.8.dp.toPx())
                         }
                     }
-                    analysis.resistanceLevel?.let { level ->
+                    analysis.resistanceLevel?.takeIf(::isNearVisibleRange)?.let { level ->
                         val y = yFor(level)
                         if (y in topPad..(topPad + plotHeight)) drawLine(highColor.copy(alpha = 0.75f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
                     }
-                    analysis.supportLevel?.let { level ->
+                    analysis.supportLevel?.takeIf(::isNearVisibleRange)?.let { level ->
                         val y = yFor(level)
                         if (y in topPad..(topPad + plotHeight)) drawLine(lowColor.copy(alpha = 0.75f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
                     }
