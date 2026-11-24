@@ -146,9 +146,12 @@ object MarketPulseStep12Engine {
             return empty("Waiting for enough candles to confirm trend structure")
         }
 
-        val swings = confirmedSwings(candles)
-        val highs = swings.filter { it.high }
-        val lows = swings.filter { !it.high }
+        // Keep every confirmed pivot for live S/R. The alternating swing
+        // sequence is a separate structure stream used only by trend logic.
+        val confirmedPivots = confirmedRawSwings(candles)
+        val swings = toAlternatingSwings(confirmedPivots)
+        val highs = confirmedPivots.filter { it.high }
+        val lows = confirmedPivots.filter { !it.high }
         if (highs.size < 2 || lows.size < 2) {
             return empty("Waiting for two confirmed swing highs and lows")
         }
@@ -156,6 +159,9 @@ object MarketPulseStep12Engine {
         var direction = ""
         var originIndex = -1
         var originPrice: Double? = null
+        // Keep the first confirmed trend origin for Step 2's existing sample window.
+        // The displayed trend origin may advance as fresh continuation structures confirm.
+        var pressureOriginIndex = -1
         val origins = mutableListOf<TrendOrigin>()
         var referenceHigh: Step12Swing? = null
         var referenceLow: Step12Swing? = null
@@ -190,6 +196,7 @@ object MarketPulseStep12Engine {
                     val origin = if (direction == "UPTREND") newLow else newHigh
                     originIndex = origin.index
                     originPrice = origin.price
+                    pressureOriginIndex = origin.index
                     origins += TrendOrigin(direction, origin.index, origin.price)
                 }
                 continue
@@ -228,15 +235,16 @@ object MarketPulseStep12Engine {
 
             if (nextDirection.isNotEmpty()) {
                 val reversed = nextDirection != direction
-                if (reversed) {
-                    // Reversal origin is the pattern's true wick extreme:
-                    // LH for a new downtrend, HL for a new uptrend.
-                    val newOrigin = if (nextDirection == "DOWNTREND") nextHigh else nextLow
-                    direction = nextDirection
-                    originIndex = newOrigin.index
-                    originPrice = newOrigin.price
-                    origins += TrendOrigin(direction, newOrigin.index, newOrigin.price)
-                }
+                // Advance the displayed trend-start marker on BOTH reversals and
+                // confirmed continuation structures. For a downtrend this is the
+                // latest LH wick; for an uptrend it is the latest HL wick.
+                // This prevents the red trend line remaining anchored to a very old
+                // origin while the active market structure has moved much further on.
+                val newOrigin = if (nextDirection == "DOWNTREND") nextHigh else nextLow
+                if (reversed) direction = nextDirection
+                originIndex = newOrigin.index
+                originPrice = newOrigin.price
+                origins += TrendOrigin(direction, newOrigin.index, newOrigin.price)
                 referenceHigh = nextHigh
                 referenceLow = nextLow
                 candidateHigh = null
@@ -282,7 +290,8 @@ object MarketPulseStep12Engine {
         }
 
         // Preserve the existing Step 2 candle-allocation formula and thresholds.
-        val pressureStart = startIndex.coerceIn(0, candles.lastIndex)
+        val pressureStart = (if (pressureOriginIndex >= 0) pressureOriginIndex else startIndex)
+            .coerceIn(0, candles.lastIndex)
         val pressureCandles = candles.subList(pressureStart, candles.size)
         val pressure = calculatePressureAverages(pressureCandles)
         val pressureText = when (direction) {
@@ -375,7 +384,14 @@ object MarketPulseStep12Engine {
 
     internal fun confirmedSwingsForChart(candles: List<Candle>): List<Step12Swing> = confirmedSwings(candles)
 
-    private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> {
+    private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> =
+        toAlternatingSwings(confirmedRawSwings(candles))
+
+    /** All confirmed wick pivots, including internal/lower highs and higher lows.
+     *  Do not collapse same-side pivots here: S/R must follow the newest confirmed
+     *  high/low even when it is less extreme than the previous one.
+     */
+    private fun confirmedRawSwings(candles: List<Candle>): List<Step12Swing> {
         val closed = candles.mapIndexedNotNull { index, candle -> if (candle.isClosed) index to candle else null }
         val raw = mutableListOf<Step12Swing>()
         if (closed.size < LEFT_BARS + RIGHT_BARS + 1) return raw
@@ -387,8 +403,7 @@ object MarketPulseStep12Engine {
                 .map { (it.second.high - it.second.low).coerceAtLeast(0.0) }
                 .filter { it > 0.0 }
             val averagePriorRange = priorRanges.average().takeIf { it.isFinite() && it > 0.0 }
-            // A wide impulse candle is defined objectively as >= 1.5x the
-            // average range of up to the previous 20 closed candles.
+            // Provisional large-impulse threshold: >= 1.5x prior 20-candle average.
             val impulse = averagePriorRange != null && range >= averagePriorRange * 1.5
             val requiredReactionBars = if (impulse) 2 else 1
             if (position + requiredReactionBars >= closed.size) continue
@@ -398,12 +413,13 @@ object MarketPulseStep12Engine {
             val bearishConfirmation = reactions.all { it.close < it.open }
             val isHigh = left.all { current.high > it.high } && bearishConfirmation
             val isLow = left.all { current.low < it.low } && bullishConfirmation
-            // Ordinary pivot: one opposite-color closed reaction candle.
-            // Large impulse pivot: two consecutive opposite-color closed
-            // reaction candles. The pivot price remains the impulse wick.
             if (isHigh xor isLow) raw += Step12Swing(index, if (isHigh) current.high else current.low, isHigh)
         }
+        return raw.sortedBy { it.index }
+    }
 
+    /** Trend structure alternates highs/lows and keeps the more extreme same-side pivot. */
+    private fun toAlternatingSwings(raw: List<Step12Swing>): List<Step12Swing> {
         val alternating = mutableListOf<Step12Swing>()
         raw.sortedBy { it.index }.forEach { pivot ->
             val previous = alternating.lastOrNull()
