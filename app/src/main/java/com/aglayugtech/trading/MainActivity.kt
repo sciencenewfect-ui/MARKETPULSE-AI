@@ -289,10 +289,14 @@ object MarketPulseStep12Engine {
             trendStartLevel = startLevel,
             historicalOrigins = (
                 originHistory +
-                    TrendOrigin(
-                        direction = trend,
-                        candleIndex = startIndex,
-                        price = startLevel
+                    listOfNotNull(
+                        startLevel?.let { originPrice ->
+                            TrendOrigin(
+                                direction = trend,
+                                candleIndex = startIndex,
+                                price = originPrice
+                            )
+                        }
                     )
                 ).distinctBy { Triple(it.direction, it.candleIndex, it.price) },
             buyingPercent = pressure.first,
