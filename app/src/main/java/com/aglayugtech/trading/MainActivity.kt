@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -820,6 +821,18 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                 }
 
                 item {
+                    Text(
+                        "LIVE STRUCTURE LINE CHART • $tf",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFF55D6BE)
+                    )
+                    StructureLineChart(
+                        data = candles,
+                        analysis = fullReport
+                    )
+                }
+
+                item {
                     TrendPressurePanel(report = fullReport, timeframe = tf)
                 }
 
@@ -1334,6 +1347,123 @@ fun CandlestickChart(
                 color = Color(0xFF7AA7FF),
                 style = MaterialTheme.typography.labelSmall
             )
+        }
+    }
+}
+
+
+/**
+ * Companion structure chart built from the exact same selected-timeframe candles.
+ * It plots the live close-price path and overlays only fully confirmed swing pivots.
+ * A pivot is confirmed only after 3 candles to its right have closed.
+ */
+@Composable
+private fun StructureLineChart(
+    data: List<Candle>,
+    analysis: Step12Analysis
+) {
+    val background = Color(0xFF0E1726)
+    val grid = Color(0xFF344054)
+    val priceLine = Color(0xFF7AA7FF)
+    val swingLine = Color(0xFFB66CFF)
+    val highColor = Color(0xFFFFC16B)
+    val lowColor = Color(0xFF55D6BE)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = background)
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("PRICE + CONFIRMED STRUCTURE", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
+                Text(analysis.trend, color = if (analysis.trend == "UPTREND") lowColor else if (analysis.trend == "DOWNTREND") Color(0xFFFF7185) else Color(0xFFFFC16B), style = MaterialTheme.typography.labelSmall)
+            }
+            if (data.size < 8) {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    Text("Waiting for confirmed structure…", color = Color(0xFF9AA9BF))
+                }
+            } else {
+                val visible = data.takeLast(120)
+                val startIndex = data.size - visible.size
+                val confirmedPivots = remember(data) {
+                    val pivots = mutableListOf<Pair<Int, Boolean>>()
+                    val left = 2
+                    val right = 3
+                    for (i in left until data.size - right) {
+                        val center = data[i]
+                        val rightCandles = data.subList(i + 1, i + right + 1)
+                        if (!center.isClosed || rightCandles.any { !it.isClosed }) continue
+                        val leftCandles = data.subList(i - left, i)
+                        val isHigh = leftCandles.all { center.high > it.high } && rightCandles.all { center.high > it.high }
+                        val isLow = leftCandles.all { center.low < it.low } && rightCandles.all { center.low < it.low }
+                        if (isHigh) pivots += i to true
+                        if (isLow) pivots += i to false
+                    }
+                    pivots.sortedBy { it.first }
+                }
+                val visiblePivots = confirmedPivots.filter { it.first >= startIndex }
+                val minPrice = visible.minOf { it.low }
+                val maxPrice = visible.maxOf { it.high }
+                val range = (maxPrice - minPrice).coerceAtLeast(0.0000001)
+                Canvas(Modifier.fillMaxWidth().height(250.dp)) {
+                    val leftPad = 8.dp.toPx()
+                    val rightPad = 8.dp.toPx()
+                    val topPad = 12.dp.toPx()
+                    val bottomPad = 12.dp.toPx()
+                    val plotWidth = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+                    val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+                    fun xFor(localIndex: Int): Float = leftPad + (localIndex.toFloat() / (visible.size - 1).coerceAtLeast(1)) * plotWidth
+                    fun yFor(value: Double): Float = topPad + ((maxPrice - value) / range).toFloat() * plotHeight
+
+                    for (fraction in 0..4) {
+                        val y = topPad + plotHeight * fraction / 4f
+                        drawLine(grid, Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
+                    }
+
+                    val closePath = Path()
+                    visible.forEachIndexed { index, candle ->
+                        val point = Offset(xFor(index), yFor(candle.close))
+                        if (index == 0) closePath.moveTo(point.x, point.y) else closePath.lineTo(point.x, point.y)
+                    }
+                    drawPath(closePath, priceLine, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+
+                    val swingPath = Path()
+                    visiblePivots.forEachIndexed { pivotIndex, pivot ->
+                        val local = pivot.first - startIndex
+                        val candle = data[pivot.first]
+                        val point = Offset(xFor(local), yFor(if (pivot.second) candle.high else candle.low))
+                        if (pivotIndex == 0) swingPath.moveTo(point.x, point.y) else swingPath.lineTo(point.x, point.y)
+                        drawCircle(if (pivot.second) highColor else lowColor, radius = 4.dp.toPx(), center = point)
+                    }
+                    if (visiblePivots.size >= 2) {
+                        drawPath(swingPath, swingLine, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx()))
+                    }
+
+                    analysis.trendStartLevel?.let { origin ->
+                        val y = yFor(origin)
+                        drawLine(highColor, Offset(leftPad, y), Offset(size.width - rightPad, y), 1.5.dp.toPx())
+                    }
+                    analysis.resistanceLevel?.let { level ->
+                        val y = yFor(level)
+                        if (y in topPad..(topPad + plotHeight)) drawLine(highColor.copy(alpha = 0.75f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
+                    }
+                    analysis.supportLevel?.let { level ->
+                        val y = yFor(level)
+                        if (y in topPad..(topPad + plotHeight)) drawLine(lowColor.copy(alpha = 0.75f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text("Price", color = priceLine, style = MaterialTheme.typography.labelSmall)
+                    Text("Swing High", color = highColor, style = MaterialTheme.typography.labelSmall)
+                    Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
+                    Text("Swing Link", color = swingLine, style = MaterialTheme.typography.labelSmall)
+                }
+                Text(
+                    "Swings appear only after 3 fully closed candles to the right. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
+                    color = Color(0xFF9AA9BF),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     }
 }
