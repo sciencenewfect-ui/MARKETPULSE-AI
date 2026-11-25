@@ -159,9 +159,6 @@ object MarketPulseStep12Engine {
         var direction = ""
         var originIndex = -1
         var originPrice: Double? = null
-        // Keep the first confirmed trend origin for Step 2's existing sample window.
-        // The displayed trend origin may advance as fresh continuation structures confirm.
-        var pressureOriginIndex = -1
         val origins = mutableListOf<TrendOrigin>()
         var referenceHigh: Step12Swing? = null
         var referenceLow: Step12Swing? = null
@@ -201,7 +198,6 @@ object MarketPulseStep12Engine {
                     }
                     originIndex = origin.index
                     originPrice = origin.price
-                    pressureOriginIndex = origin.index
                     origins += TrendOrigin(direction, origin.index, origin.price)
                 }
                 continue
@@ -261,51 +257,16 @@ object MarketPulseStep12Engine {
             }
         }
 
-        // Rebase the ACTIVE trend to the newest confirmed local structure.
-        // The historical origin list is retained, but the active origin must not
-        // remain anchored to a much older market regime when a newer LH+LL or
-        // HH+HL setup has already been confirmed near the latest candles.
-        val latestValidSetup = chronological.indices
-            .mapNotNull { end ->
-                if (end < 3) return@mapNotNull null
-                val window = chronological.subList(end - 3, end + 1)
-                val windowHighs = window.filter { it.high }
-                val windowLows = window.filter { !it.high }
-                if (windowHighs.size != 2 || windowLows.size != 2) return@mapNotNull null
-                val oldHigh = windowHighs[0]
-                val newHigh = windowHighs[1]
-                val oldLow = windowLows[0]
-                val newLow = windowLows[1]
-                val setupDirection = when {
-                    newHigh.price > oldHigh.price && newLow.price > oldLow.price -> "UPTREND"
-                    newHigh.price < oldHigh.price && newLow.price < oldLow.price -> "DOWNTREND"
-                    else -> ""
-                }
-                if (setupDirection.isEmpty()) return@mapNotNull null
-                val setupOrigin = if (setupDirection == "UPTREND") {
-                    listOf(oldLow, newLow).minBy { it.price }
-                } else {
-                    listOf(oldHigh, newHigh).maxBy { it.price }
-                }
-                Triple(setupDirection, setupOrigin, Pair(newHigh, newLow))
-            }
-            .lastOrNull()
-
-        if (latestValidSetup != null) {
-            val (latestDirection, latestOrigin, latestReferences) = latestValidSetup
-            val activeSetupChanged = direction != latestDirection ||
-                originIndex != latestOrigin.index || originPrice != latestOrigin.price
-            direction = latestDirection
-            originIndex = latestOrigin.index
-            originPrice = latestOrigin.price
-            referenceHigh = latestReferences.first
-            referenceLow = latestReferences.second
-            candidateHigh = null
-            candidateLow = null
-            if (activeSetupChanged) {
-                origins += TrendOrigin(latestDirection, latestOrigin.index, latestOrigin.price)
-            }
-        }
+        // IMPORTANT:
+        // Do not independently select the last arbitrary four-swing window as
+        // the active trend. That shortcut can anchor a higher-timeframe trend
+        // to a recent Lower High / Higher Low instead of the actual swing
+        // extreme that preceded the confirmed structure shift.
+        //
+        // The chronological state machine above is the single source of truth:
+        // it confirms HH+HL / LH+LL against the active reference pair and,
+        // on a direction change, anchors the new trend to the launch extreme
+        // from the pair that caused the confirmed reversal.
 
         val trend = direction.ifEmpty { "TREND NOT CONFIRMED" }
         val startIndex = if (originIndex >= 0) originIndex else 0
@@ -344,9 +305,11 @@ object MarketPulseStep12Engine {
             }
         }
 
-        // Preserve the existing Step 2 candle-allocation formula and thresholds.
-        val pressureStart = (if (pressureOriginIndex >= 0) pressureOriginIndex else startIndex)
-            .coerceIn(0, candles.lastIndex)
+        // Step 2 must describe ONLY the currently active confirmed trend.
+        // Never keep counting candles from the first historical trend origin.
+        // The active origin index is timeframe-local and advances only when a
+        // new opposite trend is confirmed by the HH+HL / LH+LL structure rule.
+        val pressureStart = startIndex.coerceIn(0, candles.lastIndex)
         val pressureCandles = candles.subList(pressureStart, candles.size)
         val pressure = calculatePressureAverages(pressureCandles)
         val pressureText = when (direction) {
@@ -1943,131 +1906,178 @@ private fun TrendPressurePanel(
     positionState: PositionEngineState
 ) {
     val accent = Color(0xFF55D6BE)
+    val muted = Color(0xFF9FB0C8)
+    val panel = Color(0xFF111C2E)
     val tradeSetup = remember(report, candles) {
         MarketPulseTradeSetupEngine.evaluate(candles, report)
     }
+    val trendColor = when (report.trend) {
+        "UPTREND" -> Color(0xFF55D6BE)
+        "DOWNTREND" -> Color(0xFFFF7185)
+        else -> Color(0xFFFFC16B)
+    }
+    val positionColor = when (positionState.side) {
+        PositionSide.BUY -> Color(0xFF55D6BE)
+        PositionSide.SELL -> Color(0xFFFF7185)
+        PositionSide.FLAT -> Color(0xFFFFC16B)
+    }
+    val setupColor = when (tradeSetup.signal) {
+        "BUY SETUP" -> Color(0xFF55D6BE)
+        "SELL SETUP" -> Color(0xFFFF7185)
+        else -> Color(0xFFFFC16B)
+    }
+    fun price(value: Double?): String =
+        value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111C2E))
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726))
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("MARKETPULSE AI", color = accent, style = MaterialTheme.typography.titleMedium)
+                Text(timeframe, color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+
+            // Primary trend banner
+            Card(
+                colors = CardDefaults.cardColors(containerColor = panel),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("CURRENT TIMEFRAME TREND", color = muted, style = MaterialTheme.typography.labelSmall)
+                    Text(report.trend, color = trendColor, style = MaterialTheme.typography.headlineSmall)
+                    Text(report.trendState, color = muted, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("TREND ORIGIN", color = muted, style = MaterialTheme.typography.labelSmall)
+                            Text(price(report.trendStartLevel), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("START CANDLE", color = muted, style = MaterialTheme.typography.labelSmall)
+                            Text(report.trendStartIndex?.plus(1)?.toString() ?: "—", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            }
+
+            // Pressure cards
+            Text("BUY / SELL PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("BUYING", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Text("${String.format(Locale.US, "%.1f", report.buyingPercent)}%", color = Color(0xFF55D6BE), style = MaterialTheme.typography.headlineSmall)
+                        Text(report.buyingSignal, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF3A202B))
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("SELLING", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Text("${String.format(Locale.US, "%.1f", report.sellingPercent)}%", color = Color(0xFFFF7185), style = MaterialTheme.typography.headlineSmall)
+                        Text(report.sellingSignal, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
             Text(
-                "MARKETPULSE AI • STEP 1 & STEP 2 • $timeframe",
-                color = accent,
-                style = MaterialTheme.typography.titleMedium
+                "Dominant: ${report.dominantSide}  •  ${report.pressure}",
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall
             )
 
-            Text("STEP 1 • TREND: ${report.trend}")
+            // Latest confirmed structure levels
+            Text("KEY PRICE LEVELS", color = accent, style = MaterialTheme.typography.titleSmall)
+            Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Resistance", color = Color(0xFFFFC16B))
+                        Text(price(report.resistanceLevel), color = Color.White)
+                    }
+                    HorizontalDivider(color = Color(0xFF34445C))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Support", color = accent)
+                        Text(price(report.supportLevel), color = Color.White)
+                    }
+                }
+            }
+
+            // Signal / volume confirmation
+            Text("REVERSAL SETUP", color = accent, style = MaterialTheme.typography.titleSmall)
+            Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(tradeSetup.signal, color = setupColor, style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Pattern", color = muted)
+                        Text(tradeSetup.pattern, color = Color.White)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Pattern volume", color = muted)
+                        Text(price(tradeSetup.patternVolume), color = Color.White)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Trend avg. volume", color = muted)
+                        Text(price(tradeSetup.trendAverageVolume), color = Color.White)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Volume confirmed", color = muted)
+                        Text(if (tradeSetup.volumeConfirmed) "YES" else "NO", color = if (tradeSetup.volumeConfirmed) accent else Color(0xFFFFC16B))
+                    }
+                    Text(tradeSetup.reason, color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            // Position banner
+            Text("ACTIVE POSITION", color = accent, style = MaterialTheme.typography.titleSmall)
+            Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(positionState.side.name, color = positionColor, style = MaterialTheme.typography.titleLarge)
+                        Text(positionState.lastAction, color = muted, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Entry", color = muted)
+                        Text(price(positionState.entryPrice), color = Color.White)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Stop Loss", color = muted)
+                        Text(price(positionState.stopLoss), color = Color(0xFFFFC16B))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Exit price", color = muted)
+                        Text(price(positionState.realizedExitPrice), color = Color.White)
+                    }
+                    Text(positionState.lastReason, color = muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            // Compact diagnostics: keep only information useful for validating the active trend window.
             Text(
-                report.trendState,
+                "ACTIVE TREND DATA  •  ${report.analyzedCandles} candles analyzed  •  ${report.historicalOrigins.size} past origins",
+                color = muted,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                "Pressure: 1–50% Weak  •  51–80% Medium  •  81–100% Strong",
+                color = muted,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                "Analytical signals only — no live exchange orders are placed.",
                 color = Color(0xFFFFC16B),
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            // Diagnostic panel is read-only; it does not change trend or pressure logic.
-            HorizontalDivider(color = Color(0xFF34445C))
-            Text("STEP 1 • STRUCTURE DEBUG", color = accent, style = MaterialTheme.typography.titleSmall)
-            Text("Locked Reference High: ${report.debugReferenceHigh}", style = MaterialTheme.typography.bodySmall)
-            Text("Locked Reference Low: ${report.debugReferenceLow}", style = MaterialTheme.typography.bodySmall)
-            Text("Candidate High: ${report.debugCandidateHigh}", style = MaterialTheme.typography.bodySmall)
-            Text("Candidate Low: ${report.debugCandidateLow}", style = MaterialTheme.typography.bodySmall)
-            Text("Reversal Status: ${report.debugReversalStatus}", color = Color(0xFFFFC16B), style = MaterialTheme.typography.bodySmall)
-
-            Text("Confirmed historical trend origins: ${report.historicalOrigins.size}", style = MaterialTheme.typography.bodySmall)
-            report.trendStartLevel?.let {
-                Text(
-                    "Trend Origin Level: " +
-                        String.format(Locale.US, "%.4f", it)
-                )
-            } ?: Text(
-                "Trend Origin Level: Waiting for confirmed trend",
-                color = Color(0xFF9FB0C8),
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            Text(
-                "Resistance: " + (report.resistanceLevel?.let {
-                    String.format(Locale.US, "%.4f", it)
-                } ?: "Waiting for confirmed swing high"),
-                color = Color(0xFFFFC16B)
-            )
-            Text(
-                "Support: " + (report.supportLevel?.let {
-                    String.format(Locale.US, "%.4f", it)
-                } ?: "Waiting for confirmed swing low"),
-                color = Color(0xFF55D6BE)
-            )
-
-            HorizontalDivider(color = Color(0xFF34445C))
-
-            Text("STEP 2 • BUYING & SELLING PRESSURE")
-            Text(
-                "Average Buying Pressure: " +
-                    String.format(Locale.US, "%.1f%%", report.buyingPercent)
-            )
-            Text(
-                "Buying Signal: ${report.buyingSignal}",
-                color = if (report.buyingSignal == "STRONG") {
-                    Color(0xFF55D6BE)
-                } else Color(0xFFE8EEF8)
-            )
-
-            Text(
-                "Average Selling Pressure: " +
-                    String.format(Locale.US, "%.1f%%", report.sellingPercent)
-            )
-            Text(
-                "Selling Signal: ${report.sellingSignal}",
-                color = if (report.sellingSignal == "STRONG") {
-                    Color(0xFFFF7185)
-                } else Color(0xFFE8EEF8)
-            )
-
-            Text("Dominant Side: ${report.dominantSide}")
-            Text("Pressure Signal: ${report.pressure}")
-            Text("Trend candles analyzed: ${report.analyzedCandles}")
-
-            HorizontalDivider(color = Color(0xFF34445C))
-            Text("STEP 3 • REVERSAL VOLUME SETUP", color = accent, style = MaterialTheme.typography.titleSmall)
-            Text("Setup: ${tradeSetup.signal}", color = when (tradeSetup.signal) {
-                "BUY SETUP" -> Color(0xFF55D6BE)
-                "SELL SETUP" -> Color(0xFFFF7185)
-                else -> Color(0xFFFFC16B)
-            })
-            Text("Pattern: ${tradeSetup.pattern}", style = MaterialTheme.typography.bodySmall)
-            Text("Pattern volume: ${tradeSetup.patternVolume?.let { String.format(Locale.US, "%.3f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text("Active-trend average volume: ${tradeSetup.trendAverageVolume?.let { String.format(Locale.US, "%.3f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text("Volume confirmation: ${if (tradeSetup.volumeConfirmed) "YES" else "NO"}", style = MaterialTheme.typography.bodySmall)
-            Text(tradeSetup.reason, color = Color(0xFF9FB0C8), style = MaterialTheme.typography.bodySmall)
-
-            HorizontalDivider(color = Color(0xFF34445C))
-            Text("STEP 4 • STATEFUL POSITION ENGINE", color = accent, style = MaterialTheme.typography.titleSmall)
-            Text("Position: ${positionState.side}", color = when (positionState.side) {
-                PositionSide.BUY -> Color(0xFF55D6BE)
-                PositionSide.SELL -> Color(0xFFFF7185)
-                PositionSide.FLAT -> Color(0xFFFFC16B)
-            })
-            Text("Last Action: ${positionState.lastAction}")
-            Text("Entry: ${positionState.entryPrice?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text("Position SL: ${positionState.stopLoss?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text("Exit Price: ${positionState.realizedExitPrice?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
-            Text(positionState.lastReason, color = Color(0xFF9FB0C8), style = MaterialTheme.typography.bodySmall)
-            Text("Signals are analytical only; no live exchange orders are placed.", color = Color(0xFFFFC16B), style = MaterialTheme.typography.bodySmall)
-
-            Text(
-                "Classification: 1–50% WEAK • 51–80% MEDIUM • 81–100% STRONG",
-                color = Color(0xFF9FB0C8),
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            Text(
-                report.message,
-                color = Color(0xFF9FB0C8),
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.labelSmall
             )
         }
     }
