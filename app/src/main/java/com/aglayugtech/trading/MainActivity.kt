@@ -67,6 +67,22 @@ private fun mergeCandleLists(
         .takeLast(limit)
 }
 
+/**
+ * Canonical active-trend slice shared by analytics and dashboard.
+ * Uses exchange candle-open timestamps, not chart indexes or visible/zoomed bars.
+ */
+private fun activeClosedCandlesFromOrigin(
+    candles: List<Candle>,
+    originTime: Long?
+): List<Candle> {
+    if (originTime == null) return emptyList()
+    return candles.asSequence()
+        .filter { it.time >= originTime && it.isClosed }
+        .distinctBy { it.time }
+        .sortedBy { it.time }
+        .toList()
+}
+
 enum class PressureStrength {
     WEAK, MEDIUM, STRONG
 }
@@ -93,6 +109,8 @@ data class Step12Analysis(
     val trend: String,
     val trendState: String,
     val trendStartIndex: Int?,
+    // Stable exchange timestamp for the actual origin candle.
+    val trendStartTime: Long? = null,
     val trendStartLevel: Double?,
     val historicalOrigins: List<TrendOrigin>,
     val supportLevel: Double?,
@@ -120,7 +138,10 @@ data class Step12Analysis(
     // This is deliberately separate from trendStartLevel (the immutable trend origin).
     val latestConfirmedSwingLevel: Double? = null,
     val latestConfirmedSwingIsHigh: Boolean? = null,
-    val latestConfirmedSwingIndex: Int? = null
+    val latestConfirmedSwingIndex: Int? = null,
+    // A closed candle crossed the active trend-origin invalidation level.
+    // This does not itself confirm the opposite trend.
+    val trendInvalidated: Boolean = false
 )
 
 internal data class Step12Swing(
@@ -281,7 +302,17 @@ object MarketPulseStep12Engine {
         val trend = direction.ifEmpty { "TREND NOT CONFIRMED" }
         val startIndex = if (originIndex >= 0) originIndex else 0
         val startLevel = originPrice
-        val trendState = when {
+        val activeOriginIndex = startIndex.coerceIn(0, candles.lastIndex)
+        val originInvalidated = when (direction) {
+            "UPTREND" -> startLevel != null && candles.withIndex().any { (i, candle) ->
+                i > activeOriginIndex && candle.isClosed && candle.close < startLevel
+            }
+            "DOWNTREND" -> startLevel != null && candles.withIndex().any { (i, candle) ->
+                i > activeOriginIndex && candle.isClosed && candle.close > startLevel
+            }
+            else -> false
+        }
+        val structuralTrendState = when {
             direction.isEmpty() -> "No confirmed trend • waiting for HH+HL or LH+LL"
             candidateHigh == null && candidateLow == null ->
                 "Confirmed $direction • waiting for both-level reversal"
@@ -315,12 +346,19 @@ object MarketPulseStep12Engine {
             }
         }
 
+        val trendState = if (originInvalidated) {
+            "$direction INVALIDATED • WAITING FOR STRUCTURAL REVERSAL CONFIRMATION (LH + LL / HH + HL)"
+        } else {
+            structuralTrendState
+        }
+
         // Step 2 must describe ONLY the currently active confirmed trend.
         // Never keep counting candles from the first historical trend origin.
         // The active origin index is timeframe-local and advances only when a
         // new opposite trend is confirmed by the HH+HL / LH+LL structure rule.
         val pressureStart = startIndex.coerceIn(0, candles.lastIndex)
-        val pressureCandles = candles.subList(pressureStart, candles.size).filter { it.isClosed }
+        val activeOriginTime = candles[pressureStart].time
+        val pressureCandles = activeClosedCandlesFromOrigin(candles, activeOriginTime)
         val legacyPressure = calculatePressureAverages(pressureCandles)
 
         // Direction-specific pressure foundation:
@@ -361,6 +399,7 @@ object MarketPulseStep12Engine {
             trend = trend,
             trendState = trendState,
             trendStartIndex = if (originIndex >= 0) originIndex else null,
+            trendStartTime = if (originIndex >= 0) candles[originIndex].time else null,
             trendStartLevel = startLevel,
             historicalOrigins = origins.distinctBy { Triple(it.direction, it.candleIndex, it.price) },
             supportLevel = support,
@@ -401,7 +440,8 @@ object MarketPulseStep12Engine {
             activeSwingIndices = if (originIndex >= 0) swings.filter { it.index >= originIndex }.map { it.index } else emptyList(),
             latestConfirmedSwingLevel = swings.lastOrNull()?.price,
             latestConfirmedSwingIsHigh = swings.lastOrNull()?.high,
-            latestConfirmedSwingIndex = swings.lastOrNull()?.index
+            latestConfirmedSwingIndex = swings.lastOrNull()?.index,
+            trendInvalidated = originInvalidated
         )
     }
 
@@ -540,6 +580,11 @@ object MarketPulseTradeSetupEngine {
             trend.trend !in setOf("UPTREND", "DOWNTREND")
         ) {
             return waiting("Waiting for a confirmed 1m/5m trend and closed candles")
+        }
+        if (trend.trendInvalidated) {
+            return waiting(
+                "${trend.trend} origin invalidated by a closed candle; WAIT for confirmed LH + LL / HH + HL before any new-trend trade"
+            )
         }
 
         // Only the newest fully closed candle can confirm a fresh setup.
@@ -2014,10 +2059,8 @@ private fun TrendPressurePanel(
 
     // Count candles strictly from the currently confirmed trend-origin candle.
     // Only closed candles are included so a changing live candle cannot distort counts.
-    val activeTrendCandles = remember(report.trendStartIndex, candles) {
-        val start = report.trendStartIndex
-        if (start == null || start !in candles.indices) emptyList()
-        else candles.drop(start).filter { it.isClosed }
+    val activeTrendCandles = remember(report.trendStartTime, candles) {
+        activeClosedCandlesFromOrigin(candles, report.trendStartTime)
     }
     val totalTrendCandles = activeTrendCandles.size
     val greenCandles = activeTrendCandles.count { it.close > it.open }
