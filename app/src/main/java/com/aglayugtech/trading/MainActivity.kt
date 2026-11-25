@@ -496,6 +496,7 @@ data class TradeSetupResult(
     val trendAverageVolume: Double?,
     val volumeConfirmed: Boolean,
     val pressureConfirmed: Boolean,
+    val protectiveLevel: Double?,
     val reason: String
 )
 
@@ -505,13 +506,19 @@ object MarketPulseTradeSetupEngine {
     fun evaluate(candles: List<Candle>, trend: Step12Analysis): TradeSetupResult {
         val closed = candles.mapIndexedNotNull { index, c -> if (c.isClosed) index to c else null }
         if (closed.size < 3 || trend.trendStartIndex == null || trend.trend !in setOf("UPTREND", "DOWNTREND")) {
-            return waiting("Waiting for a confirmed trend and closed candles")
+            return waiting("Waiting for a confirmed 1m/5m trend and closed candles")
         }
+
+        // Evaluate only the newest fully closed candle. No signal is emitted
+        // from an unfinished/live candle or replayed historical setup.
         val last = closed.lastIndex
-        val current = closed[last].second
-        val previous = closed[last - 1].second
-        val match = detectPattern(previous, current, closed[last - 1].first, closed[last].first)
+        val currentPair = closed[last]
+        val previousPair = closed[last - 1]
+        val current = currentPair.second
+        val previous = previousPair.second
+        val match = detectPattern(previous, current, previousPair.first, currentPair.first)
             ?: return waiting("No confirmed reversal pattern on the latest closed candle")
+
         val contextStart = max(0, last - 5)
         val localContext = closed.subList(contextStart, last + 1).map { it.second }
         val atRequiredExtreme = when (match.direction) {
@@ -519,41 +526,46 @@ object MarketPulseTradeSetupEngine {
             "BULLISH" -> current.low <= (localContext.minOfOrNull { it.low } ?: current.low)
             else -> false
         }
-        if (!atRequiredExtreme) return waiting("Reversal pattern is not at the recent top/bottom zone")
+        if (!atRequiredExtreme) return waiting("Pattern is not at the recent top/bottom zone")
 
+        // The volume baseline is formed only from candles in this active
+        // timeframe trend, before the reversal pattern begins.
         val trendCandles = closed.filter { it.first >= trend.trendStartIndex && it.first < match.start }
-            .map { it.second }
-        if (trendCandles.size < 3) return waiting("Not enough candles in the active trend to establish its volume baseline")
-
-        val baseline = trendCandles.map { it.volume }.filter { it > 0.0 }.average()
-        val patternCandles = closed.filter { it.first in match.start..match.end }.map { it.second }
-        // Compare the strongest volume printed by the pattern candle(s) and
-        // the immediately preceding nearby candle against this trend's own mean.
+            .map { it.second }.filter { it.volume > 0.0 }
+        if (trendCandles.size < 2) return waiting("Not enough active-trend candles for a volume baseline")
+        val baseline = trendCandles.map { it.volume }.average()
         val nearbyVolumeCandles = closed.filter { it.first in (match.start - 1)..match.end }.map { it.second }
         val patternVolume = nearbyVolumeCandles.maxOfOrNull { it.volume } ?: 0.0
         val volumeConfirmed = baseline.isFinite() && baseline > 0.0 && patternVolume > baseline
-        val pressure = pressureFor(patternCandles)
+
+        // Weakness is measured across the CURRENT active trend, using the
+        // locked Step-2 body/wick averages—not just one pattern candle.
+        // Bearish top: buying pressure must be WEAK (<=50%).
+        // Bullish bottom: selling pressure must be WEAK (<=50%).
         val pressureConfirmed = when (match.direction) {
-            "BEARISH" -> pressure.second <= 50.0 // weak buying pressure at the top
-            "BULLISH" -> pressure.first <= 50.0 // weak selling pressure at the bottom
+            "BEARISH" -> trend.buyingPercent <= 50.0
+            "BULLISH" -> trend.sellingPercent <= 50.0
             else -> false
         }
-        val trendAligned = (trend.trend == "DOWNTREND" && match.direction == "BEARISH") ||
-            (trend.trend == "UPTREND" && match.direction == "BULLISH")
+
+        // Reversal entries are allowed inside either confirmed trend:
+        // bearish top setup => SELL; bullish bottom setup => BUY.
         val signal = when {
             !pressureConfirmed -> "WAIT"
             !volumeConfirmed -> "WAIT"
-            trendAligned && match.direction == "BEARISH" -> "SELL SETUP"
-            trendAligned && match.direction == "BULLISH" -> "BUY SETUP"
-            else -> "OPPOSITE REVERSAL CONFIRMED"
+            match.direction == "BEARISH" -> "SELL SETUP"
+            match.direction == "BULLISH" -> "BUY SETUP"
+            else -> "WAIT"
         }
         val reason = when {
-            !pressureConfirmed -> "Required opposing pressure is not WEAK (<=50%)"
-            !volumeConfirmed -> "Pattern volume is not greater than this trend's average candle volume"
-            !trendAligned -> "Opposite reversal confirmed; wait for the new timeframe trend before reverse entry"
-            else -> "Closed ${match.name} + WEAK opposing pressure + above-trend-average volume confirmed"
+            !pressureConfirmed && match.direction == "BEARISH" -> "SELL blocked: active-trend buying pressure is not WEAK (<=50%)"
+            !pressureConfirmed && match.direction == "BULLISH" -> "BUY blocked: active-trend selling pressure is not WEAK (<=50%)"
+            !volumeConfirmed -> "Pattern volume is not greater than the active trend's average candle volume"
+            match.direction == "BEARISH" -> "Closed ${match.name} at top + weak active-trend buying pressure + above-trend-average volume"
+            else -> "Closed ${match.name} at bottom + weak active-trend selling pressure + above-trend-average volume"
         }
-        return TradeSetupResult(signal, match.name, patternVolume, baseline, volumeConfirmed, pressureConfirmed, reason)
+        val protective = if (match.direction == "BEARISH") current.high else current.low
+        return TradeSetupResult(signal, match.name, patternVolume, baseline, volumeConfirmed, pressureConfirmed, protective, reason)
     }
 
     private fun detectPattern(a: Candle, b: Candle, aIndex: Int, bIndex: Int): PatternMatch? {
@@ -599,7 +611,7 @@ object MarketPulseTradeSetupEngine {
         return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
     }
 
-    private fun waiting(reason: String) = TradeSetupResult("WAIT", "—", null, null, false, false, reason)
+    private fun waiting(reason: String) = TradeSetupResult("WAIT", "—", null, null, false, false, null, reason)
 }
 
 /**
@@ -662,88 +674,62 @@ object MarketPulsePositionEngine {
         }
 
         val setup = MarketPulseTradeSetupEngine.evaluate(candles, trend)
-        val trendIsUp = trend.trend == "UPTREND"
-        val trendIsDown = trend.trend == "DOWNTREND"
-        val support = trend.supportLevel
-        val resistance = trend.resistanceLevel
 
-        // Opposite confirmed reversal closes the current position. A reverse
-        // position is opened only when the new trend itself is confirmed and
-        // its direction-aligned pattern+volume setup is also confirmed.
-        when (state.side) {
-            PositionSide.BUY -> {
-                if (setup.signal == "OPPOSITE REVERSAL CONFIRMED" &&
-                    (setup.pattern == "BEARISH ENGULFING" || setup.pattern == "SHOOTING STAR")) {
-                    state = state.copy(
-                        side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
-                        realizedExitPrice = price,
-                        lastAction = "EXIT BUY • BEARISH REVERSAL",
-                        lastReason = "Confirmed bearish pattern + weak buying pressure + above-trend-average volume"
-                    )
-                }
-            }
-            PositionSide.SELL -> {
-                if (setup.signal == "OPPOSITE REVERSAL CONFIRMED" &&
-                    (setup.pattern == "BULLISH ENGULFING" || setup.pattern == "HAMMER")) {
-                    state = state.copy(
-                        side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
-                        realizedExitPrice = price,
-                        lastAction = "EXIT SELL • BULLISH REVERSAL",
-                        lastReason = "Confirmed bullish pattern + weak selling pressure + above-trend-average volume"
-                    )
-                }
-            }
-            PositionSide.FLAT -> Unit
+        // A confirmed opposite reversal closes the open position first.
+        // The same closed-candle setup may then open the reverse side only
+        // after the prior position has been closed.
+        if (state.side == PositionSide.BUY && setup.signal == "SELL SETUP") {
+            state = state.copy(
+                side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
+                realizedExitPrice = price,
+                lastAction = "EXIT BUY • SELL REVERSAL",
+                lastReason = "Confirmed bearish top pattern + weak active-trend buying pressure + volume confirmation"
+            )
+        } else if (state.side == PositionSide.SELL && setup.signal == "BUY SETUP") {
+            state = state.copy(
+                side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
+                realizedExitPrice = price,
+                lastAction = "EXIT SELL • BUY REVERSAL",
+                lastReason = "Confirmed bullish bottom pattern + weak active-trend selling pressure + volume confirmation"
+            )
         }
 
-        // Entries require BOTH confirmed timeframe trend and the matching
-        // closed-candle reversal pattern + weak opposing pressure + volume.
         if (state.side == PositionSide.FLAT) {
-            when {
-                trendIsDown && setup.signal == "SELL SETUP" -> {
-                    val sl = resistance
-                    if (sl != null && sl > price) {
-                        state = state.copy(
-                            side = PositionSide.SELL, entryPrice = price,
-                            entryTime = latest.time, stopLoss = sl,
-                            lastAction = "SELL ENTRY",
-                            lastReason = "Confirmed downtrend + bearish reversal + weak buying pressure + volume confirmation"
-                        )
-                    } else {
-                        state = state.copy(lastAction = "WAIT", lastReason = "SELL blocked: no confirmed resistance above entry for a valid position SL")
-                    }
-                }
-                trendIsUp && setup.signal == "BUY SETUP" -> {
-                    val sl = support
-                    if (sl != null && sl < price) {
+            when (setup.signal) {
+                "BUY SETUP" -> {
+                    // Prefer the confirmed trend-origin level when it is on the
+                    // protective side; otherwise use the confirmed pattern wick.
+                    val originSl = trend.trendStartLevel?.takeIf { it < price }
+                    val sl = originSl ?: setup.protectiveLevel?.takeIf { it < price }
+                    if (sl != null) {
                         state = state.copy(
                             side = PositionSide.BUY, entryPrice = price,
                             entryTime = latest.time, stopLoss = sl,
                             lastAction = "BUY ENTRY",
-                            lastReason = "Confirmed uptrend + bullish reversal + weak selling pressure + volume confirmation"
+                            lastReason = "Confirmed bullish bottom reversal + weak active-trend selling pressure + high-volume confirmation"
                         )
                     } else {
-                        state = state.copy(lastAction = "WAIT", lastReason = "BUY blocked: no confirmed support below entry for a valid position SL")
+                        state = state.copy(lastAction = "WAIT", lastReason = "BUY blocked: no valid protective SL below entry")
+                    }
+                }
+                "SELL SETUP" -> {
+                    val originSl = trend.trendStartLevel?.takeIf { it > price }
+                    val sl = originSl ?: setup.protectiveLevel?.takeIf { it > price }
+                    if (sl != null) {
+                        state = state.copy(
+                            side = PositionSide.SELL, entryPrice = price,
+                            entryTime = latest.time, stopLoss = sl,
+                            lastAction = "SELL ENTRY",
+                            lastReason = "Confirmed bearish top reversal + weak active-trend buying pressure + high-volume confirmation"
+                        )
+                    } else {
+                        state = state.copy(lastAction = "WAIT", lastReason = "SELL blocked: no valid protective SL above entry")
                     }
                 }
                 else -> if (state.lastAction == "INITIALIZED") {
                     state = state.copy(lastAction = "WAIT", lastReason = setup.reason)
                 }
             }
-        } else if (state.side == PositionSide.BUY && trendIsUp && setup.signal == "SELL SETUP") {
-            state = state.copy(
-                side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
-                realizedExitPrice = price,
-                lastAction = "EXIT BUY • SELL REVERSAL",
-                lastReason = "Confirmed sell reversal setup; wait for confirmed downtrend before SELL entry"
-            )
-        } else if (state.side == PositionSide.SELL && trendIsDown && setup.signal == "BUY SETUP") {
-            state = state.copy(
-                side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
-                realizedExitPrice = price,
-                lastAction = "EXIT SELL • BUY REVERSAL",
-                lastReason = "Confirmed buy reversal setup; wait for confirmed uptrend before BUY entry"
-            )
         }
         return state
     }
@@ -951,8 +937,8 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
     var price by remember { mutableStateOf<Double?>(null) }
     var status by remember { mutableStateOf("Connecting…") }
     var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
-    // Each symbol/timeframe retains its own history. Analysis is recalculated
-    // from that key only, so a 1m reversal cannot mutate the 15m/1h structure.
+    // Only 1m and 5m are supported by this trading setup. Each timeframe
+    // retains its own candle history and independent analysis/position state.
     val candleCache = remember { mutableStateMapOf<String, List<Candle>>() }
     // Independent stateful position lifecycle for every symbol/timeframe.
     val positionStates = remember { mutableStateMapOf<String, PositionEngineState>() }
@@ -1095,7 +1081,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                 item {
                     Text("Timeframe")
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d").forEach {
+                        listOf("1m", "5m").forEach {
                             value ->
                             FilterChip(
                                 selected = tf == value,
@@ -1908,26 +1894,40 @@ private fun TrendPressurePanel(
     val accent = Color(0xFF55D6BE)
     val muted = Color(0xFF9FB0C8)
     val panel = Color(0xFF111C2E)
+
+    // Count candles strictly from the currently confirmed trend-origin candle.
+    // Only closed candles are included so a changing live candle cannot distort counts.
+    val activeTrendCandles = remember(report.trendStartIndex, candles) {
+        val start = report.trendStartIndex
+        if (start == null || start !in candles.indices) emptyList()
+        else candles.drop(start).filter { it.isClosed }
+    }
+    val totalTrendCandles = activeTrendCandles.size
+    val greenCandles = activeTrendCandles.count { it.close > it.open }
+    val redCandles = activeTrendCandles.count { it.close < it.open }
+    val dojiCandles = activeTrendCandles.count { it.close == it.open }
+
     val tradeSetup = remember(report, candles) {
         MarketPulseTradeSetupEngine.evaluate(candles, report)
     }
     val trendColor = when (report.trend) {
-        "UPTREND" -> Color(0xFF55D6BE)
+        "UPTREND" -> accent
         "DOWNTREND" -> Color(0xFFFF7185)
         else -> Color(0xFFFFC16B)
     }
     val positionColor = when (positionState.side) {
-        PositionSide.BUY -> Color(0xFF55D6BE)
+        PositionSide.BUY -> accent
         PositionSide.SELL -> Color(0xFFFF7185)
         PositionSide.FLAT -> Color(0xFFFFC16B)
     }
     val setupColor = when (tradeSetup.signal) {
-        "BUY SETUP" -> Color(0xFF55D6BE)
+        "BUY SETUP" -> accent
         "SELL SETUP" -> Color(0xFFFF7185)
         else -> Color(0xFFFFC16B)
     }
     fun price(value: Double?): String =
         value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
+    fun pct(value: Double): String = String.format(Locale.US, "%.1f%%", value)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1946,67 +1946,108 @@ private fun TrendPressurePanel(
                 Text(timeframe, color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
 
-            // Primary trend banner
             Card(
                 colors = CardDefaults.cardColors(containerColor = panel),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("CURRENT TIMEFRAME TREND", color = muted, style = MaterialTheme.typography.labelSmall)
                     Text(report.trend, color = trendColor, style = MaterialTheme.typography.headlineSmall)
                     Text(report.trendState, color = muted, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("TREND ORIGIN", color = muted, style = MaterialTheme.typography.labelSmall)
+                            Text("TREND ORIGIN PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
                             Text(price(report.trendStartLevel), color = Color.White, style = MaterialTheme.typography.titleMedium)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("START CANDLE", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(report.trendStartIndex?.plus(1)?.toString() ?: "—", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text("ACTIVE TREND CANDLES", color = muted, style = MaterialTheme.typography.labelSmall)
+                            Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
             }
 
-            // Pressure cards
-            Text("BUY / SELL PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
+            Text("ACTIVE TREND CANDLE COUNT", color = accent, style = MaterialTheme.typography.titleSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Card(
                     modifier = Modifier.weight(1f),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
                 ) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("BUYING", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text("${String.format(Locale.US, "%.1f", report.buyingPercent)}%", color = Color(0xFF55D6BE), style = MaterialTheme.typography.headlineSmall)
-                        Text(report.buyingSignal, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("TOTAL", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                        Text("Closed candles", color = muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("GREEN", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Text(greenCandles.toString(), color = accent, style = MaterialTheme.typography.headlineMedium)
+                        Text("Bullish candles", color = muted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Card(
                     modifier = Modifier.weight(1f),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF3A202B))
                 ) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("SELLING", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text("${String.format(Locale.US, "%.1f", report.sellingPercent)}%", color = Color(0xFFFF7185), style = MaterialTheme.typography.headlineSmall)
-                        Text(report.sellingSignal, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("RED", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Text(redCandles.toString(), color = Color(0xFFFF7185), style = MaterialTheme.typography.headlineMedium)
+                        Text("Bearish candles", color = muted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
-            Text(
-                "Dominant: ${report.dominantSide}  •  ${report.pressure}",
-                color = Color.White,
-                style = MaterialTheme.typography.bodySmall
-            )
+            if (dojiCandles > 0) {
+                Text("Doji / unchanged candles: $dojiCandles", color = muted, style = MaterialTheme.typography.labelSmall)
+            }
 
-            // Latest confirmed structure levels
+            Text("BUY / SELL PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
+            Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Buying Pressure", color = accent)
+                        Text(pct(report.buyingPercent), color = Color.White)
+                    }
+                    LinearProgressIndicator(
+                        progress = { (report.buyingPercent / 100.0).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent,
+                        trackColor = Color(0xFF263548)
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Buying Strength", color = muted)
+                        Text(report.buyingSignal, color = Color.White)
+                    }
+                    Divider(color = Color(0xFF34445C))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Selling Pressure", color = Color(0xFFFF7185))
+                        Text(pct(report.sellingPercent), color = Color.White)
+                    }
+                    LinearProgressIndicator(
+                        progress = { (report.sellingPercent / 100.0).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFFFF7185),
+                        trackColor = Color(0xFF263548)
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Selling Strength", color = muted)
+                        Text(report.sellingSignal, color = Color.White)
+                    }
+                    Text("Dominant: ${report.dominantSide} • ${report.pressure}", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
             Text("KEY PRICE LEVELS", color = accent, style = MaterialTheme.typography.titleSmall)
             Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Resistance", color = Color(0xFFFFC16B))
                         Text(price(report.resistanceLevel), color = Color.White)
                     }
-                    HorizontalDivider(color = Color(0xFF34445C))
+                    Divider(color = Color(0xFF34445C))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Support", color = accent)
                         Text(price(report.supportLevel), color = Color.White)
@@ -2014,10 +2055,9 @@ private fun TrendPressurePanel(
                 }
             }
 
-            // Signal / volume confirmation
             Text("REVERSAL SETUP", color = accent, style = MaterialTheme.typography.titleSmall)
             Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(tradeSetup.signal, color = setupColor, style = MaterialTheme.typography.titleMedium)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Pattern", color = muted)
@@ -2028,7 +2068,7 @@ private fun TrendPressurePanel(
                         Text(price(tradeSetup.patternVolume), color = Color.White)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Trend avg. volume", color = muted)
+                        Text("Active-trend avg. volume", color = muted)
                         Text(price(tradeSetup.trendAverageVolume), color = Color.White)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2039,10 +2079,9 @@ private fun TrendPressurePanel(
                 }
             }
 
-            // Position banner
             Text("ACTIVE POSITION", color = accent, style = MaterialTheme.typography.titleSmall)
             Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(positionState.side.name, color = positionColor, style = MaterialTheme.typography.titleLarge)
                         Text(positionState.lastAction, color = muted, style = MaterialTheme.typography.labelMedium)
@@ -2052,7 +2091,7 @@ private fun TrendPressurePanel(
                         Text(price(positionState.entryPrice), color = Color.White)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Stop Loss", color = muted)
+                        Text("Position SL", color = muted)
                         Text(price(positionState.stopLoss), color = Color(0xFFFFC16B))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2063,14 +2102,13 @@ private fun TrendPressurePanel(
                 }
             }
 
-            // Compact diagnostics: keep only information useful for validating the active trend window.
             Text(
-                "ACTIVE TREND DATA  •  ${report.analyzedCandles} candles analyzed  •  ${report.historicalOrigins.size} past origins",
+                "Candle count and pressure reset automatically when a new confirmed trend starts.",
                 color = muted,
                 style = MaterialTheme.typography.labelSmall
             )
             Text(
-                "Pressure: 1–50% Weak  •  51–80% Medium  •  81–100% Strong",
+                "Pressure: 1–50% Weak • 51–80% Medium • 81–100% Strong",
                 color = muted,
                 style = MaterialTheme.typography.labelSmall
             )
