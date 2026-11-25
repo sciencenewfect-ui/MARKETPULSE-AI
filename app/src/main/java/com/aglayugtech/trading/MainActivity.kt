@@ -141,7 +141,12 @@ data class Step12Analysis(
     val latestConfirmedSwingIndex: Int? = null,
     // A closed candle crossed the active trend-origin invalidation level.
     // This does not itself confirm the opposite trend.
-    val trendInvalidated: Boolean = false
+    val trendInvalidated: Boolean = false,
+    // Candle-colour pressure matrix, all calculated over the same active-trend slice.
+    val greenBuyingPercent: Double = 0.0,
+    val greenSellingPercent: Double = 0.0,
+    val redBuyingPercent: Double = 0.0,
+    val redSellingPercent: Double = 0.0
 )
 
 internal data class Step12Swing(
@@ -158,9 +163,131 @@ private data class StructurePlotPoint(
     val label: String
 )
 
+
+/**
+ * Automatic descending-triangle detector.
+ *
+ * A triangle is accepted only when:
+ * 1) the two latest confirmed support pivots are descending (lower lows),
+ * 2) the two latest confirmed resistance pivots are descending (lower highs),
+ * 3) both fitted boundary lines slope downward,
+ * 4) the vertical gap between resistance and support is contracting,
+ * 5) their projected intersection (apex) lies after the latest pivot.
+ *
+ * This detector only identifies geometry. It does NOT create a trade signal;
+ * breakout, closed reversal-pattern, volume and pressure filters remain separate.
+ */
+data class TriangleLine(
+    val firstIndex: Int,
+    val firstPrice: Double,
+    val secondIndex: Int,
+    val secondPrice: Double
+) {
+    fun priceAt(index: Double): Double {
+        val dx = (secondIndex - firstIndex).toDouble()
+        if (dx == 0.0) return secondPrice
+        val slope = (secondPrice - firstPrice) / dx
+        return firstPrice + slope * (index - firstIndex)
+    }
+
+    fun slopePerCandle(): Double {
+        val dx = (secondIndex - firstIndex).toDouble()
+        return if (dx == 0.0) 0.0 else (secondPrice - firstPrice) / dx
+    }
+}
+
+data class DescendingTriangleResult(
+    val detected: Boolean,
+    val supportLine: TriangleLine? = null,
+    val resistanceLine: TriangleLine? = null,
+    val apexIndex: Double? = null,
+    val reason: String
+)
+
+object MarketPulseTriangleEngine {
+    fun detect(
+        candles: List<Candle>,
+        confirmedPivots: List<Step12Swing>
+    ): DescendingTriangleResult {
+        val closed = candles.withIndex().filter { it.value.isClosed }
+        if (closed.size < 5) return wait("Not enough closed candles")
+
+        val validPivots = confirmedPivots
+            .filter { it.index in candles.indices && candles[it.index].isClosed }
+            .distinctBy { "${it.index}:${it.high}" }
+            .sortedBy { it.index }
+
+        val lows = validPivots.filter { !it.high }.takeLast(2)
+        val highs = validPivots.filter { it.high }.takeLast(2)
+        if (lows.size < 2 || highs.size < 2) {
+            return wait("Need two confirmed support lows and two confirmed resistance highs")
+        }
+
+        val s1 = lows[0]
+        val s2 = lows[1]
+        val r1 = highs[0]
+        val r2 = highs[1]
+
+        if (s2.index <= s1.index || r2.index <= r1.index) {
+            return wait("Pivot order is invalid")
+        }
+        if (s2.price >= s1.price) {
+            return wait("Support has not shifted downward: lower-low sequence missing")
+        }
+        if (r2.price >= r1.price) {
+            return wait("Resistance has not shifted downward: lower-high sequence missing")
+        }
+
+        val support = TriangleLine(s1.index, s1.price, s2.index, s2.price)
+        val resistance = TriangleLine(r1.index, r1.price, r2.index, r2.price)
+        val supportSlope = support.slopePerCandle()
+        val resistanceSlope = resistance.slopePerCandle()
+
+        if (supportSlope >= 0.0 || resistanceSlope >= 0.0) {
+            return wait("Both boundaries must slope downward")
+        }
+        if (resistanceSlope >= supportSlope) {
+            return wait("Boundaries are not converging; resistance must descend faster than support")
+        }
+
+        val latestIndex = maxOf(s2.index, r2.index)
+        val currentGap = resistance.priceAt(latestIndex.toDouble()) -
+            support.priceAt(latestIndex.toDouble())
+        if (currentGap <= 0.0) {
+            return wait("Triangle boundaries have crossed or have no positive gap")
+        }
+
+        val denominator = supportSlope - resistanceSlope
+        if (denominator == 0.0) return wait("Parallel boundaries; no apex")
+        val apex = (resistance.firstPrice - support.firstPrice +
+            resistanceSlope * resistance.firstIndex -
+            supportSlope * support.firstIndex) / denominator
+
+        if (!apex.isFinite() || apex <= latestIndex.toDouble()) {
+            return wait("Projected apex is not ahead of the latest confirmed pivot")
+        }
+
+        return DescendingTriangleResult(
+            detected = true,
+            supportLine = support,
+            resistanceLine = resistance,
+            apexIndex = apex,
+            reason = "Descending triangle confirmed from two lower lows and two lower highs"
+        )
+    }
+
+    private fun wait(reason: String) = DescendingTriangleResult(
+        detected = false,
+        reason = reason
+    )
+}
+
 object MarketPulseStep12Engine {
     private const val LEFT_BARS = 2
     private const val RIGHT_BARS = 1
+
+    fun detectDescendingTriangle(candles: List<Candle>): DescendingTriangleResult =
+        MarketPulseTriangleEngine.detect(candles, confirmedRawSwings(candles))
 
     fun analyze(candles: List<Candle>): Step12Analysis {
         if (candles.size < LEFT_BARS + RIGHT_BARS + 5) {
@@ -359,19 +486,19 @@ object MarketPulseStep12Engine {
         val pressureStart = startIndex.coerceIn(0, candles.lastIndex)
         val activeOriginTime = candles[pressureStart].time
         val pressureCandles = activeClosedCandlesFromOrigin(candles, activeOriginTime)
-        val legacyPressure = calculatePressureAverages(pressureCandles)
-
-        // Direction-specific pressure foundation:
-        // UPTREND: only GREEN candles refresh the active buying-pressure metric.
-        // DOWNTREND: only RED candles refresh the active selling-pressure metric.
-        // The opposite-colour side retains the legacy all-closed-candle calculation.
-        val greenCandlePressure = calculatePressureAverages(pressureCandles.filter { it.close > it.open })
-        val redCandlePressure = calculatePressureAverages(pressureCandles.filter { it.close < it.open })
-        val pressure = when (direction) {
-            "UPTREND" -> Triple(greenCandlePressure.first, legacyPressure.second, legacyPressure.third)
-            "DOWNTREND" -> Triple(legacyPressure.first, redCandlePressure.second, legacyPressure.third)
-            else -> legacyPressure
-        }
+        // All pressure views use exactly the same active-trend candle slice.
+        // Green group: calculate BUY and SELL contributions from green candles.
+        // Red group: calculate BUY and SELL contributions from red candles.
+        // Overall: combine the underlying candle activities from BOTH groups;
+        // BUY + SELL therefore equals 100% (apart from display rounding).
+        val totalPressure = calculatePressureAverages(pressureCandles)
+        val greenPressure = calculatePressureAverages(
+            pressureCandles.filter { it.close > it.open }
+        )
+        val redPressure = calculatePressureAverages(
+            pressureCandles.filter { it.close < it.open }
+        )
+        val pressure = totalPressure
         val activeTrendPressurePercent = when (direction) {
             "UPTREND" -> pressure.first
             "DOWNTREND" -> pressure.second
@@ -441,7 +568,11 @@ object MarketPulseStep12Engine {
             latestConfirmedSwingLevel = swings.lastOrNull()?.price,
             latestConfirmedSwingIsHigh = swings.lastOrNull()?.high,
             latestConfirmedSwingIndex = swings.lastOrNull()?.index,
-            trendInvalidated = originInvalidated
+            trendInvalidated = originInvalidated,
+            greenBuyingPercent = greenPressure.first,
+            greenSellingPercent = greenPressure.second,
+            redBuyingPercent = redPressure.first,
+            redSellingPercent = redPressure.second
         )
     }
 
@@ -1820,6 +1951,9 @@ private fun StructureLineChart(
     data: List<Candle>,
     analysis: Step12Analysis
 ) {
+    val triangle = remember(data) {
+        MarketPulseStep12Engine.detectDescendingTriangle(data)
+    }
     val background = Color(0xFF0E1726)
     val grid = Color(0xFF344054)
     val swingLine = Color(0xFFB66CFF)
@@ -1922,7 +2056,16 @@ private fun StructureLineChart(
                 // draw their actual confirmed levels rather than filtering them
                 // out because they sit beyond the visible pivot cluster.
                 fun isNearVisibleRange(level: Double): Boolean = level.isFinite()
-                Canvas(Modifier.fillMaxWidth().height(250.dp)) {
+Text(
+                text = if (triangle.detected) {
+                    "DESCENDING TRIANGLE • APEX ${triangle.apexIndex?.let { String.format(Locale.US, "%.1f", it) } ?: "—"}"
+                } else {
+                    "TRIANGLE: WAIT • ${triangle.reason}"
+                },
+                color = if (triangle.detected) Color(0xFFFFD166) else Color(0xFF9AA4B2),
+                style = MaterialTheme.typography.bodySmall
+            )
+                            Canvas(Modifier.fillMaxWidth().height(250.dp)) {
                     val leftPad = 8.dp.toPx()
                     val rightPad = 8.dp.toPx()
                     val topPad = 12.dp.toPx()
@@ -1935,6 +2078,39 @@ private fun StructureLineChart(
                     for (fraction in 0..4) {
                         val y = topPad + plotHeight * fraction / 4f
                         drawLine(grid, Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
+                    }
+
+                    // Automatically draw the confirmed descending-triangle boundaries.
+                    if (triangle.detected) {
+                        fun drawTriangleBoundary(line: TriangleLine?, color: Color) {
+                            if (line == null) return
+                            val x1 = xFor(line.firstIndex - startIndex)
+                            val x2 = xFor(line.secondIndex - startIndex)
+                            val y1 = yFor(line.firstPrice)
+                            val y2 = yFor(line.secondPrice)
+                            drawLine(color, Offset(x1, y1), Offset(x2, y2), 2.6.dp.toPx())
+                            triangle.apexIndex?.let { apex ->
+                                val apexX = xFor(apex.toFloat() - startIndex)
+                                val apexY = yFor(line.priceAt(apex))
+                                drawLine(
+                                    color.copy(alpha = 0.65f),
+                                    Offset(x2, y2),
+                                    Offset(apexX, apexY),
+                                    1.5.dp.toPx()
+                                )
+                            }
+                        }
+                        drawTriangleBoundary(triangle.resistanceLine, Color(0xFFFF6B6B))
+                        drawTriangleBoundary(triangle.supportLine, Color(0xFF55D6BE))
+                        triangle.apexIndex?.let { apex ->
+                            val apexX = xFor(apex.toFloat() - startIndex)
+                            drawLine(
+                                Color(0xFFFFD166),
+                                Offset(apexX, topPad),
+                                Offset(apexX, topPad + plotHeight),
+                                1.6.dp.toPx()
+                            )
+                        }
                     }
 
                     val plottedPoints = visiblePivots.map { (pivot, label) ->
@@ -2164,11 +2340,53 @@ private fun TrendPressurePanel(
                 Text("Doji / unchanged candles: $dojiCandles", color = muted, style = MaterialTheme.typography.labelSmall)
             }
 
-            Text("BUY / SELL PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
+            Text("CANDLE-COLOUR PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
+
+            @Composable
+            fun PressurePair(title: String, buying: Double, selling: Double, titleColor: Color) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = panel),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(title, color = titleColor, style = MaterialTheme.typography.titleSmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Buying", color = accent)
+                            Text(pct(buying), color = Color.White)
+                        }
+                        LinearProgressIndicator(
+                            progress = { (buying / 100.0).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = accent,
+                            trackColor = Color(0xFF263548)
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Selling", color = Color(0xFFFF7185))
+                            Text(pct(selling), color = Color.White)
+                        }
+                        LinearProgressIndicator(
+                            progress = { (selling / 100.0).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFFFF7185),
+                            trackColor = Color(0xFF263548)
+                        )
+                        Text(
+                            "Group total: ${(buying + selling).roundToInt()}%",
+                            color = muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            PressurePair("GREEN CANDLES • BUY / SELL", report.greenBuyingPercent, report.greenSellingPercent, accent)
+            PressurePair("RED CANDLES • BUY / SELL", report.redBuyingPercent, report.redSellingPercent, Color(0xFFFF7185))
+
+            Text("OVERALL PRESSURE • GREEN + RED", color = accent, style = MaterialTheme.typography.titleSmall)
             Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Buying Pressure", color = accent)
+                        Text("Total Buying Pressure", color = accent)
                         Text(pct(report.buyingPercent), color = Color.White)
                     }
                     LinearProgressIndicator(
@@ -2178,12 +2396,7 @@ private fun TrendPressurePanel(
                         trackColor = Color(0xFF263548)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Buying Strength", color = muted)
-                        Text(report.buyingSignal, color = Color.White)
-                    }
-                    Divider(color = Color(0xFF34445C))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Selling Pressure", color = Color(0xFFFF7185))
+                        Text("Total Selling Pressure", color = Color(0xFFFF7185))
                         Text(pct(report.sellingPercent), color = Color.White)
                     }
                     LinearProgressIndicator(
@@ -2192,11 +2405,12 @@ private fun TrendPressurePanel(
                         color = Color(0xFFFF7185),
                         trackColor = Color(0xFF263548)
                     )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Selling Strength", color = muted)
-                        Text(report.sellingSignal, color = Color.White)
-                    }
-                    Text("Dominant: ${report.dominantSide} • ${report.pressure}", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "BUY + SELL = ${(report.buyingPercent + report.sellingPercent).roundToInt()}% • ${report.dominantSide}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("Overall strength: ${report.buyingSignal} BUY / ${report.sellingSignal} SELL", color = muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
 
