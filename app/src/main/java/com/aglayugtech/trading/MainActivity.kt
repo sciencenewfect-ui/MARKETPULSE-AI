@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private const val ADMIN_UID = "633wZSCp4rYXP9hcPtn3rAZsoiL2"
 private const val COINSWITCH_URL =
@@ -149,7 +150,7 @@ data class Step12Analysis(
     val redSellingPercent: Double = 0.0
 )
 
-internal data class Step12Swing(
+data class Step12Swing(
     val index: Int,
     val price: Double,
     val high: Boolean
@@ -2090,7 +2091,7 @@ Text(
                             val y2 = yFor(line.secondPrice)
                             drawLine(color, Offset(x1, y1), Offset(x2, y2), 2.6.dp.toPx())
                             triangle.apexIndex?.let { apex ->
-                                val apexX = xFor(apex.toFloat() - startIndex)
+                                val apexX = xFor(apex.toInt() - startIndex)
                                 val apexY = yFor(line.priceAt(apex))
                                 drawLine(
                                     color.copy(alpha = 0.65f),
@@ -2103,7 +2104,7 @@ Text(
                         drawTriangleBoundary(triangle.resistanceLine, Color(0xFFFF6B6B))
                         drawTriangleBoundary(triangle.supportLine, Color(0xFF55D6BE))
                         triangle.apexIndex?.let { apex ->
-                            val apexX = xFor(apex.toFloat() - startIndex)
+                            val apexX = xFor(apex.toInt() - startIndex)
                             drawLine(
                                 Color(0xFFFFD166),
                                 Offset(apexX, topPad),
