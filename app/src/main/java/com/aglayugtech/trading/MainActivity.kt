@@ -72,8 +72,8 @@ enum class PressureStrength {
 }
 
 private fun classifyPressure(value: Double): PressureStrength = when {
-    value >= 85.0 -> PressureStrength.STRONG
-    value >= 61.0 -> PressureStrength.MEDIUM
+    value > 80.0 -> PressureStrength.STRONG
+    value > 50.0 -> PressureStrength.MEDIUM
     else -> PressureStrength.WEAK
 }
 
@@ -258,6 +258,52 @@ object MarketPulseStep12Engine {
                 referenceLow = nextLow
                 candidateHigh = null
                 candidateLow = null
+            }
+        }
+
+        // Rebase the ACTIVE trend to the newest confirmed local structure.
+        // The historical origin list is retained, but the active origin must not
+        // remain anchored to a much older market regime when a newer LH+LL or
+        // HH+HL setup has already been confirmed near the latest candles.
+        val latestValidSetup = chronological.indices
+            .mapNotNull { end ->
+                if (end < 3) return@mapNotNull null
+                val window = chronological.subList(end - 3, end + 1)
+                val windowHighs = window.filter { it.high }
+                val windowLows = window.filter { !it.high }
+                if (windowHighs.size != 2 || windowLows.size != 2) return@mapNotNull null
+                val oldHigh = windowHighs[0]
+                val newHigh = windowHighs[1]
+                val oldLow = windowLows[0]
+                val newLow = windowLows[1]
+                val setupDirection = when {
+                    newHigh.price > oldHigh.price && newLow.price > oldLow.price -> "UPTREND"
+                    newHigh.price < oldHigh.price && newLow.price < oldLow.price -> "DOWNTREND"
+                    else -> ""
+                }
+                if (setupDirection.isEmpty()) return@mapNotNull null
+                val setupOrigin = if (setupDirection == "UPTREND") {
+                    listOf(oldLow, newLow).minBy { it.price }
+                } else {
+                    listOf(oldHigh, newHigh).maxBy { it.price }
+                }
+                Triple(setupDirection, setupOrigin, Pair(newHigh, newLow))
+            }
+            .lastOrNull()
+
+        if (latestValidSetup != null) {
+            val (latestDirection, latestOrigin, latestReferences) = latestValidSetup
+            val activeSetupChanged = direction != latestDirection ||
+                originIndex != latestOrigin.index || originPrice != latestOrigin.price
+            direction = latestDirection
+            originIndex = latestOrigin.index
+            originPrice = latestOrigin.price
+            referenceHigh = latestReferences.first
+            referenceLow = latestReferences.second
+            candidateHigh = null
+            candidateLow = null
+            if (activeSetupChanged) {
+                origins += TrendOrigin(latestDirection, latestOrigin.index, latestOrigin.price)
             }
         }
 
@@ -475,6 +521,271 @@ data class SetupReport(
     val reason: String
 )
 
+/**
+ * Closed-candle reversal setup evaluator. Volume is compared with the average
+ * volume of candles belonging to the CURRENT confirmed trend (not a fixed 20 bars).
+ * This is a setup detector; execution/order placement is intentionally not included.
+ */
+data class TradeSetupResult(
+    val signal: String,
+    val pattern: String,
+    val patternVolume: Double?,
+    val trendAverageVolume: Double?,
+    val volumeConfirmed: Boolean,
+    val pressureConfirmed: Boolean,
+    val reason: String
+)
+
+object MarketPulseTradeSetupEngine {
+    private data class PatternMatch(val name: String, val direction: String, val start: Int, val end: Int)
+
+    fun evaluate(candles: List<Candle>, trend: Step12Analysis): TradeSetupResult {
+        val closed = candles.mapIndexedNotNull { index, c -> if (c.isClosed) index to c else null }
+        if (closed.size < 3 || trend.trendStartIndex == null || trend.trend !in setOf("UPTREND", "DOWNTREND")) {
+            return waiting("Waiting for a confirmed trend and closed candles")
+        }
+        val last = closed.lastIndex
+        val current = closed[last].second
+        val previous = closed[last - 1].second
+        val match = detectPattern(previous, current, closed[last - 1].first, closed[last].first)
+            ?: return waiting("No confirmed reversal pattern on the latest closed candle")
+        val contextStart = max(0, last - 5)
+        val localContext = closed.subList(contextStart, last + 1).map { it.second }
+        val atRequiredExtreme = when (match.direction) {
+            "BEARISH" -> current.high >= (localContext.maxOfOrNull { it.high } ?: current.high)
+            "BULLISH" -> current.low <= (localContext.minOfOrNull { it.low } ?: current.low)
+            else -> false
+        }
+        if (!atRequiredExtreme) return waiting("Reversal pattern is not at the recent top/bottom zone")
+
+        val trendCandles = closed.filter { it.first >= trend.trendStartIndex && it.first < match.start }
+            .map { it.second }
+        if (trendCandles.size < 3) return waiting("Not enough candles in the active trend to establish its volume baseline")
+
+        val baseline = trendCandles.map { it.volume }.filter { it > 0.0 }.average()
+        val patternCandles = closed.filter { it.first in match.start..match.end }.map { it.second }
+        // Compare the strongest volume printed by the pattern candle(s) and
+        // the immediately preceding nearby candle against this trend's own mean.
+        val nearbyVolumeCandles = closed.filter { it.first in (match.start - 1)..match.end }.map { it.second }
+        val patternVolume = nearbyVolumeCandles.maxOfOrNull { it.volume } ?: 0.0
+        val volumeConfirmed = baseline.isFinite() && baseline > 0.0 && patternVolume > baseline
+        val pressure = pressureFor(patternCandles)
+        val pressureConfirmed = when (match.direction) {
+            "BEARISH" -> pressure.second <= 50.0 // weak buying pressure at the top
+            "BULLISH" -> pressure.first <= 50.0 // weak selling pressure at the bottom
+            else -> false
+        }
+        val trendAligned = (trend.trend == "DOWNTREND" && match.direction == "BEARISH") ||
+            (trend.trend == "UPTREND" && match.direction == "BULLISH")
+        val signal = when {
+            !pressureConfirmed -> "WAIT"
+            !volumeConfirmed -> "WAIT"
+            trendAligned && match.direction == "BEARISH" -> "SELL SETUP"
+            trendAligned && match.direction == "BULLISH" -> "BUY SETUP"
+            else -> "OPPOSITE REVERSAL CONFIRMED"
+        }
+        val reason = when {
+            !pressureConfirmed -> "Required opposing pressure is not WEAK (<=50%)"
+            !volumeConfirmed -> "Pattern volume is not greater than this trend's average candle volume"
+            !trendAligned -> "Opposite reversal confirmed; wait for the new timeframe trend before reverse entry"
+            else -> "Closed ${match.name} + WEAK opposing pressure + above-trend-average volume confirmed"
+        }
+        return TradeSetupResult(signal, match.name, patternVolume, baseline, volumeConfirmed, pressureConfirmed, reason)
+    }
+
+    private fun detectPattern(a: Candle, b: Candle, aIndex: Int, bIndex: Int): PatternMatch? {
+        val aBull = a.close > a.open
+        val aBear = a.close < a.open
+        val bBull = b.close > b.open
+        val bBear = b.close < b.open
+        val body = abs(b.close - b.open).coerceAtLeast(1e-12)
+        val range = (b.high - b.low).coerceAtLeast(1e-12)
+        val upper = b.high - max(b.open, b.close)
+        val lower = min(b.open, b.close) - b.low
+        if (aBear && bBull && b.open <= a.close && b.close >= a.open) {
+            return PatternMatch("BULLISH ENGULFING", "BULLISH", aIndex, bIndex)
+        }
+        if (aBull && bBear && b.open >= a.close && b.close <= a.open) {
+            return PatternMatch("BEARISH ENGULFING", "BEARISH", aIndex, bIndex)
+        }
+        if (lower >= body * 2.0 && upper <= body && b.close > b.open) {
+            return PatternMatch("HAMMER", "BULLISH", bIndex, bIndex)
+        }
+        if (upper >= body * 2.0 && lower <= body && b.close < b.open) {
+            return PatternMatch("SHOOTING STAR", "BEARISH", bIndex, bIndex)
+        }
+        // Long lower/upper rejection candles are deliberately not promoted to a
+        // pattern unless the candle closes in the corresponding direction.
+        if (range <= 0.0) return null
+        return null
+    }
+
+    private fun pressureFor(candles: List<Candle>): Pair<Double, Double> {
+        var buy = 0.0; var sell = 0.0; var count = 0
+        candles.forEach { c ->
+            val range = (c.high - c.low).coerceAtLeast(0.0)
+            if (range <= 0.0) return@forEach
+            val body = abs(c.close - c.open)
+            val upper = (c.high - max(c.open, c.close)).coerceAtLeast(0.0)
+            val lower = (min(c.open, c.close) - c.low).coerceAtLeast(0.0)
+            val green = c.close >= c.open
+            buy += ((if (green) body + lower else lower) / range) * 100.0
+            sell += ((if (green) upper else body + upper) / range) * 100.0
+            count++
+        }
+        return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
+    }
+
+    private fun waiting(reason: String) = TradeSetupResult("WAIT", "—", null, null, false, false, reason)
+}
+
+/**
+ * Stateful position lifecycle, isolated by the caller for each symbol/timeframe key.
+ * Signals are processed once per newly closed candle. No exchange order is sent;
+ * this engine produces analysis signals and simulated position state only.
+ */
+enum class PositionSide { FLAT, BUY, SELL }
+
+data class PositionEngineState(
+    val side: PositionSide = PositionSide.FLAT,
+    val entryPrice: Double? = null,
+    val entryTime: Long? = null,
+    val stopLoss: Double? = null,
+    val lastProcessedClosedTime: Long? = null,
+    val lastAction: String = "WAITING",
+    val lastReason: String = "Waiting for the next fully closed candle",
+    val realizedExitPrice: Double? = null
+)
+
+object MarketPulsePositionEngine {
+    fun advance(
+        previous: PositionEngineState,
+        candles: List<Candle>,
+        trend: Step12Analysis
+    ): PositionEngineState {
+        val closed = candles.filter { it.isClosed }.sortedBy { it.time }
+        if (closed.isEmpty()) return previous
+        val latest = closed.last()
+        // On first load, establish a watermark; do not open a stale historical trade.
+        if (previous.lastProcessedClosedTime == null) {
+            return previous.copy(
+                lastProcessedClosedTime = latest.time,
+                lastAction = "INITIALIZED",
+                lastReason = "Waiting for a new closed candle; historical signals are not replayed"
+            )
+        }
+        if (latest.time <= previous.lastProcessedClosedTime) return previous
+
+        var state = previous.copy(lastProcessedClosedTime = latest.time)
+        val price = latest.close
+
+        // Position SL is fixed at entry from the nearest confirmed structural level.
+        // It is checked only on the selected timeframe's candle close.
+        if (state.side == PositionSide.BUY && state.stopLoss != null && price <= state.stopLoss) {
+            return state.copy(
+                side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
+                realizedExitPrice = price,
+                lastAction = "EXIT BUY • STOP LOSS",
+                lastReason = "Closed candle closed at/below the BUY position stop-loss"
+            )
+        }
+        if (state.side == PositionSide.SELL && state.stopLoss != null && price >= state.stopLoss) {
+            return state.copy(
+                side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
+                realizedExitPrice = price,
+                lastAction = "EXIT SELL • STOP LOSS",
+                lastReason = "Closed candle closed at/above the SELL position stop-loss"
+            )
+        }
+
+        val setup = MarketPulseTradeSetupEngine.evaluate(candles, trend)
+        val trendIsUp = trend.trend == "UPTREND"
+        val trendIsDown = trend.trend == "DOWNTREND"
+        val support = trend.supportLevel
+        val resistance = trend.resistanceLevel
+
+        // Opposite confirmed reversal closes the current position. A reverse
+        // position is opened only when the new trend itself is confirmed and
+        // its direction-aligned pattern+volume setup is also confirmed.
+        when (state.side) {
+            PositionSide.BUY -> {
+                if (setup.signal == "OPPOSITE REVERSAL CONFIRMED" &&
+                    (setup.pattern == "BEARISH ENGULFING" || setup.pattern == "SHOOTING STAR")) {
+                    state = state.copy(
+                        side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
+                        realizedExitPrice = price,
+                        lastAction = "EXIT BUY • BEARISH REVERSAL",
+                        lastReason = "Confirmed bearish pattern + weak buying pressure + above-trend-average volume"
+                    )
+                }
+            }
+            PositionSide.SELL -> {
+                if (setup.signal == "OPPOSITE REVERSAL CONFIRMED" &&
+                    (setup.pattern == "BULLISH ENGULFING" || setup.pattern == "HAMMER")) {
+                    state = state.copy(
+                        side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
+                        realizedExitPrice = price,
+                        lastAction = "EXIT SELL • BULLISH REVERSAL",
+                        lastReason = "Confirmed bullish pattern + weak selling pressure + above-trend-average volume"
+                    )
+                }
+            }
+            PositionSide.FLAT -> Unit
+        }
+
+        // Entries require BOTH confirmed timeframe trend and the matching
+        // closed-candle reversal pattern + weak opposing pressure + volume.
+        if (state.side == PositionSide.FLAT) {
+            when {
+                trendIsDown && setup.signal == "SELL SETUP" -> {
+                    val sl = resistance
+                    if (sl != null && sl > price) {
+                        state = state.copy(
+                            side = PositionSide.SELL, entryPrice = price,
+                            entryTime = latest.time, stopLoss = sl,
+                            lastAction = "SELL ENTRY",
+                            lastReason = "Confirmed downtrend + bearish reversal + weak buying pressure + volume confirmation"
+                        )
+                    } else {
+                        state = state.copy(lastAction = "WAIT", lastReason = "SELL blocked: no confirmed resistance above entry for a valid position SL")
+                    }
+                }
+                trendIsUp && setup.signal == "BUY SETUP" -> {
+                    val sl = support
+                    if (sl != null && sl < price) {
+                        state = state.copy(
+                            side = PositionSide.BUY, entryPrice = price,
+                            entryTime = latest.time, stopLoss = sl,
+                            lastAction = "BUY ENTRY",
+                            lastReason = "Confirmed uptrend + bullish reversal + weak selling pressure + volume confirmation"
+                        )
+                    } else {
+                        state = state.copy(lastAction = "WAIT", lastReason = "BUY blocked: no confirmed support below entry for a valid position SL")
+                    }
+                }
+                else -> if (state.lastAction == "INITIALIZED") {
+                    state = state.copy(lastAction = "WAIT", lastReason = setup.reason)
+                }
+            }
+        } else if (state.side == PositionSide.BUY && trendIsUp && setup.signal == "SELL SETUP") {
+            state = state.copy(
+                side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
+                realizedExitPrice = price,
+                lastAction = "EXIT BUY • SELL REVERSAL",
+                lastReason = "Confirmed sell reversal setup; wait for confirmed downtrend before SELL entry"
+            )
+        } else if (state.side == PositionSide.SELL && trendIsDown && setup.signal == "BUY SETUP") {
+            state = state.copy(
+                side = PositionSide.FLAT, entryPrice = null, entryTime = null, stopLoss = null,
+                realizedExitPrice = price,
+                lastAction = "EXIT SELL • BUY REVERSAL",
+                lastReason = "Confirmed buy reversal setup; wait for confirmed uptrend before BUY entry"
+            )
+        }
+        return state
+    }
+}
+
 class PublicMarketFeed {
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
@@ -680,6 +991,8 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
     // Each symbol/timeframe retains its own history. Analysis is recalculated
     // from that key only, so a 1m reversal cannot mutate the 15m/1h structure.
     val candleCache = remember { mutableStateMapOf<String, List<Candle>>() }
+    // Independent stateful position lifecycle for every symbol/timeframe.
+    val positionStates = remember { mutableStateMapOf<String, PositionEngineState>() }
     var error by remember { mutableStateOf<String?>(null) }
     // Every selected symbol/timeframe has its own feed key. Late callbacks from
     // a previously selected timeframe are ignored.
@@ -698,6 +1011,12 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
     // Step 1 and Step 2 from the latest selected-timeframe candle list.
     val fullReport = remember(candles, tf) {
         MarketPulseStep12Engine.analyze(candles)
+    }
+    val positionKey = "$symbol|$tf"
+    LaunchedEffect(positionKey, candles, fullReport) {
+        val old = positionStates[positionKey] ?: PositionEngineState()
+        val next = MarketPulsePositionEngine.advance(old, candles, fullReport)
+        if (next != old) positionStates[positionKey] = next
     }
 
     DisposableEffect(symbol, tf) {
@@ -852,7 +1171,12 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                 }
 
                 item {
-                    TrendPressurePanel(report = fullReport, timeframe = tf)
+                    TrendPressurePanel(
+                        report = fullReport,
+                        timeframe = tf,
+                        candles = candles,
+                        positionState = positionStates[positionKey] ?: PositionEngineState()
+                    )
                 }
 
                 item {
@@ -1614,9 +1938,14 @@ private fun StructureLineChart(
 @Composable
 private fun TrendPressurePanel(
     report: Step12Analysis,
-    timeframe: String
+    timeframe: String,
+    candles: List<Candle>,
+    positionState: PositionEngineState
 ) {
     val accent = Color(0xFF55D6BE)
+    val tradeSetup = remember(report, candles) {
+        MarketPulseTradeSetupEngine.evaluate(candles, report)
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1702,8 +2031,35 @@ private fun TrendPressurePanel(
             Text("Pressure Signal: ${report.pressure}")
             Text("Trend candles analyzed: ${report.analyzedCandles}")
 
+            HorizontalDivider(color = Color(0xFF34445C))
+            Text("STEP 3 • REVERSAL VOLUME SETUP", color = accent, style = MaterialTheme.typography.titleSmall)
+            Text("Setup: ${tradeSetup.signal}", color = when (tradeSetup.signal) {
+                "BUY SETUP" -> Color(0xFF55D6BE)
+                "SELL SETUP" -> Color(0xFFFF7185)
+                else -> Color(0xFFFFC16B)
+            })
+            Text("Pattern: ${tradeSetup.pattern}", style = MaterialTheme.typography.bodySmall)
+            Text("Pattern volume: ${tradeSetup.patternVolume?.let { String.format(Locale.US, "%.3f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Active-trend average volume: ${tradeSetup.trendAverageVolume?.let { String.format(Locale.US, "%.3f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Volume confirmation: ${if (tradeSetup.volumeConfirmed) "YES" else "NO"}", style = MaterialTheme.typography.bodySmall)
+            Text(tradeSetup.reason, color = Color(0xFF9FB0C8), style = MaterialTheme.typography.bodySmall)
+
+            HorizontalDivider(color = Color(0xFF34445C))
+            Text("STEP 4 • STATEFUL POSITION ENGINE", color = accent, style = MaterialTheme.typography.titleSmall)
+            Text("Position: ${positionState.side}", color = when (positionState.side) {
+                PositionSide.BUY -> Color(0xFF55D6BE)
+                PositionSide.SELL -> Color(0xFFFF7185)
+                PositionSide.FLAT -> Color(0xFFFFC16B)
+            })
+            Text("Last Action: ${positionState.lastAction}")
+            Text("Entry: ${positionState.entryPrice?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Position SL: ${positionState.stopLoss?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Exit Price: ${positionState.realizedExitPrice?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text(positionState.lastReason, color = Color(0xFF9FB0C8), style = MaterialTheme.typography.bodySmall)
+            Text("Signals are analytical only; no live exchange orders are placed.", color = Color(0xFFFFC16B), style = MaterialTheme.typography.bodySmall)
+
             Text(
-                "Classification: 1–60% WEAK • 61–84% MEDIUM • 85–100% STRONG",
+                "Classification: 1–50% WEAK • 51–80% MEDIUM • 81–100% STRONG",
                 color = Color(0xFF9FB0C8),
                 style = MaterialTheme.typography.bodySmall
             )
