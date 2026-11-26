@@ -733,6 +733,64 @@ object MarketPulseStep12Engine {
                 if (resistanceConfirmed) raw += Step12Swing(patternIndex, pattern.high, true)
             }
         }
+        // Rule 2 large-candle variant: closed directional impulse with range
+        // >=1.5x the preceding 20 closed-candle average. Confirm S/R sides separately.
+        if (closed.size >= 21) {
+            for (position in 20 until closed.size) {
+                val (index, impulse) = closed[position]
+                val averageRange = closed.subList(position - 20, position)
+                    .map { (it.second.high - it.second.low).coerceAtLeast(0.0) }.average()
+                val impulseRange = (impulse.high - impulse.low).coerceAtLeast(0.0)
+                if (averageRange <= 0.0 || impulseRange < averageRange * 1.5) continue
+                val isRed = impulse.close < impulse.open
+                val isGreen = impulse.close > impulse.open
+                if (!isRed && !isGreen) continue
+                val bodyLow = min(impulse.open, impulse.close)
+                val bodyHigh = max(impulse.open, impulse.close)
+                var swept = false
+                var firstRecovery: Candle? = null
+                var firstRecoveryPosition = -1
+                var supportConfirmed = false
+                var resistanceConfirmed = false
+                for (later in position + 1 until closed.size) {
+                    val candle = closed[later].second
+                    if (isRed) {
+                        if (!resistanceConfirmed && candle.high >= impulse.high) resistanceConfirmed = true
+                        if (!swept && candle.low < impulse.low) swept = true
+                        else if (swept) {
+                            val green = candle.close > candle.open
+                            if (green && candle.close in bodyLow..bodyHigh) {
+                                firstRecovery = candle
+                                firstRecoveryPosition = later
+                            } else if (green && firstRecovery != null && later == firstRecoveryPosition + 1 &&
+                                candle.close > firstRecovery!!.close) {
+                                supportConfirmed = true
+                            } else if (!green) firstRecovery = null
+                        }
+                    } else {
+                        if (!supportConfirmed && candle.low <= impulse.low) supportConfirmed = true
+                        if (!swept && candle.high > impulse.high) swept = true
+                        else if (swept) {
+                            val red = candle.close < candle.open
+                            if (red && candle.close in bodyLow..bodyHigh) {
+                                firstRecovery = candle
+                                firstRecoveryPosition = later
+                            } else if (red && firstRecovery != null && later == firstRecoveryPosition + 1 &&
+                                candle.close < firstRecovery!!.close) {
+                                resistanceConfirmed = true
+                            } else if (!red) firstRecovery = null
+                        }
+                    }
+                }
+                if (isRed) {
+                    if (resistanceConfirmed) raw += Step12Swing(index, impulse.high, true)
+                    if (supportConfirmed) raw += Step12Swing(index, impulse.low, false)
+                } else {
+                    if (supportConfirmed) raw += Step12Swing(index, impulse.low, false)
+                    if (resistanceConfirmed) raw += Step12Swing(index, impulse.high, true)
+                }
+            }
+        }
         return raw.distinctBy { "${it.index}:${it.high}" }.sortedBy { it.index }
     }
 
@@ -824,6 +882,7 @@ object MarketPulseTradeSetupEngine {
         val previous = previousPair.second
         val match = detectMultiCandleEngulf(closed)
             ?: detectPattern(previous, current, previousPair.first, currentPair.first)
+            ?: detectLargeCandlePattern(closed)
             ?: return waiting("No confirmed candlestick pattern on the latest closed candle")
 
         // The baseline belongs to this timeframe's active trend and ends
@@ -987,6 +1046,26 @@ object MarketPulseTradeSetupEngine {
         )
     }
 
+    private fun detectLargeCandlePattern(closed: List<Pair<Int, Candle>>): PatternMatch? {
+        if (closed.size < 21) return null
+        val current = closed.last().second
+        val range = (current.high - current.low).coerceAtLeast(0.0)
+        val averageRange = closed.dropLast(1).takeLast(20)
+            .map { (it.second.high - it.second.low).coerceAtLeast(0.0) }.average()
+        if (averageRange <= 0.0 || range < averageRange * 1.5) return null
+        return when {
+            current.close > current.open -> PatternMatch(
+                "LARGE BULLISH IMPULSE (>=1.5x 20-CANDLE RANGE)", "BULLISH",
+                closed.last().first, closed.last().first
+            )
+            current.close < current.open -> PatternMatch(
+                "LARGE BEARISH IMPULSE (>=1.5x 20-CANDLE RANGE)", "BEARISH",
+                closed.last().first, closed.last().first
+            )
+            else -> null
+        }
+    }
+
     private fun detectPattern(a: Candle, b: Candle, aIndex: Int, bIndex: Int): PatternMatch? {
         val aBull = a.close > a.open
         val aBear = a.close < a.open
@@ -1122,7 +1201,6 @@ object MarketPulseCompleteStructureShiftEngine {
             }
         }
 
-        val latestPattern = detectLatestPattern(closed)
         val downShift = state.originalTrend == "UPTREND"
         val supportNow = trend.supportLevel
         val resistanceNow = trend.resistanceLevel
@@ -1146,8 +1224,14 @@ object MarketPulseCompleteStructureShiftEngine {
 
         // Save the actual pattern candle's extreme, not the later S/R-shift candle.
         val expectedPatternDirection = if (downShift) "BEARISH" else "BULLISH"
-        val selectedPattern = latestPattern?.takeIf { it.direction == expectedPatternDirection }
-        if (selectedPattern != null && (firstShiftNow || bothNow || state.patternHigh == null)) {
+        // The wick used for SL must belong to the shift-causing pattern,
+        // not a later high-volume confirmation candle.
+        val firstShiftCutoff = state.firstShiftTime ?: if (firstShiftNow) latest.time else null
+        val selectedPattern = firstShiftCutoff?.let { cutoff ->
+            detectMostRecentPattern(closed.filter { it.time <= cutoff })
+                ?.takeIf { it.direction == expectedPatternDirection }
+        }
+        if (selectedPattern != null && (state.patternHigh == null || firstShiftNow)) {
             state = state.copy(
                 patternName = selectedPattern.name,
                 patternDirection = selectedPattern.direction,
@@ -1201,39 +1285,39 @@ object MarketPulseCompleteStructureShiftEngine {
         )
     }
 
-    private fun detectLatestPattern(candles: List<Candle>): Pattern? {
-        val end = candles.lastIndex
-        if (end < 1) return null
-        val current = candles[end]
-        val bullish = current.close > current.open
-        val bearish = current.close < current.open
-        if (!bullish && !bearish) return null
-        var start = end - 1
-        var minLow = Double.POSITIVE_INFINITY
-        var maxHigh = Double.NEGATIVE_INFINITY
-        var found = false
-        while (start >= 0) {
-            val prior = candles[start]
-            val opposite = if (bullish) prior.close < prior.open else prior.close > prior.open
-            if (!opposite) break
-            minLow = min(minLow, prior.low)
-            maxHigh = max(maxHigh, prior.high)
-            found = true
-            // Bound lookback to avoid treating a long historical run as one candle pattern.
-            if (end - start >= 20) break
-            start--
+    private fun detectMostRecentPattern(candles: List<Candle>): Pattern? {
+        if (candles.size < 2) return null
+        for (end in candles.lastIndex downTo 1) {
+            val current = candles[end]
+            val bullish = current.close > current.open
+            val bearish = current.close < current.open
+            if (!bullish && !bearish) continue
+            var cursor = end - 1
+            var minLow = Double.POSITIVE_INFINITY
+            var maxHigh = Double.NEGATIVE_INFINITY
+            var found = false
+            var count = 0
+            while (cursor >= 0 && count < 20) {
+                val prior = candles[cursor]
+                val opposite = if (bullish) prior.close < prior.open else prior.close > prior.open
+                if (!opposite) break
+                minLow = min(minLow, prior.low)
+                maxHigh = max(maxHigh, prior.high)
+                found = true
+                count++
+                cursor--
+            }
+            if (!found) continue
+            val groupStart = cursor + 1
+            if (current.high >= maxHigh && current.low <= minLow) {
+                return Pattern(
+                    if (bullish) "BULLISH MULTI-CANDLE ENGULFING" else "BEARISH MULTI-CANDLE ENGULFING",
+                    if (bullish) "BULLISH" else "BEARISH",
+                    groupStart, end, current.high, current.low
+                )
+            }
         }
-        if (!found) return null
-        val groupStart = start + 1
-        val groupLow = minLow
-        val groupHigh = maxHigh
-        val fullyEngulfsGroup = current.high >= groupHigh && current.low <= groupLow
-        if (!fullyEngulfsGroup) return null
-        return Pattern(
-            if (bullish) "BULLISH MULTI-CANDLE ENGULFING" else "BEARISH MULTI-CANDLE ENGULFING",
-            if (bullish) "BULLISH" else "BEARISH",
-            groupStart, end, current.high, current.low
-        )
+        return null
     }
 
     private fun stage(s: CompleteStructureShiftState): String = when {
@@ -2671,87 +2755,8 @@ private fun TrendPressurePanel(
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("CURRENT TIMEFRAME TREND", color = muted, style = MaterialTheme.typography.labelSmall)
                     Text(report.trend, color = trendColor, style = MaterialTheme.typography.headlineSmall)
-                    Text(report.trendState, color = muted, style = MaterialTheme.typography.bodySmall)
+                    Text(text = report.trendState, color = muted, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text("TREND ORIGIN PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(price(report.trendStartLevel), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("ACTIVE TREND CANDLES", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            }
-
-            Text("ACTIVE TREND CANDLE COUNT", color = accent, style = MaterialTheme.typography.titleSmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("TOTAL", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                        Text("Closed candles", color = muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("GREEN", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text(greenCandles.toString(), color = accent, style = MaterialTheme.typography.headlineMedium)
-                        Text("Bullish candles", color = muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF3A202B))
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("RED", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text(redCandles.toString(), color = Color(0xFFFF7185), style = MaterialTheme.typography.headlineMedium)
-                        Text("Bearish candles", color = muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-            if (dojiCandles > 0) {
-                Text("Doji / unchanged candles: $dojiCandles", color = muted, style = MaterialTheme.typography.labelSmall)
-            }
-
-            Text("CANDLE-COLOUR PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
-
-            @Composable
-            fun PressurePair(title: String, buying: Double, selling: Double, titleColor: Color) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = panel),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(title, color = titleColor, style = MaterialTheme.typography.titleSmall)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Buying", color = accent)
-                            Text(pct(buying), color = Color.White)
-                        }
-                        LinearProgressIndicator(
-                            progress = { (buying / 100.0).toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = accent,
-                            trackColor = Color(0xFF263548)
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Selling", color = Color(0xFFFF7185))
-                            Text(pct(selling), color = Color.White)
-                        }
-                        LinearProgressIndicator(
-                            progress = { (selling / 100.0).toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFFFF7185),
-                            trackColor = Color(0xFF263548)
-                        )
-                        Text(
-                            "Group total: ${(buying + selling).roundToInt()}%",
-            
+                            Text(price(report.trendStartLevel), color = Color.White, style = MaterialTheme.typogr
