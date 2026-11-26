@@ -2759,4 +2759,5 @@ private fun TrendPressurePanel(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text("TREND ORIGIN PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(text = price(report.trendStartLevel), color = Color.White, style = MaterialTheme
+                            Text(text = report.trendStartLevel?.toString() ?: "—", color = Color.White)
+         
