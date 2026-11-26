@@ -89,9 +89,9 @@ enum class PressureStrength {
 }
 
 private fun classifyPressure(value: Double): PressureStrength = when {
-    value > 80.0 -> PressureStrength.STRONG       // 81–100%
-    value > 60.0 -> PressureStrength.MEDIUM       // 61–80%
-    else -> PressureStrength.WEAK                 // 0–60%
+    value >= 90.0 -> PressureStrength.STRONG      // 90–100%
+    value >= 70.0 -> PressureStrength.MEDIUM      // 70–89%
+    else -> PressureStrength.WEAK                 // 0–69%
 }
 
 private fun PressureStrength.displayName(): String = when (this) {
@@ -178,7 +178,10 @@ data class Step12Swing(
     val index: Int,
     val price: Double,
     val high: Boolean,
-    val sourceRule: String = "RULE_1"
+    val sourceRule: String = "RULE_1",
+    // True only when a Rule 2 full-engulfing candle is also >= 1.5x
+    // the average range of the preceding 20 fully closed candles.
+    val largeEngulfing: Boolean = false
 )
 
 private data class StructurePlotPoint(
@@ -538,7 +541,7 @@ object MarketPulseStep12Engine {
             "DOWNTREND" -> pressure.second
             else -> 0.0
         }
-        val activeTrendPressureName = if (activeTrendPressurePercent <= 60.0) "WEAK" else classifyPressure(activeTrendPressurePercent).displayName()
+        val activeTrendPressureName = if (activeTrendPressurePercent <= 69.0) "WEAK" else classifyPressure(activeTrendPressurePercent).displayName()
         val pressureText = when (direction) {
             "UPTREND" -> "$activeTrendPressureName BUYING PRESSURE (GREEN CANDLES)"
             "DOWNTREND" -> "$activeTrendPressureName SELLING PRESSURE (RED CANDLES)"
@@ -719,47 +722,98 @@ object MarketPulseStep12Engine {
             }
             if (groupCount == 0 || pattern.high < groupHigh || pattern.low > groupLow) continue
 
+            // Large-candle classification belongs INSIDE Rule 2: size alone
+            // never creates a pivot. The candle must first pass full engulfing.
+            val prior20 = closed.subList(max(0, patternPosition - 20), patternPosition)
+            val averageRange20 = if (prior20.size == 20) {
+                prior20.map { (it.second.high - it.second.low).coerceAtLeast(0.0) }.average()
+            } else 0.0
+            val patternRange = (pattern.high - pattern.low).coerceAtLeast(0.0)
+            val isLargeEngulfing = averageRange20 > 0.0 && patternRange >= averageRange20 * 1.5
+
             val bodyLow = min(pattern.open, pattern.close)
             val bodyHigh = max(pattern.open, pattern.close)
+            val patternHasLowerWick = min(pattern.open, pattern.close) > pattern.low
+            val patternHasUpperWick = max(pattern.open, pattern.close) < pattern.high
             var resistanceConfirmed = false
             var supportConfirmed = false
+            var resistancePrice = pattern.high
+            var supportPrice = pattern.low
+            var resistanceIndex = patternIndex
+            var supportIndex = patternIndex
             var swept = false
+            var sweptExtreme = if (isRedPattern) pattern.low else pattern.high
             var firstRecovery: Candle? = null
             var firstRecoveryPosition = -1
             for (later in patternPosition + 1 until closed.size) {
-                val candle = closed[later].second
+                val (laterIndex, candle) = closed[later]
                 if (isRedPattern) {
-                    // Top resistance: upper wick level is confirmed independently.
-                    if (!resistanceConfirmed && candle.high >= pattern.high) resistanceConfirmed = true
+                    // Independent top-side confirmation.
+                    if (!resistanceConfirmed && candle.high >= pattern.high) {
+                        resistanceConfirmed = true
+                        resistancePrice = pattern.high
+                        resistanceIndex = patternIndex
+                    }
+                    // Direct upward continuation: preserve the red candle's low,
+                    // unless the advancing green candle printed a lower wick low.
+                    if (!swept && candle.close > candle.open && candle.high >= pattern.high && !supportConfirmed) {
+                        supportConfirmed = true
+                        supportPrice = if (candle.low < pattern.low) candle.low
+                            else if (patternHasLowerWick) pattern.low else pattern.close
+                        supportIndex = if (candle.low < pattern.low) laterIndex else patternIndex
+                    }
                     if (!swept && candle.low < pattern.low) {
                         swept = true
+                        sweptExtreme = candle.low
                         firstRecovery = null
                     } else if (swept) {
+                        sweptExtreme = min(sweptExtreme, candle.low)
                         val green = candle.close > candle.open
-                        if (green && candle.close in bodyLow..bodyHigh) {
-                            firstRecovery = candle
-                            firstRecoveryPosition = later
-                        } else if (green && firstRecovery != null && later == firstRecoveryPosition + 1 &&
+                        // Check the second consecutive recovery candle FIRST. This
+                        // prevents an inside-body close from overwriting candle one.
+                        if (green && firstRecovery != null && later == firstRecoveryPosition + 1 &&
                             candle.close > firstRecovery!!.close) {
                             supportConfirmed = true
+                            supportPrice = sweptExtreme
+                            supportIndex = closed.indexOfFirst { it.second.time == firstRecovery!!.time }
+                                .takeIf { it >= 0 }?.let { closed[it].first } ?: laterIndex
+                        } else if (green && candle.close in bodyLow..bodyHigh) {
+                            firstRecovery = candle
+                            firstRecoveryPosition = later
                         } else if (!green) {
                             firstRecovery = null
                         }
                     }
                 } else {
-                    // Bottom support: lower wick level is confirmed independently.
-                    if (!supportConfirmed && candle.low <= pattern.low) supportConfirmed = true
+                    // Independent bottom-side confirmation.
+                    if (!supportConfirmed && candle.low <= pattern.low) {
+                        supportConfirmed = true
+                        supportPrice = pattern.low
+                        supportIndex = patternIndex
+                    }
+                    // Direct downward continuation: mirror the top-side rule.
+                    if (!swept && candle.close < candle.open && candle.low <= pattern.low && !resistanceConfirmed) {
+                        resistanceConfirmed = true
+                        resistancePrice = if (candle.high > pattern.high) candle.high
+                            else if (patternHasUpperWick) pattern.high else pattern.close
+                        resistanceIndex = if (candle.high > pattern.high) laterIndex else patternIndex
+                    }
                     if (!swept && candle.high > pattern.high) {
                         swept = true
+                        sweptExtreme = candle.high
                         firstRecovery = null
                     } else if (swept) {
+                        sweptExtreme = max(sweptExtreme, candle.high)
                         val red = candle.close < candle.open
-                        if (red && candle.close in bodyLow..bodyHigh) {
-                            firstRecovery = candle
-                            firstRecoveryPosition = later
-                        } else if (red && firstRecovery != null && later == firstRecoveryPosition + 1 &&
+                        if (red && firstRecovery != null && later == firstRecoveryPosition + 1 &&
                             candle.close < firstRecovery!!.close) {
                             resistanceConfirmed = true
+                            resistancePrice = sweptExtreme
+                            resistanceIndex = closed.indexOfFirst { it.second.time == firstRecovery!!.time }
+                                .takeIf { it >= 0 }?.let { closed[it].first } ?: laterIndex
+                        } else if (red && candle.close in bodyLow..bodyHigh) {
+                            firstRecovery = candle
+                            firstRecoveryPosition = later
                         } else if (!red) {
                             firstRecovery = null
                         }
@@ -767,11 +821,11 @@ object MarketPulseStep12Engine {
                 }
             }
             if (isRedPattern) {
-                if (resistanceConfirmed) raw += Step12Swing(patternIndex, pattern.high, true, "RULE_2")
-                if (supportConfirmed) raw += Step12Swing(patternIndex, pattern.low, false, "RULE_2")
+                if (resistanceConfirmed) raw += Step12Swing(resistanceIndex, resistancePrice, true, "RULE_2", isLargeEngulfing)
+                if (supportConfirmed) raw += Step12Swing(supportIndex, supportPrice, false, "RULE_2", isLargeEngulfing)
             } else {
-                if (supportConfirmed) raw += Step12Swing(patternIndex, pattern.low, false, "RULE_2")
-                if (resistanceConfirmed) raw += Step12Swing(patternIndex, pattern.high, true, "RULE_2")
+                if (supportConfirmed) raw += Step12Swing(supportIndex, supportPrice, false, "RULE_2", isLargeEngulfing)
+                if (resistanceConfirmed) raw += Step12Swing(resistanceIndex, resistancePrice, true, "RULE_2", isLargeEngulfing)
             }
         }
         return raw.distinctBy { "${it.index}:${it.high}:${it.sourceRule}" }.sortedBy { it.index }
@@ -842,7 +896,13 @@ data class TradeSetupResult(
 )
 
 object MarketPulseTradeSetupEngine {
-    private data class PatternMatch(val name: String, val direction: String, val start: Int, val end: Int)
+    private data class PatternMatch(
+        val name: String,
+        val direction: String,
+        val start: Int,
+        val end: Int,
+        val largeEngulfing: Boolean = false
+    )
 
     fun evaluate(candles: List<Candle>, trend: Step12Analysis): TradeSetupResult {
         val closed = candles.mapIndexedNotNull { index, c -> if (c.isClosed) index to c else null }
@@ -860,9 +920,8 @@ object MarketPulseTradeSetupEngine {
         // Only the newest fully closed candle can confirm a fresh setup.
         val last = closed.lastIndex
         val currentPair = closed[last]
-        val previousPair = closed[last - 1]
         val current = currentPair.second
-        val previous = previousPair.second
+        val previous = closed[last - 1].second
         // Rule 2 is full-range engulfing only. A large candle is eligible only
         // when it also fully engulfs the immediately preceding opposite-colour
         // candle group; size alone never creates a pattern.
@@ -913,17 +972,17 @@ object MarketPulseTradeSetupEngine {
             // SELL after UPTREND checks that trend's BUYING pressure.
             val priorTrendPressureEligible = when {
                 bullishBreakout && trend.trend == "DOWNTREND" ->
-                    trend.sellingPercent <= 80.0
+                    trend.sellingPercent < 90.0
                 bearishBreakdown && trend.trend == "UPTREND" ->
-                    trend.buyingPercent <= 80.0
+                    trend.buyingPercent < 90.0
                 else -> false
             }
             val priorPressure = if (bullishBreakout) trend.sellingPercent else trend.buyingPercent
             val pressureClass = classifyPressure(priorPressure)
             val setupRisk = when (pressureClass) {
-                PressureStrength.WEAK -> "SAFE setup (WEAK pressure 0–60%)"
-                PressureStrength.MEDIUM -> "RISKY setup (MEDIUM pressure 61–80%); target accuracy 60–70%, unverified"
-                PressureStrength.STRONG -> "STRONG pressure 81–100%; WAIT"
+                PressureStrength.WEAK -> "WEAK pressure (0–69%)"
+                PressureStrength.MEDIUM -> "MEDIUM pressure (70–89%); use caution"
+                PressureStrength.STRONG -> "STRONG pressure (90–100%); WAIT"
             }
             val reason = when {
                 !priorTrendPressureEligible ->
@@ -960,8 +1019,8 @@ object MarketPulseTradeSetupEngine {
         }
 
         val pressureConfirmed = when (match.direction) {
-            "BEARISH" -> trend.buyingPercent <= 80.0
-            "BULLISH" -> trend.sellingPercent <= 80.0
+            "BEARISH" -> trend.buyingPercent < 90.0
+            "BULLISH" -> trend.sellingPercent < 90.0
             else -> false
         }
         val signal = when {
@@ -973,9 +1032,9 @@ object MarketPulseTradeSetupEngine {
         val relevantPriorPressure = if (match.direction == "BEARISH") trend.buyingPercent else trend.sellingPercent
         val pressureClass = classifyPressure(relevantPriorPressure)
         val setupRisk = when (pressureClass) {
-            PressureStrength.WEAK -> "SAFE setup (WEAK pressure 0–60%)"
-            PressureStrength.MEDIUM -> "RISKY setup (MEDIUM pressure 61–80%); target accuracy 60–70%, unverified"
-            PressureStrength.STRONG -> "STRONG pressure 81–100%; WAIT"
+            PressureStrength.WEAK -> "WEAK pressure (0–69%)"
+            PressureStrength.MEDIUM -> "MEDIUM pressure (70–89%); use caution"
+            PressureStrength.STRONG -> "STRONG pressure (90–100%); WAIT"
         }
         val reason = when {
             !pressureConfirmed && match.direction == "BEARISH" ->
@@ -1022,11 +1081,19 @@ object MarketPulseTradeSetupEngine {
             cursor--
         }
         if (count == 0 || current.high < groupHigh || current.low > groupLow) return null
+        val prior20 = closed.dropLast(1).takeLast(20)
+        val averageRange20 = if (prior20.size == 20) {
+            prior20.map { (it.second.high - it.second.low).coerceAtLeast(0.0) }.average()
+        } else 0.0
+        val currentRange = (current.high - current.low).coerceAtLeast(0.0)
+        val isLargeEngulfing = averageRange20 > 0.0 && currentRange >= averageRange20 * 1.5
+        val baseName = if (bullish) "BULLISH MULTI-CANDLE ENGULFING" else "BEARISH MULTI-CANDLE ENGULFING"
         return PatternMatch(
-            if (bullish) "BULLISH MULTI-CANDLE ENGULFING" else "BEARISH MULTI-CANDLE ENGULFING",
-            if (bullish) "BULLISH" else "BEARISH",
-            closed[cursor + 1].first,
-            closed[end].first
+            name = if (isLargeEngulfing) "LARGE $baseName (>=1.5x 20-CANDLE AVERAGE)" else baseName,
+            direction = if (bullish) "BULLISH" else "BEARISH",
+            start = closed[cursor + 1].first,
+            end = closed[end].first,
+            largeEngulfing = isLargeEngulfing
         )
     }
 
@@ -2637,7 +2704,7 @@ Text(
                     Text("Historical trend origins (faint) • Latest confirmed wick level (bright)", color = swingLine, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Normal pivots confirm on one opposite-color closed candle; wide impulse pivots (range >= 1.5x the prior 20-candle average) confirm after two consecutive opposite-color closed candles. The bright yellow line follows the latest confirmed swing wick; historical trend origins remain faint. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
+                    "Rule 1 pivots compare with exactly one previous closed candle and confirm on the next closed candle. Rule 2 requires full-range engulfing; large engulfing candles are tagged when range >= 1.5x the preceding 20-candle average and still use Rule 2 recovery confirmation. Support and Resistance confirm independently. The bright yellow line follows the latest confirmed swing wick; historical trend origins remain faint. This line view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -2657,86 +2724,4 @@ private fun TrendPressurePanel(
     val muted = Color(0xFF9FB0C8)
     val panel = Color(0xFF111C2E)
 
-    // Count candles strictly from the currently confirmed trend-origin candle.
-    // Only closed candles are included so a changing live candle cannot distort counts.
-    val activeTrendCandles = remember(report.trendStartTime, candles) {
-        activeClosedCandlesFromOrigin(candles, report.trendStartTime)
-    }
-    val totalTrendCandles = activeTrendCandles.size
-    val greenCandles = activeTrendCandles.count { it.close > it.open }
-    val redCandles = activeTrendCandles.count { it.close < it.open }
-    val dojiCandles = activeTrendCandles.count { it.close == it.open }
-
-    val tradeSetup = remember(report, candles) {
-        MarketPulseTradeSetupEngine.evaluate(candles, report)
-    }
-    val trendColor = when (report.trend) {
-        "UPTREND" -> accent
-        "DOWNTREND" -> Color(0xFFFF7185)
-        else -> Color(0xFFFFC16B)
-    }
-    val positionColor = when (positionState.side) {
-        PositionSide.BUY -> accent
-        PositionSide.SELL -> Color(0xFFFF7185)
-        PositionSide.FLAT -> Color(0xFFFFC16B)
-    }
-    val setupColor = when (tradeSetup.signal) {
-        "BUY SETUP" -> accent
-        "SELL SETUP" -> Color(0xFFFF7185)
-        else -> Color(0xFFFFC16B)
-    }
-    fun price(value: Double?): String =
-        value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
-    fun pct(value: Double): String = String.format(Locale.US, "%.1f%%", value)
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726))
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("MARKETPULSE AI", color = accent, style = MaterialTheme.typography.titleMedium)
-                Text(timeframe, color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = panel),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("CURRENT TIMEFRAME TREND", color = muted, style = MaterialTheme.typography.labelSmall)
-                    Text(report.trend, color = trendColor, style = MaterialTheme.typography.headlineSmall)
-                    Text(report.trendState, color = muted, style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("TREND ORIGIN PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(price(report.trendStartLevel), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("ACTIVE TREND CANDLES", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            }
-
-            Text("ACTIVE TREND CANDLE COUNT", color = accent, style = MaterialTheme.typography.titleSmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("TOTAL", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                        Text("Closed candles", color = muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                Car
+    // Count candles strictly from the currently confirm
