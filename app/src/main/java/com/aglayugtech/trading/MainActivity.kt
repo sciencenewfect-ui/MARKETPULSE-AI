@@ -1170,7 +1170,13 @@ object MarketPulseCompleteStructureShiftEngine {
 
         var state = previous.copy(lastProcessedTime = latest.time)
         val trendName = trend.trend
-        if (state.originalTrend.isBlank() && trendName in setOf("UPTREND", "DOWNTREND") && !trend.trendInvalidated) {
+        if (state.originalTrend.isBlank() && trendName in setOf("UPTREND", "DOWNTREND") &&
+            !trend.trendInvalidated && trend.supportLevel != null && trend.resistanceLevel != null &&
+            trend.trendStartLevel != null && trend.trendStartTime != null
+        ) {
+            // Lock the baseline only when both independent S/R references and
+            // the immutable trend origin are available. Locking null baselines
+            // would permanently disable one or both shift comparisons.
             state = CompleteStructureShiftState(
                 originalTrend = trendName,
                 baselineSupport = trend.supportLevel,
@@ -1287,11 +1293,15 @@ object MarketPulseCompleteStructureShiftEngine {
 
     private fun detectMostRecentPattern(candles: List<Candle>): Pattern? {
         if (candles.size < 2) return null
+        // Search backwards so the returned wick belongs to the most recent
+        // qualifying pattern before the first structural shift. Rule 2 includes
+        // both multi-candle full engulfing and the large-candle impulse variant.
         for (end in candles.lastIndex downTo 1) {
             val current = candles[end]
             val bullish = current.close > current.open
             val bearish = current.close < current.open
             if (!bullish && !bearish) continue
+
             var cursor = end - 1
             var minLow = Double.POSITIVE_INFINITY
             var maxHigh = Double.NEGATIVE_INFINITY
@@ -1307,13 +1317,30 @@ object MarketPulseCompleteStructureShiftEngine {
                 count++
                 cursor--
             }
-            if (!found) continue
-            val groupStart = cursor + 1
-            if (current.high >= maxHigh && current.low <= minLow) {
+            if (found && current.high >= maxHigh && current.low <= minLow) {
+                val groupStart = cursor + 1
                 return Pattern(
                     if (bullish) "BULLISH MULTI-CANDLE ENGULFING" else "BEARISH MULTI-CANDLE ENGULFING",
                     if (bullish) "BULLISH" else "BEARISH",
                     groupStart, end, current.high, current.low
+                )
+            }
+
+            // Large-candle variant of Rule 2: range >= 1.5x the average range
+            // of the preceding 20 fully closed candles. Its own wick is the
+            // pattern extreme used for the protective stop.
+            val priorRanges = candles.subList(max(0, end - 20), end)
+                .map { (it.high - it.low).coerceAtLeast(0.0) }
+                .filter { it > 0.0 }
+            val averageRange = priorRanges.average()
+            val currentRange = (current.high - current.low).coerceAtLeast(0.0)
+            if (priorRanges.isNotEmpty() && averageRange.isFinite() && averageRange > 0.0 &&
+                currentRange >= averageRange * 1.5
+            ) {
+                return Pattern(
+                    if (bullish) "LARGE BULLISH IMPULSE" else "LARGE BEARISH IMPULSE",
+                    if (bullish) "BULLISH" else "BEARISH",
+                    end, end, current.high, current.low
                 )
             }
         }
@@ -1327,9 +1354,19 @@ object MarketPulseCompleteStructureShiftEngine {
         else -> "WAITING"
     }
 
-    private fun result(s: CompleteStructureShiftState, stage: String, signal: String, volume: Boolean, reason: String) =
-        CompleteStructureShiftResult(s, stage, signal, s.originalTrendOrigin,
-            if (s.originalTrend == "UPTREND") s.patternHigh else s.patternLow, volume, reason)
+    private fun result(s: CompleteStructureShiftState, stage: String, signal: String, volume: Boolean, reason: String): CompleteStructureShiftResult {
+        val structureReady = s.supportShifted && s.resistanceShifted
+        val expectedDirection = if (s.originalTrend == "UPTREND") "BEARISH" else "BULLISH"
+        val capturedPattern = structureReady && s.patternDirection == expectedDirection
+        val target = s.originalTrendOrigin.takeIf { structureReady }
+        val stop = when {
+            !capturedPattern -> null
+            s.originalTrend == "UPTREND" -> s.patternHigh
+            s.originalTrend == "DOWNTREND" -> s.patternLow
+            else -> null
+        }
+        return CompleteStructureShiftResult(s, stage, signal, target, stop, volume, reason)
+    }
 }
 
 /**
@@ -2720,44 +2757,4 @@ private fun TrendPressurePanel(
     val positionColor = when (positionState.side) {
         PositionSide.BUY -> accent
         PositionSide.SELL -> Color(0xFFFF7185)
-        PositionSide.FLAT -> Color(0xFFFFC16B)
-    }
-    val setupColor = when (tradeSetup.signal) {
-        "BUY SETUP" -> accent
-        "SELL SETUP" -> Color(0xFFFF7185)
-        else -> Color(0xFFFFC16B)
-    }
-    fun price(value: Double?): String =
-        value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
-    fun pct(value: Double): String = String.format(Locale.US, "%.1f%%", value)
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726))
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("MARKETPULSE AI", color = accent, style = MaterialTheme.typography.titleMedium)
-                Text(timeframe, color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = panel),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("CURRENT TIMEFRAME TREND", color = muted, style = MaterialTheme.typography.labelSmall)
-                    Text(report.trend, color = trendColor, style = MaterialTheme.typography.headlineSmall)
-                    Text(text = report.trendState, color = muted, style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("TREND ORIGIN PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(text = report.trendStartLevel?.toString() ?: "—", color = Color.White)
-         
+        Pos
