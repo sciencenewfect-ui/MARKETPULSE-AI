@@ -2723,4 +2723,4 @@ private fun TrendPressurePanel(
 ) {
     val accent = Color(0xFF55D6BE)
     val muted = Color(0xFF9FB0C8)
-    val panel = Color(0xFF111
+    val panel = Color(0xFF111827)
