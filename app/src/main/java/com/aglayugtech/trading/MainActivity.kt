@@ -434,17 +434,42 @@ object MarketPulseStep12Engine {
                 // Anchor only when direction reverses. Use the launch extreme:
                 // lowest confirmed Low for a new uptrend, highest confirmed High
                 // for a new downtrend. Continuation HL/LH pivots must not move it.
-                if (reversed) {
-                    direction = nextDirection
-                    val newOrigin = if (direction == "UPTREND") {
-                        listOf(baseLow, nextLow).minBy { it.price }
-                    } else {
-                        listOf(baseHigh, nextHigh).maxBy { it.price }
-                    }
-                    originIndex = newOrigin.index
-                    originPrice = newOrigin.price
-                    origins += TrendOrigin(direction, newOrigin.index, newOrigin.price)
-                }
+                
+if (reversed) {
+    direction = nextDirection
+
+    // Find the actual extreme from ALL confirmed pivots
+    // belonging to the previous active trend, up to the
+    // candle that completed both structural shifts.
+    val shiftConfirmationIndex = max(nextHigh.index, nextLow.index)
+
+    val previousTrendPivots = confirmedPivots.filter {
+        it.index >= originIndex &&
+        it.index <= shiftConfirmationIndex
+    }
+
+    val newOrigin = if (direction == "UPTREND") {
+        previousTrendPivots
+            .filter { !it.high }
+            .minByOrNull { it.price }
+            ?: nextLow
+    } else {
+        previousTrendPivots
+            .filter { it.high }
+            .maxByOrNull { it.price }
+            ?: nextHigh
+    }
+
+    originIndex = newOrigin.index
+    originPrice = newOrigin.price
+
+    origins += TrendOrigin(
+        direction,
+        newOrigin.index,
+        newOrigin.price
+    )
+}
+
                 referenceHigh = nextHigh
                 referenceLow = nextLow
                 candidateHigh = null
@@ -656,9 +681,35 @@ object MarketPulseStep12Engine {
     private fun confirmedRawSwings(candles: List<Candle>): List<Step12Swing> {
         val closed = candles.mapIndexedNotNull { index, candle ->
             if (candle.isClosed) index to candle else null
-        }
-        val raw = mutableListOf<Step12Swing>()
-        // User's finalized Rule 1: compare with exactly ONE previous closed candle,
+        
+            // DOWN-TREND BOTTOM / SUPPORT:
+            // Red pivot: next green candle must close above the red candle OPEN.
+            // Green pivot: next green candle must close above its upper wick,
+            // or above its CLOSE when no upper wick exists.
+            val bottomThreshold = when {
+                pivotRed -> pivot.open
+                upperWick > 0.0 -> pivot.high
+                pivotGreen -> pivot.close
+                else -> Double.NaN
+            }
+
+            val bottomConfirmed =
+                pivot.low < previous.low &&
+                (pivotGreen || pivotRed) &&
+                nextGreen &&
+                bottomThreshold.isFinite() &&
+                next.close > bottomThreshold
+
+                else -> Double.NaN
+            }
+
+            val bottomConfirmed =
+                pivot.low < previous.low &&
+                (pivotGreen || pivotRed) &&
+                nextGreen &&
+                bottomThreshold.isFinite() &&
+                next.close > bottomThreshold
+        lized Rule 1: compare with exactly ONE previous closed candle,
         // then require the immediately following closed candle to confirm.
         if (closed.size < 3) return raw
         for (position in 1 until closed.lastIndex) {
