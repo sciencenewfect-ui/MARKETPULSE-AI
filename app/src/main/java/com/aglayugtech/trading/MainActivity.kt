@@ -2725,3 +2725,494 @@ private fun TrendPressurePanel(
     val panel = Color(0xFF111C2E)
 
     // Count candles strictly from the currently confirm
+
+    // Count candles strictly from the currently confirmed trend-origin candle.
+    // Only closed candles are included so a changing live candle cannot distort counts.
+    val activeTrendCandles = remember(report.trendStartTime, candles) {
+        activeClosedCandlesFromOrigin(candles, report.trendStartTime)
+    }
+    val totalTrendCandles = activeTrendCandles.size
+    val greenCandles = activeTrendCandles.count { it.close > it.open }
+    val redCandles = activeTrendCandles.count { it.close < it.open }
+    val dojiCandles = activeTrendCandles.count { it.close == it.open }
+
+    val tradeSetup = remember(report, candles) {
+        MarketPulseTradeSetupEngine.evaluate(candles, report)
+    }
+    val trendColor = when (report.trend) {
+        "UPTREND" -> accent
+        "DOWNTREND" -> Color(0xFFFF7185)
+        else -> Color(0xFFFFC16B)
+    }
+    val positionColor = when (positionState.side) {
+        PositionSide.BUY -> accent
+        PositionSide.SELL -> Color(0xFFFF7185)
+        PositionSide.FLAT -> Color(0xFFFFC16B)
+    }
+    val setupColor = when (tradeSetup.signal) {
+        "BUY SETUP" -> accent
+        "SELL SETUP" -> Color(0xFFFF7185)
+        else -> Color(0xFFFFC16B)
+    }
+
+    fun price(value: Double?): String =
+        value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
+
+    fun pct(value: Double): String =
+        String.format(Locale.US, "%.1f%%", value)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "MARKETPULSE AI",
+                    color = accent,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    timeframe,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = panel),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "CURRENT TIMEFRAME TREND",
+                        color = muted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(
+                        report.trend,
+                        color = trendColor,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        report.trendState,
+                        color = muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("TREND ORIGIN PRICE", color = muted)
+                            Text(
+                                price(report.trendStartLevel),
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("ACTIVE TREND CANDLES", color = muted)
+                            Text(
+                                totalTrendCandles.toString(),
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                "ACTIVE TREND CANDLE COUNT",
+                color = accent,
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF12352F)
+                    )
+                ) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("TOTAL", color = muted)
+                        Text(
+                            totalTrendCandles.toString(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                        Text("Closed candles", color = muted)
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF12352F)
+                    )
+                ) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("GREEN", color = muted)
+                        Text(
+                            greenCandles.toString(),
+                            color = accent,
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                        Text("Bullish candles", color = muted)
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF3A202B)
+                    )
+                ) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("RED", color = muted)
+                        Text(
+                            redCandles.toString(),
+                            color = Color(0xFFFF7185),
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                        Text("Bearish candles", color = muted)
+                    }
+                }
+            }
+
+            if (dojiCandles > 0) {
+                Text(
+                    "Doji / unchanged candles: $dojiCandles",
+                    color = muted,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+
+            Text(
+                "CANDLE-COLOUR PRESSURE",
+                color = accent,
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            @Composable
+            fun PressurePair(
+                title: String,
+                buying: Double,
+                selling: Double,
+                titleColor: Color
+            ) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = panel),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            title,
+                            color = titleColor,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Buying", color = accent)
+                            Text(pct(buying), color = Color.White)
+                        }
+                        LinearProgressIndicator(
+                            progress = {
+                                (buying / 100.0).toFloat().coerceIn(0f, 1f)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = accent,
+                            trackColor = Color(0xFF263548)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Selling", color = Color(0xFFFF7185))
+                            Text(pct(selling), color = Color.White)
+                        }
+                        LinearProgressIndicator(
+                            progress = {
+                                (selling / 100.0).toFloat().coerceIn(0f, 1f)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFFFF7185),
+                            trackColor = Color(0xFF263548)
+                        )
+                        Text(
+                            "Group total: ${(buying + selling).roundToInt()}%",
+                            color = muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            PressurePair(
+                "GREEN CANDLES • BUY / SELL",
+                report.greenBuyingPercent,
+                report.greenSellingPercent,
+                accent
+            )
+
+            PressurePair(
+                "RED CANDLES • BUY / SELL",
+                report.redBuyingPercent,
+                report.redSellingPercent,
+                Color(0xFFFF7185)
+            )
+
+            Text(
+                "OVERALL PRESSURE • GREEN + RED",
+                color = accent,
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = panel),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Total Buying Pressure", color = accent)
+                        Text(pct(report.buyingPercent), color = Color.White)
+                    }
+                    LinearProgressIndicator(
+                        progress = {
+                            (report.buyingPercent / 100.0).toFloat().coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = accent,
+                        trackColor = Color(0xFF263548)
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Total Selling Pressure", color = Color(0xFFFF7185))
+                        Text(pct(report.sellingPercent), color = Color.White)
+                    }
+                    LinearProgressIndicator(
+                        progress = {
+                            (report.sellingPercent / 100.0).toFloat().coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFFFF7185),
+                        trackColor = Color(0xFF263548)
+                    )
+                    Text(
+                        "BUY + SELL = ${(report.buyingPercent + report.sellingPercent).roundToInt()}% • ${report.dominantSide}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Overall strength: ${report.buyingSignal} BUY / ${report.sellingSignal} SELL",
+                        color = muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            Text(
+                "KEY PRICE LEVELS",
+                color = accent,
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = panel),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Resistance", color = Color(0xFFFFC16B))
+                        Text(price(report.resistanceLevel), color = Color.White)
+                    }
+                    Divider(color = Color(0xFF34445C))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Support", color = accent)
+                        Text(price(report.supportLevel), color = Color.White)
+                    }
+                }
+            }
+
+            Text(
+                "REVERSAL SETUP",
+                color = accent,
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = panel),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        tradeSetup.signal,
+                        color = setupColor,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Pattern", color = muted)
+                        Text(tradeSetup.pattern, color = Color.White)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Pattern volume", color = muted)
+                        Text(price(tradeSetup.patternVolume), color = Color.White)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Active-trend avg. volume", color = muted)
+                        Text(price(tradeSetup.trendAverageVolume), color = Color.White)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Volume confirmed", color = muted)
+                        Text(
+                            if (tradeSetup.volumeConfirmed) "YES" else "NO",
+                            color = if (tradeSetup.volumeConfirmed) accent
+                            else Color(0xFFFFC16B)
+                        )
+                    }
+                    Text(
+                        tradeSetup.reason,
+                        color = muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            Text(
+                "ACTIVE POSITION",
+                color = accent,
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = panel),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            positionState.side.name,
+                            color = positionColor,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            positionState.lastAction,
+                            color = muted,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Entry", color = muted)
+                        Text(price(positionState.entryPrice), color = Color.White)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Position SL", color = muted)
+                        Text(price(positionState.stopLoss), color = Color(0xFFFFC16B))
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Exit price", color = muted)
+                        Text(price(positionState.realizedExitPrice), color = Color.White)
+                    }
+                    Text(
+                        positionState.lastReason,
+                        color = muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            Text(
+                "Candle count and pressure reset automatically when a new confirmed trend starts.",
+                color = muted,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                "Pressure: 0–69% Weak • 70–89% Medium • 90–100% Strong",
+                color = muted,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                "Analytical signals only — no live exchange orders are placed.",
+                color = Color(0xFFFFC16B),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
