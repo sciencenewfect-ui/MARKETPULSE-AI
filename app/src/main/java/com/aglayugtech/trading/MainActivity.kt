@@ -3116,18 +3116,9 @@ Text(
                     val committedResistancePoints = plottedPoints.filter { point ->
                         point.high && plottedPoints.any { !it.high && it.index > point.index }
                     }
-                    val latestSupportPoints = committedSupportPoints.takeLast(2)
-                    val latestResistancePoints = committedResistancePoints.takeLast(2)
-                    if (latestSupportPoints.size == 2) {
-                        drawLine(Color.White, latestSupportPoints[0].point, latestSupportPoints[1].point, 2.4.dp.toPx())
-                    }
-                    if (latestResistancePoints.size == 2) {
-                        drawLine(Color(0xFFFFD21F), latestResistancePoints[0].point, latestResistancePoints[1].point, 2.4.dp.toPx())
-                    }
                     // Keep only confirmed pivots that have a later confirmed pivot
-                    // of the opposite side. Work directly with StructurePlotPoint;
-                    // avoiding Pair/destructuring here prevents Canvas-scope type
-                    // inference from changing the point type.
+                    // of the opposite side. These are display connections only;
+                    // they do not alter pivot confirmation or any trading rules.
                     val committedPoints: List<StructurePlotPoint> =
                         plottedPoints.filter { pivot: StructurePlotPoint ->
                             plottedPoints.any { candidate: StructurePlotPoint ->
@@ -3135,6 +3126,39 @@ Text(
                                     candidate.high != pivot.high
                             }
                         }
+                    val committedSupportPoints = committedPoints.filter { !it.high }
+                    val committedResistancePoints = committedPoints.filter { it.high }
+
+                    // Draw every consecutive committed Support-to-Support segment.
+                    committedSupportPoints.zipWithNext().forEach { pair ->
+                        drawLine(
+                            Color.White.copy(alpha = 0.92f),
+                            pair.first.point,
+                            pair.second.point,
+                            2.6.dp.toPx()
+                        )
+                    }
+
+                    // Draw every consecutive committed Resistance-to-Resistance segment.
+                    committedResistancePoints.zipWithNext().forEach { pair ->
+                        drawLine(
+                            Color(0xFFFFD21F).copy(alpha = 0.96f),
+                            pair.first.point,
+                            pair.second.point,
+                            2.6.dp.toPx()
+                        )
+                    }
+
+                    // Draw the alternating Support/Resistance structure as a zigzag.
+                    // This connects the confirmed sequence without changing detection.
+                    committedPoints.zipWithNext().forEach { pair ->
+                        drawLine(
+                            Color(0xFFB66CFF).copy(alpha = 0.88f),
+                            pair.first.point,
+                            pair.second.point,
+                            1.8.dp.toPx()
+                        )
+                    }
 
                     committedPoints.forEach { pivot: StructurePlotPoint ->
                         val isResistance: Boolean = pivot.high
@@ -3212,11 +3236,11 @@ Text(
                         Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("UPTREND starts on HL + HH • DOWNTREND starts on LH + LL", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
-                    Text("White Support rings + yellow Resistance rings • latest two same-side pivots form trendlines", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
+                    Text("White lines connect confirmed Supports • yellow lines connect confirmed Resistances • purple zigzag connects alternating confirmed pivots", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                     Text("Trend origin: green for Uptrend, red for Downtrend", color = swingLine, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Rule 1 and Rule 2 remain unchanged. Rule 3 is an independent interaction-candle layer: it uses ordered Binance trade prices, starts only from an already confirmed pivot, and commits its candidates only after the interaction candle closes. Rule 3 levels are retained separately and then added to structure analysis. White Support and yellow Resistance rings are committed after the next opposite-side pivot; their trendlines connect the latest two committed rings. This view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
+                    "Rule 1 and Rule 2 remain unchanged. Rule 3 is an independent interaction-candle layer: it uses ordered Binance trade prices, starts only from an already confirmed pivot, and commits its candidates only after the interaction candle closes. Rule 3 levels are retained separately and then added to structure analysis. White lines connect consecutive committed Support rings, yellow lines connect consecutive committed Resistance rings, and purple zigzag lines connect the alternating committed pivot sequence. These are drawing-only connections; pivot confirmation and trading calculations are unchanged. This view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.bodySmall
                 )
