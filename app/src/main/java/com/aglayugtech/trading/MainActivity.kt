@@ -3110,12 +3110,6 @@ Text(
                         }
                         return if (count == 0) 0.0 else (total / count).coerceIn(0.0, 100.0)
                     }
-                    val committedSupportPoints = plottedPoints.filter { point ->
-                        !point.high && plottedPoints.any { it.high && it.index > point.index }
-                    }
-                    val committedResistancePoints = plottedPoints.filter { point ->
-                        point.high && plottedPoints.any { !it.high && it.index > point.index }
-                    }
                     // Keep only confirmed pivots that have a later confirmed pivot
                     // of the opposite side. These are display connections only;
                     // they do not alter pivot confirmation or any trading rules.
