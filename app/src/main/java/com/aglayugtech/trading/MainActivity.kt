@@ -547,7 +547,7 @@ object MarketPulseTriangleEngine {
 
 object MarketPulseStep12Engine {
     private const val LEFT_BARS = 1
-    private const val RIGHT_BARS = 1
+    private const val RIGHT_BARS = 2
 
     fun detectDescendingTriangle(candles: List<Candle>): DescendingTriangleResult =
         MarketPulseTriangleEngine.detect(candles, confirmedRawSwings(candles))
@@ -917,7 +917,7 @@ object MarketPulseStep12Engine {
     // pivots as the trend engine. Raw Rule 1 / Rule 2 pivots remain available
     // internally for independent rule diagnostics and level confirmation.
     internal fun confirmedSwingsForChart(candles: List<Candle>): List<Step12Swing> =
-        toAlternatingSwings(confirmedRawSwings(candles))
+        confirmedRawSwings(candles)
 
     private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> =
         toAlternatingSwings(confirmedRawSwings(candles))
@@ -931,10 +931,10 @@ object MarketPulseStep12Engine {
             if (candle.isClosed) index to candle else null
         }
         val raw = mutableListOf<Step12Swing>()
-        // User's finalized Rule 1: compare with exactly ONE previous closed candle,
-        // then require the immediately following closed candle to confirm.
-        if (closed.size < 3) return raw
-        for (position in 1 until closed.lastIndex) {
+        // Rule 1 compares with exactly ONE previous closed candle. A candidate is
+        // evaluated only after TWO fully closed candles exist to its right.
+        if (closed.size < LEFT_BARS + RIGHT_BARS + 1) return raw
+        for (position in 1 until (closed.size - RIGHT_BARS)) {
             val (index, pivot) = closed[position]
             val previous = closed[position - 1].second
             val next = closed[position + 1].second
@@ -2939,9 +2939,8 @@ private fun StructureLineChart(
             } else {
                 val visible = data.takeLast(120)
                 val startIndex = data.size - visible.size
-                // The chart consumes the exact confirmed/alternating pivot stream
-                // produced by the trend engine. Labels compare each pivot with
-                // the previous confirmed pivot of the same side.
+                // The chart consumes every independently confirmed raw S/R pivot.
+                // Trend classification continues to use its separate alternating stream.
                 val allPivots = remember(data, analysis.trend, rule3Swings) {
                     val existingRulePivots = MarketPulseStep12Engine.confirmedSwingsForChart(data)
                     val plottedRule3Pivots = rule3Swings.mapNotNull { event ->
@@ -3163,17 +3162,23 @@ Text(
                         val pressurePercent: Double = nextOpposite?.let { oppositePoint: StructurePlotPoint ->
                             segmentPressure(pivot.index, oppositePoint.index, buying = !isResistance)
                         } ?: 0.0
-                        val ringSizeDp = when {
-                            pressurePercent >= 86.0 -> 8.0f
-                            pressurePercent >= 60.0 -> 6.0f
-                            else -> 4.5f
-                        }
+                        val pressureStrength = classifyPressure(pressurePercent)
                         val ringColor = if (isResistance) Color(0xFFFFD21F) else Color.White
-                        val ringRadius = ringSizeDp.dp.toPx()
-                        // Soft halo pulses in place; the actual pivot coordinate,
-                        // colour and size are stable after confirmation.
-                        drawCircle(ringColor.copy(alpha = 0.10f + 0.12f * ringPulse), radius = ringRadius * (1.65f + 0.25f * ringPulse), center = pivot.point)
-                        drawCircle(ringColor.copy(alpha = 0.62f + 0.33f * ringPulse), radius = ringRadius, center = pivot.point, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2.dp.toPx()))
+                        // Keep exactly two circle identities (white Support, yellow
+                        // Resistance). Pressure changes only shade/glow, never size.
+                        val haloAlpha = when (pressureStrength) {
+                            PressureStrength.WEAK -> 0.07f
+                            PressureStrength.MEDIUM -> 0.15f
+                            PressureStrength.STRONG -> 0.25f
+                        }
+                        val ringAlpha = when (pressureStrength) {
+                            PressureStrength.WEAK -> 0.48f
+                            PressureStrength.MEDIUM -> 0.72f
+                            PressureStrength.STRONG -> 0.98f
+                        }
+                        val ringRadius = 3.0.dp.toPx()
+                        drawCircle(ringColor.copy(alpha = haloAlpha + 0.04f * ringPulse), radius = ringRadius * (1.45f + 0.18f * ringPulse), center = pivot.point)
+                        drawCircle(ringColor.copy(alpha = ringAlpha), radius = ringRadius, center = pivot.point, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()))
                         val pivotLabel: String = pivot.label
                         val labelPaint = android.graphics.Paint().apply {
                             color = if (pivot.high) android.graphics.Color.rgb(255, 210, 31)
