@@ -3129,6 +3129,7 @@ Text(
             candidate.index > pivot.index &&
                 candidate.high != pivot.high
         }
+    }
     }.toMutableList().apply {
         sortWith(
             Comparator<StructurePlotPoint> { left, right ->
@@ -3139,7 +3140,7 @@ Text(
 
                     committedPoints.forEach { pivot: StructurePlotPoint ->
                         val isResistance: Boolean = pivot.high
-                        val nextOpposite: StructurePlotPoint? = plottedPoints.firstOrNull { candidate: StructurePlotPoint ->
+                        val nextOpposite: StructurePlotPoint? = committedPoints.firstOrNull { candidate: StructurePlotPoint ->
                             candidate.index > pivot.index && candidate.high != pivot.high
                         }
                         val pressurePercent: Double = nextOpposite?.let { oppositePoint: StructurePlotPoint ->
