@@ -2351,7 +2351,8 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                     )
                     StructureLineChart(
                         data = candles,
-                        analysis = effectiveReport
+                        analysis = effectiveReport,
+                        rule3Swings = rule3Swings
                     )
                 }
 
@@ -2881,7 +2882,8 @@ fun CandlestickChart(
 @Composable
 private fun StructureLineChart(
     data: List<Candle>,
-    analysis: Step12Analysis
+    analysis: Step12Analysis,
+    rule3Swings: List<Rule3ConfirmedSwing>
 ) {
     val triangle = remember(data) {
         MarketPulseStep12Engine.detectDescendingTriangle(data)
