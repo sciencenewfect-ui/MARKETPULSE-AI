@@ -3124,11 +3124,18 @@ Text(
                     // avoiding Pair/destructuring here prevents Canvas-scope type
                     // inference from changing the point type.
                     val committedPoints: List<StructurePlotPoint> =
-                        plottedPoints.filter { pivot ->
-                            plottedPoints.any { candidate ->
-                                candidate.index > pivot.index && candidate.high != pivot.high
-                            }
-                        }.sortedBy { pivot -> pivot.index }
+    plottedPoints.filter { pivot: StructurePlotPoint ->
+        plottedPoints.any { candidate: StructurePlotPoint ->
+            candidate.index > pivot.index &&
+                candidate.high != pivot.high
+        }
+    }.toMutableList().apply {
+        sortWith(
+            Comparator<StructurePlotPoint> { left, right ->
+                left.index.compareTo(right.index)
+            }
+        )
+    }
 
                     committedPoints.forEach { pivot: StructurePlotPoint ->
                         val isResistance: Boolean = pivot.high
