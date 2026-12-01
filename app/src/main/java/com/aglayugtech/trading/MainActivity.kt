@@ -930,281 +930,131 @@ object MarketPulseStep12Engine {
         val closed = candles.mapIndexedNotNull { index, candle ->
             if (candle.isClosed) index to candle else null
         }
-        val raw = mutableListOf<Step12Swing>()
-        // Rule 1 compares with exactly ONE previous closed candle. A candidate is
-        // evaluated only after TWO fully closed candles exist to its right.
-        if (closed.size < LEFT_BARS + RIGHT_BARS + 1) return raw
-        for (position in 1 until (closed.size - RIGHT_BARS)) {
-            val (index, pivot) = closed[position]
-            val previous = closed[position - 1].second
-            val next = closed[position + 1].second
-            val pivotGreen = pivot.close > pivot.open
-            val pivotRed = pivot.close < pivot.open
-            val nextGreen = next.close > next.open
-            val nextRed = next.close < next.open
-            val lowerWick = min(pivot.open, pivot.close) - pivot.low
-            val upperWick = pivot.high - max(pivot.open, pivot.close)
+        if (closed.size < 2) return emptyList()
 
-            // UP-TREND TOP / RESISTANCE:
-            // Green pivot: next red closes below lower wick, or Open if no lower wick.
-            // Red pivot: next red closes below lower wick, or Close if no lower wick.
-            val topThreshold = when {
-                lowerWick > 0.0 -> pivot.low
-                pivotGreen -> pivot.open
-                pivotRed -> pivot.close
-                else -> Double.NaN
-            }
-            val topConfirmed = pivot.high > previous.high && (pivotGreen || pivotRed) &&
-                nextRed && topThreshold.isFinite() && next.close < topThreshold
+        // One symmetric confirmation rule for both sides:
+        // Resistance: after an up-side pivot (green candle(s)), a RED candle
+        // must CLOSE below the pivot candle(s)' lows. If the pivot candle itself
+        // is red, its close must be below the preceding green pivot candle(s)' lows.
+        // Support is the exact inverse. One candle may confirm the break, or
+        // several consecutive candles may do so; no fixed candle count is imposed.
+        // Confirmed levels strictly alternate, beginning with Resistance.
+        val result = mutableListOf<Step12Swing>()
+        var expectResistance = true
+        var groupStart = 0
+        var groupEnd = -1
 
-            // DOWN-TREND BOTTOM / SUPPORT (exact inverse):
-            // Red pivot: next green closes above upper wick, or Open if no upper wick.
-            // Green pivot: next green closes above upper wick, or Close if no upper wick.
-            val bottomThreshold = when {
-                upperWick > 0.0 -> pivot.high
-                pivotRed -> pivot.open
-                pivotGreen -> pivot.close
-                else -> Double.NaN
-            }
-            val bottomConfirmed = pivot.low < previous.low && (pivotGreen || pivotRed) &&
-                nextGreen && bottomThreshold.isFinite() && next.close > bottomThreshold
-            val following = closed.getOrNull(position + 2)?.second
-            val followingGreen = following?.let { it.close > it.open } == true
-            val followingRed = following?.let { it.close < it.open } == true
+        fun isGreen(c: Candle) = c.close > c.open
+        fun isRed(c: Candle) = c.close < c.open
 
-            // Rule 1 bottom: a green pivot-low may also confirm through TWO
-            // consecutive green candles; candle two must close above candle one.
-            // This is separate from the one-candle wick/open threshold above.
-            val twoGreenBottomConfirmed = pivotGreen && nextGreen && followingGreen &&
-                following!!.close > next.close
+        var position = 0
+        while (position < closed.size) {
+            val (index, candle) = closed[position]
 
-            // Exact inverse at an uptrend top: two consecutive red candles,
-            // with candle two closing below candle one.
-            val twoRedTopConfirmed = pivotRed && nextRed && followingRed &&
-                following!!.close < next.close
-
-            val finalTopConfirmed = topConfirmed ||
-                (pivot.high > previous.high && twoRedTopConfirmed)
-            val finalBottomConfirmed = bottomConfirmed ||
-                (pivot.low < previous.low && twoGreenBottomConfirmed)
-
-            if (finalTopConfirmed) raw += Step12Swing(index, pivot.high, true, "RULE_1")
-            if (finalBottomConfirmed) raw += Step12Swing(index, pivot.low, false, "RULE_1")
-        }
-
-        // Rule 2: multi-candle full-engulf candidates. Resistance/support sides
-        // confirm independently; one side never auto-confirms the other.
-        for (patternPosition in 1 until closed.lastIndex) {
-            val (patternIndex, pattern) = closed[patternPosition]
-            val isRedPattern = pattern.close < pattern.open
-            val isGreenPattern = pattern.close > pattern.open
-            if (!isRedPattern && !isGreenPattern) continue
-            var cursor = patternPosition - 1
-            var groupHigh = Double.NEGATIVE_INFINITY
-            var groupLow = Double.POSITIVE_INFINITY
-            var groupCount = 0
-            while (cursor >= 0) {
-                val prior = closed[cursor].second
-                val opposite = if (isRedPattern) prior.close > prior.open else prior.close < prior.open
-                if (!opposite) break
-                groupHigh = max(groupHigh, prior.high)
-                groupLow = min(groupLow, prior.low)
-                groupCount++
-                cursor--
-            }
-            if (groupCount == 0 || pattern.high < groupHigh || pattern.low > groupLow) continue
-
-            // Large-candle classification belongs INSIDE Rule 2: size alone
-            // never creates a pivot. Compare the complete High-Low range
-            // (upper wick + body + lower wick) with the immediately previous
-            // fully closed candle. It must be strictly larger.
-            val previousRange = (closed[patternPosition - 1].second.high -
-                closed[patternPosition - 1].second.low).coerceAtLeast(0.0)
-            val patternRange = (pattern.high - pattern.low).coerceAtLeast(0.0)
-            val isLargeEngulfing = patternRange > previousRange
-
-            val bodyLow = min(pattern.open, pattern.close)
-            val bodyHigh = max(pattern.open, pattern.close)
-            val patternHasLowerWick = min(pattern.open, pattern.close) > pattern.low
-            val patternHasUpperWick = max(pattern.open, pattern.close) < pattern.high
-            var resistanceConfirmed = false
-            var supportConfirmed = false
-            var resistancePrice = pattern.high
-            var supportPrice = pattern.low
-            var resistanceIndex = patternIndex
-            var supportIndex = patternIndex
-            var swept = false
-            var firstRecovery: Candle? = null
-            var firstRecoveryPosition = -1
-            for (later in patternPosition + 1 until closed.size) {
-                val (laterIndex, candle) = closed[later]
-                if (isRedPattern) {
-                    // The upper-side Resistance candidate is independent from Support.
-                    if (!resistanceConfirmed && candle.high >= pattern.high) {
-                        resistanceConfirmed = true
-                        resistancePrice = pattern.high
-                        resistanceIndex = patternIndex
+            if (expectResistance) {
+                // Green pivot group: retain consecutive green candles as one top.
+                if (isGreen(candle)) {
+                    if (groupEnd < groupStart || !isGreen(closed[groupEnd].second)) {
+                        groupStart = position
                     }
+                    groupEnd = position
+                    val pivotHigh = (groupStart..groupEnd).maxByOrNull { closed[it].second.high }!!
+                    val pivotLow = (groupStart..groupEnd).minOf { closed[it].second.low }
 
-                    val green = candle.close > candle.open
-                    val lowerBreakLevel = if (patternHasLowerWick) pattern.low else pattern.close
-                    val upperTradeLevel = if (patternHasUpperWick) pattern.high else pattern.open
-                    val closesInRedBody = candle.close >= bodyLow && candle.close <= bodyHigh
-
-                    if (isLargeEngulfing) {
-                        // LARGE RED PATTERN AT A DOWNTREND BOTTOM:
-                        // One qualifying green recovery candle can confirm Support.
-                        // If the first one does not qualify, two consecutive green
-                        // candles closing inside the red body may confirm it; candle
-                        // two must close above candle one. Keep the actual lowest wick.
-                        if (green && closesInRedBody) {
-                            if (firstRecovery == null) {
-                                firstRecovery = candle
-                                firstRecoveryPosition = later
-                                supportConfirmed = true
-                                supportPrice = min(pattern.low, candle.low)
-                                supportIndex = if (candle.low < pattern.low) laterIndex else patternIndex
-                            } else if (
-                                later == firstRecoveryPosition + 1 &&
-                                candle.close > firstRecovery!!.close
-                            ) {
-                                val firstGreen = firstRecovery!!
-                                supportConfirmed = true
-                                supportPrice = min(pattern.low, firstGreen.low)
-                                supportIndex = if (firstGreen.low < pattern.low) {
-                                    closed.firstOrNull { it.second.time == firstGreen.time }?.first
-                                        ?: laterIndex
-                                } else {
-                                    patternIndex
-                                }
-                            } else {
-                                firstRecovery = candle
-                                firstRecoveryPosition = later
-                            }
-                        } else {
-                            firstRecovery = null
-                            firstRecoveryPosition = -1
-                        }
-                    } else {
-                        // NORMAL RED ENGULFING AT A DOWNTREND BOTTOM:
-                        // First price must trade below the red lower wick (or the
-                        // red close when no lower wick exists). Then buying must
-                        // push the green candle above the red upper wick (or Open
-                        // when no upper wick exists). Its close may be above that
-                        // level OR back inside the red body. The green candle's
-                        // own low wick becomes Support.
-                        if (!swept && candle.low < lowerBreakLevel) {
-                            swept = true
-                        }
-                        val recoveredAboveTop = candle.high > upperTradeLevel &&
-                            (candle.close > upperTradeLevel || closesInRedBody)
-                        if (!supportConfirmed && swept && green && recoveredAboveTop) {
-                            supportConfirmed = true
-                            supportPrice = candle.low
-                            supportIndex = laterIndex
-                        }
+                    // Large green candle exception: two consecutive red closes
+                    // anywhere inside its complete wick-to-wick range confirm
+                    // Resistance at that large candle's High.
+                    val range = candle.high - candle.low
+                    val previousRange = if (position > 0)
+                        (closed[position - 1].second.high - closed[position - 1].second.low)
+                    else -1.0
+                    val next1 = closed.getOrNull(position + 1)?.second
+                    val next2 = closed.getOrNull(position + 2)?.second
+                    val largeTwoRedInside = range > previousRange && next1 != null && next2 != null &&
+                        isRed(next1) && isRed(next2) &&
+                        next1.close >= candle.low && next1.close <= candle.high &&
+                        next2.close >= candle.low && next2.close <= candle.high
+                    if (largeTwoRedInside) {
+                        result += Step12Swing(index, candle.high, true, "LARGE_CANDLE")
+                        expectResistance = false
+                        groupStart = position + 1
+                        groupEnd = position
+                        position++
+                        continue
                     }
-                } else {
-                    // The lower-side Support candidate is independent from Resistance.
-                    if (!supportConfirmed && candle.low <= pattern.low) {
-                        supportConfirmed = true
-                        supportPrice = pattern.low
-                        supportIndex = patternIndex
+                } else if (isRed(candle)) {
+                    val greenStart = if (groupEnd >= groupStart && isGreen(closed[groupEnd].second))
+                        groupStart else position - 1
+                    val greenEnd = if (groupEnd >= groupStart && isGreen(closed[groupEnd].second))
+                        groupEnd else position - 1
+                    if (greenStart >= 0 && greenEnd >= greenStart &&
+                        (greenStart..greenEnd).all { isGreen(closed[it].second) } &&
+                        candle.close < (greenStart..greenEnd).minOf { closed[it].second.low }) {
+                        val pivot = (greenStart..greenEnd).maxByOrNull { closed[it].second.high }!!
+                        result += Step12Swing(closed[pivot].first, closed[pivot].second.high, true, "SEQUENTIAL")
+                        expectResistance = false
+                        groupStart = position
+                        groupEnd = position - 1
+                    } else if (position > 0 && isGreen(closed[position - 1].second) &&
+                        candle.close < closed[position - 1].second.low) {
+                        val pivot = closed[position - 1]
+                        result += Step12Swing(pivot.first, pivot.second.high, true, "SEQUENTIAL")
+                        expectResistance = false
+                        groupStart = position
+                        groupEnd = position - 1
                     }
-
-                    val red = candle.close < candle.open
-                    val upperBreakLevel = if (patternHasUpperWick) pattern.high else pattern.close
-                    val lowerTradeLevel = if (patternHasLowerWick) pattern.low else pattern.open
-                    val closesInGreenBody = candle.close >= bodyLow && candle.close <= bodyHigh
-
-                    if (isLargeEngulfing) {
-                        // LARGE GREEN PATTERN AT AN UPTREND TOP:
-                        // One qualifying red recovery candle can confirm Resistance.
-                        // If the first one does not qualify, two consecutive red
-                        // candles closing inside the green body may confirm it; candle
-                        // two must close below candle one. Keep the highest wick.
-                        if (red && closesInGreenBody) {
-                            if (firstRecovery == null) {
-                                firstRecovery = candle
-                                firstRecoveryPosition = later
-                                resistanceConfirmed = true
-                                resistancePrice = max(pattern.high, candle.high)
-                                resistanceIndex = if (candle.high > pattern.high) laterIndex else patternIndex
-                            } else if (
-                                later == firstRecoveryPosition + 1 &&
-                                candle.close < firstRecovery!!.close
-                            ) {
-                                val firstRed = firstRecovery!!
-                                resistanceConfirmed = true
-                                resistancePrice = max(pattern.high, firstRed.high)
-                                resistanceIndex = if (firstRed.high > pattern.high) {
-                                    closed.firstOrNull { it.second.time == firstRed.time }?.first
-                                        ?: laterIndex
-                                } else {
-                                    patternIndex
-                                }
-                            } else {
-                                firstRecovery = candle
-                                firstRecoveryPosition = later
-                            }
-                        } else {
-                            firstRecovery = null
-                            firstRecoveryPosition = -1
-                        }
-                    } else {
-                        // NORMAL GREEN ENGULFING AT AN UPTREND TOP: exact inverse.
-                        // First price trades above the green upper wick (or Close
-                        // if no upper wick exists); then selling pushes the red
-                        // candle below the lower wick (or Open if none). Its close
-                        // may be below that level OR inside the green body. The red
-                        // candle's own high wick becomes Resistance.
-                        if (!swept && candle.high > upperBreakLevel) {
-                            swept = true
-                        }
-                        val recoveredBelowBottom = candle.low < lowerTradeLevel &&
-                            (candle.close < lowerTradeLevel || closesInGreenBody)
-                        if (!resistanceConfirmed && swept && red && recoveredBelowBottom) {
-                            resistanceConfirmed = true
-                            resistancePrice = candle.high
-                            resistanceIndex = laterIndex
-                        }
+                }
+            } else {
+                // Support is the exact inverse of Resistance.
+                if (isRed(candle)) {
+                    if (groupEnd < groupStart || !isRed(closed[groupEnd].second)) {
+                        groupStart = position
+                    }
+                    groupEnd = position
+                    val range = candle.high - candle.low
+                    val previousRange = if (position > 0)
+                        (closed[position - 1].second.high - closed[position - 1].second.low)
+                    else -1.0
+                    val next1 = closed.getOrNull(position + 1)?.second
+                    val next2 = closed.getOrNull(position + 2)?.second
+                    val largeTwoGreenInside = range > previousRange && next1 != null && next2 != null &&
+                        isGreen(next1) && isGreen(next2) &&
+                        next1.close >= candle.low && next1.close <= candle.high &&
+                        next2.close >= candle.low && next2.close <= candle.high
+                    if (largeTwoGreenInside) {
+                        result += Step12Swing(index, candle.low, false, "LARGE_CANDLE")
+                        expectResistance = true
+                        groupStart = position + 1
+                        groupEnd = position
+                        position++
+                        continue
+                    }
+                } else if (isGreen(candle)) {
+                    val redStart = if (groupEnd >= groupStart && isRed(closed[groupEnd].second))
+                        groupStart else position - 1
+                    val redEnd = if (groupEnd >= groupStart && isRed(closed[groupEnd].second))
+                        groupEnd else position - 1
+                    if (redStart >= 0 && redEnd >= redStart &&
+                        (redStart..redEnd).all { isRed(closed[it].second) } &&
+                        candle.close > (redStart..redEnd).maxOf { closed[it].second.high }) {
+                        val pivot = (redStart..redEnd).minByOrNull { closed[it].second.low }!!
+                        result += Step12Swing(closed[pivot].first, closed[pivot].second.low, false, "SEQUENTIAL")
+                        expectResistance = true
+                        groupStart = position
+                        groupEnd = position - 1
+                    } else if (position > 0 && isRed(closed[position - 1].second) &&
+                        candle.close > closed[position - 1].second.high) {
+                        val pivot = closed[position - 1]
+                        result += Step12Swing(pivot.first, pivot.second.low, false, "SEQUENTIAL")
+                        expectResistance = true
+                        groupStart = position
+                        groupEnd = position - 1
                     }
                 }
             }
-            if (isRedPattern) {
-                if (resistanceConfirmed) raw += Step12Swing(resistanceIndex, resistancePrice, true, "RULE_2", isLargeEngulfing)
-                if (supportConfirmed) raw += Step12Swing(supportIndex, supportPrice, false, "RULE_2", isLargeEngulfing)
-            } else {
-                if (supportConfirmed) raw += Step12Swing(supportIndex, supportPrice, false, "RULE_2", isLargeEngulfing)
-                if (resistanceConfirmed) raw += Step12Swing(resistanceIndex, resistancePrice, true, "RULE_2", isLargeEngulfing)
-            }
+            position++
         }
-        // STRICT SEQUENTIAL S/R GATE:
-        // Resistance must be the first confirmed level. Only after it exists may
-        // Support be accepted; only after Support may the next Resistance be accepted.
-        // While waiting for the opposite side, retain only the most extreme
-        // confirmed candidate on the current side. Unconfirmed candidates never
-        // reach chart/structure consumers.
-        val orderedCandidates = raw
-            .distinctBy { "${it.index}:${it.high}:${it.sourceRule}" }
-            .sortedWith(compareBy<Step12Swing> { it.index }.thenBy { if (it.high) 0 else 1 })
-        val sequential = mutableListOf<Step12Swing>()
-        var expectedHigh = true // Resistance-first is intentional and locked.
-        orderedCandidates.forEach { candidate ->
-            val previous = sequential.lastOrNull()
-            if (previous == null) {
-                if (candidate.high) sequential += candidate
-            } else if (candidate.high == expectedHigh) {
-                if (candidate.index <= previous.index) return@forEach
-                sequential += candidate
-                expectedHigh = !expectedHigh
-            } else if (candidate.high == previous.high && candidate.index > previous.index) {
-                val moreExtreme = if (candidate.high) candidate.price > previous.price
-                    else candidate.price < previous.price
-                if (moreExtreme) sequential[sequential.lastIndex] = candidate
-            }
-        }
-        return sequential
+        return result.distinctBy { "${it.index}:${it.high}" }.sortedBy { it.index }
     }
 
     /** Trend structure alternates highs/lows and keeps the more extreme same-side pivot. */
