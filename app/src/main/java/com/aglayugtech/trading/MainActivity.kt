@@ -934,11 +934,12 @@ object MarketPulseStep12Engine {
 
         // One symmetric confirmation rule for both sides:
         // Resistance: after an up-side pivot (green candle(s)), a RED candle
-        // must TRADE below the pivot candle(s)' lows (wick or body). Its close may
-        // remain above those lows, provided the confirmation candle is RED.
-        // If the pivot candle itself is red, compare against preceding green lows.
-        // Support is the exact inverse: a GREEN candle trading above red pivot
-        // highs confirms even when it closes back below those highs.
+        // Standard confirmation: an opposite-colour candle CLOSES beyond the pivot.
+        // Special two-candle exception: only the SECOND of two consecutive RED
+        // candles may wick below the green pivot low and close back above it.
+        // Support is the exact inverse: the SECOND of two consecutive GREEN
+        // candles wicks above the red pivot high and closes back below it.
+        // A single candle's wick-only sweep does NOT confirm under this exception.
         // One candle or several consecutive candles may confirm; no fixed count.
         // Confirmed levels strictly alternate, beginning with Resistance.
         val result = mutableListOf<Step12Swing>()
@@ -991,14 +992,20 @@ object MarketPulseStep12Engine {
                         groupEnd else position - 1
                     if (greenStart >= 0 && greenEnd >= greenStart &&
                         (greenStart..greenEnd).all { isGreen(closed[it].second) } &&
-                        candle.low < (greenStart..greenEnd).minOf { closed[it].second.low }) {
+                        candle.close < (greenStart..greenEnd).minOf { closed[it].second.low } ||
+                            (position >= 1 && isRed(closed[position - 1].second) &&
+                                candle.low < (greenStart..greenEnd).minOf { closed[it].second.low } &&
+                                candle.close >= (greenStart..greenEnd).minOf { closed[it].second.low })) {
                         val pivot = (greenStart..greenEnd).maxByOrNull { closed[it].second.high }!!
                         result += Step12Swing(closed[pivot].first, closed[pivot].second.high, true, "SEQUENTIAL")
                         expectResistance = false
                         groupStart = position
                         groupEnd = position - 1
                     } else if (position > 0 && isGreen(closed[position - 1].second) &&
-                        candle.low < closed[position - 1].second.low) {
+                        candle.close < closed[position - 1].second.low ||
+                            (position >= 1 && isRed(closed[position - 1].second) &&
+                                candle.low < closed[position - 1].second.low &&
+                                candle.close >= closed[position - 1].second.low)) {
                         val pivot = closed[position - 1]
                         result += Step12Swing(pivot.first, pivot.second.high, true, "SEQUENTIAL")
                         expectResistance = false
@@ -1038,14 +1045,20 @@ object MarketPulseStep12Engine {
                         groupEnd else position - 1
                     if (redStart >= 0 && redEnd >= redStart &&
                         (redStart..redEnd).all { isRed(closed[it].second) } &&
-                        candle.high > (redStart..redEnd).maxOf { closed[it].second.high }) {
+                        candle.close > (redStart..redEnd).maxOf { closed[it].second.high } ||
+                        (position >= 1 && isGreen(closed[position - 1].second) &&
+                            candle.high > (redStart..redEnd).maxOf { closed[it].second.high } &&
+                            candle.close <= (redStart..redEnd).maxOf { closed[it].second.high })) {
                         val pivot = (redStart..redEnd).minByOrNull { closed[it].second.low }!!
                         result += Step12Swing(closed[pivot].first, closed[pivot].second.low, false, "SEQUENTIAL")
                         expectResistance = true
                         groupStart = position
                         groupEnd = position - 1
                     } else if (position > 0 && isRed(closed[position - 1].second) &&
-                        candle.high > closed[position - 1].second.high) {
+                        candle.close > closed[position - 1].second.high ||
+                        (position >= 1 && isGreen(closed[position - 1].second) &&
+                            candle.high > closed[position - 1].second.high &&
+                            candle.close <= closed[position - 1].second.high)) {
                         val pivot = closed[position - 1]
                         result += Step12Swing(pivot.first, pivot.second.low, false, "SEQUENTIAL")
                         expectResistance = true
