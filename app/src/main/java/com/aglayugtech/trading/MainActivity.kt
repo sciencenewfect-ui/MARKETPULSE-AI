@@ -1179,7 +1179,32 @@ object MarketPulseStep12Engine {
                 if (resistanceConfirmed) raw += Step12Swing(resistanceIndex, resistancePrice, true, "RULE_2", isLargeEngulfing)
             }
         }
-        return raw.distinctBy { "${it.index}:${it.high}:${it.sourceRule}" }.sortedBy { it.index }
+        // STRICT SEQUENTIAL S/R GATE:
+        // Resistance must be the first confirmed level. Only after it exists may
+        // Support be accepted; only after Support may the next Resistance be accepted.
+        // While waiting for the opposite side, retain only the most extreme
+        // confirmed candidate on the current side. Unconfirmed candidates never
+        // reach chart/structure consumers.
+        val orderedCandidates = raw
+            .distinctBy { "${it.index}:${it.high}:${it.sourceRule}" }
+            .sortedWith(compareBy<Step12Swing> { it.index }.thenBy { if (it.high) 0 else 1 })
+        val sequential = mutableListOf<Step12Swing>()
+        var expectedHigh = true // Resistance-first is intentional and locked.
+        orderedCandidates.forEach { candidate ->
+            val previous = sequential.lastOrNull()
+            if (previous == null) {
+                if (candidate.high) sequential += candidate
+            } else if (candidate.high == expectedHigh) {
+                if (candidate.index <= previous.index) return@forEach
+                sequential += candidate
+                expectedHigh = !expectedHigh
+            } else if (candidate.high == previous.high && candidate.index > previous.index) {
+                val moreExtreme = if (candidate.high) candidate.price > previous.price
+                    else candidate.price < previous.price
+                if (moreExtreme) sequential[sequential.lastIndex] = candidate
+            }
+        }
+        return sequential
     }
 
     /** Trend structure alternates highs/lows and keeps the more extreme same-side pivot. */
