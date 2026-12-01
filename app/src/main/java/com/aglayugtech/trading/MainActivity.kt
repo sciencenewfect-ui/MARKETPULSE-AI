@@ -1052,13 +1052,19 @@ object MarketPulseStep12Engine {
                     val closesInRedBody = candle.close >= bodyLow && candle.close <= bodyHigh
 
                     if (isLargeEngulfing) {
-                        // LARGE RED ENGULFING RECOVERY:
-                        // Two immediately consecutive green candles are required.
-                        // Both must close inside the red body; candle two must close
-                        // above candle one. Support is the lower of the red low and
-                        // the FIRST green candle's low (the actual wick origin).
+                        // LARGE RED PATTERN AT A DOWNTREND BOTTOM:
+                        // One qualifying green recovery candle can confirm Support.
+                        // If the first one does not qualify, two consecutive green
+                        // candles closing inside the red body may confirm it; candle
+                        // two must close above candle one. Keep the actual lowest wick.
                         if (green && closesInRedBody) {
-                            if (firstRecovery != null &&
+                            if (firstRecovery == null) {
+                                firstRecovery = candle
+                                firstRecoveryPosition = later
+                                supportConfirmed = true
+                                supportPrice = min(pattern.low, candle.low)
+                                supportIndex = if (candle.low < pattern.low) laterIndex else patternIndex
+                            } else if (
                                 later == firstRecoveryPosition + 1 &&
                                 candle.close > firstRecovery!!.close
                             ) {
@@ -1112,13 +1118,19 @@ object MarketPulseStep12Engine {
                     val closesInGreenBody = candle.close >= bodyLow && candle.close <= bodyHigh
 
                     if (isLargeEngulfing) {
-                        // LARGE GREEN ENGULFING RECOVERY: exact inverse.
-                        // Two consecutive red candles must both close inside the
-                        // green body; candle two must close below candle one.
-                        // Resistance is the higher of the green high and the FIRST
-                        // red candle's high wick.
+                        // LARGE GREEN PATTERN AT AN UPTREND TOP:
+                        // One qualifying red recovery candle can confirm Resistance.
+                        // If the first one does not qualify, two consecutive red
+                        // candles closing inside the green body may confirm it; candle
+                        // two must close below candle one. Keep the highest wick.
                         if (red && closesInGreenBody) {
-                            if (firstRecovery != null &&
+                            if (firstRecovery == null) {
+                                firstRecovery = candle
+                                firstRecoveryPosition = later
+                                resistanceConfirmed = true
+                                resistancePrice = max(pattern.high, candle.high)
+                                resistanceIndex = if (candle.high > pattern.high) laterIndex else patternIndex
+                            } else if (
                                 later == firstRecoveryPosition + 1 &&
                                 candle.close < firstRecovery!!.close
                             ) {
