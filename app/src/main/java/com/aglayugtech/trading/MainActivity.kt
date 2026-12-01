@@ -3011,16 +3011,20 @@ Text(
                         }
                         return if (count == 0) 0.0 else (total / count).coerceIn(0.0, 100.0)
                     }
-                    // Keep only confirmed pivots that have a later confirmed pivot
-                    // of the opposite side. These are display connections only;
-                    // they do not alter pivot confirmation or any trading rules.
-                    val committedPoints: List<StructurePlotPoint> =
-                        plottedPoints.filter { pivot: StructurePlotPoint ->
-                            plottedPoints.any { candidate: StructurePlotPoint ->
-                                candidate.index > pivot.index &&
-                                    candidate.high != pivot.high
-                            }
+                    // Enforce one continuous alternating sequence on the chart:
+                    // Resistance -> Support -> Resistance -> Support.
+                    // A same-side point cannot skip the opposite side's turn.
+                    // The newest point remains pending until its opposite point confirms.
+                    val alternatingPoints = mutableListOf<StructurePlotPoint>()
+                    var expectResistance = true
+                    plottedPoints.sortedBy { it.index }.forEach { pivot ->
+                        if (pivot.high == expectResistance) {
+                            alternatingPoints += pivot
+                            expectResistance = !expectResistance
                         }
+                    }
+                    val committedPoints: List<StructurePlotPoint> =
+                        alternatingPoints.dropLast(1)
                     val committedSupportPoints = committedPoints.filter { !it.high }
                     val committedResistancePoints = committedPoints.filter { it.high }
 
@@ -3044,11 +3048,11 @@ Text(
                         )
                     }
 
-                    // Draw the alternating Support/Resistance structure as a zigzag.
-                    // This connects the confirmed sequence without changing detection.
+                    // Red line connects the alternating Resistance/Support sequence,
+                    // making the confirmed trend structure visible.
                     committedPoints.zipWithNext().forEach { pair ->
                         drawLine(
-                            Color(0xFFB66CFF).copy(alpha = 0.88f),
+                            Color(0xFFFF4D5A).copy(alpha = 0.94f),
                             pair.first.point,
                             pair.second.point,
                             1.8.dp.toPx()
@@ -3137,11 +3141,11 @@ Text(
                         Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("UPTREND starts on HL + HH • DOWNTREND starts on LH + LL", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
-                    Text("White lines connect confirmed Supports • yellow lines connect confirmed Resistances • purple zigzag connects alternating confirmed pivots", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
+                    Text("White lines connect Support-to-Support • yellow lines connect Resistance-to-Resistance • red line connects alternating Resistance/Support trend structure", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                     Text("Trend origin: green for Uptrend, red for Downtrend", color = swingLine, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Rule 1 and Rule 2 remain unchanged. Rule 3 is an independent interaction-candle layer: it uses ordered Binance trade prices, starts only from an already confirmed pivot, and commits its candidates only after the interaction candle closes. Rule 3 levels are retained separately and then added to structure analysis. White lines connect consecutive committed Support rings, yellow lines connect consecutive committed Resistance rings, and purple zigzag lines connect the alternating committed pivot sequence. These are drawing-only connections; pivot confirmation and trading calculations are unchanged. This view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
+                    "Rule 1 and Rule 2 remain unchanged. Rule 3 is an independent interaction-candle layer: it uses ordered Binance trade prices, starts only from an already confirmed pivot, and commits its candidates only after the interaction candle closes. Rule 3 levels are retained separately and then added to structure analysis. White lines connect consecutive committed Support rings, yellow lines connect consecutive committed Resistance rings, and red lines connect the strictly alternating Resistance/Support sequence. These are drawing-only connections; pivot confirmation and trading calculations are unchanged. This view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.bodySmall
                 )
