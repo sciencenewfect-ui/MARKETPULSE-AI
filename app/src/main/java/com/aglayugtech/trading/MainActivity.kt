@@ -1007,9 +1007,10 @@ object MarketPulseStep12Engine {
                     expectResistance = false
                     pivotGroupIndex += 1
                 } else {
-                    // No pivot is committed; allow the next green group to become
-                    // the new candidate while keeping the required R/S order.
-                    pivotGroupIndex += 2
+                    // This candidate failed, but do not jump over the next group:
+                    // it may contain the next valid pivot/interaction sequence.
+                    // Advancing one group preserves every later opportunity.
+                    pivotGroupIndex += 1
                 }
             } else {
                 // Support is the exact inverse: red pivot group then green interaction group.
@@ -1039,7 +1040,9 @@ object MarketPulseStep12Engine {
                     expectResistance = true
                     pivotGroupIndex += 1
                 } else {
-                    pivotGroupIndex += 2
+                    // Failed support attempt: advance only one group so the next
+                    // red/green pair is still examined in chronological order.
+                    pivotGroupIndex += 1
                 }
             }
         }
