@@ -927,148 +927,121 @@ object MarketPulseStep12Engine {
      *  high/low even when it is less extreme than the previous one.
      */
     private fun confirmedRawSwings(candles: List<Candle>): List<Step12Swing> {
+        // LOCKED USER RULE:
+        // Confirmed pivots alternate continuously: Resistance -> Support -> Resistance -> Support.
+        // Only fully closed candles participate. Candle size is irrelevant: the same
+        // interaction rule applies to small, normal and large candles, including
+        // consecutive same-colour candle groups.
         val closed = candles.mapIndexedNotNull { index, candle ->
             if (candle.isClosed) index to candle else null
         }
         if (closed.size < 2) return emptyList()
 
-        // One symmetric confirmation rule for both sides:
-        // Resistance: after an up-side pivot (green candle(s)), a RED candle
-        // Standard confirmation: an opposite-colour candle CLOSES beyond the pivot.
-        // Special two-candle exception: only the SECOND of two consecutive RED
-        // candles may wick below the green pivot low and close back above it.
-        // Support is the exact inverse: the SECOND of two consecutive GREEN
-        // candles wicks above the red pivot high and closes back below it.
-        // A single candle's wick-only sweep does NOT confirm under this exception.
-        // One candle or several consecutive candles may confirm; no fixed count.
-        // Confirmed levels strictly alternate, beginning with Resistance.
+        data class CandleGroup(
+            val green: Boolean,
+            val members: List<Pair<Int, Candle>>
+        ) {
+            val highestHigh: Pair<Int, Candle>
+                get() = members.maxBy { it.second.high }
+            val lowestLow: Pair<Int, Candle>
+                get() = members.minBy { it.second.low }
+            val last: Candle
+                get() = members.last().second
+        }
+
+        fun colour(candle: Candle): Boolean? = when {
+            candle.close > candle.open -> true
+            candle.close < candle.open -> false
+            else -> null
+        }
+
+        // Consecutive green/red candles form one pivot or interaction group.
+        // Doji candles are ignored; they cannot independently confirm a pivot.
+        val groups = mutableListOf<CandleGroup>()
+        closed.forEach { item ->
+            val green = colour(item.second) ?: return@forEach
+            val previous = groups.lastOrNull()
+            if (previous != null && previous.green == green) {
+                groups[groups.lastIndex] = previous.copy(members = previous.members + item)
+            } else {
+                groups += CandleGroup(green, listOf(item))
+            }
+        }
+        if (groups.size < 2) return emptyList()
+
         val result = mutableListOf<Step12Swing>()
         var expectResistance = true
-        var groupStart = 0
-        var groupEnd = -1
+        var pivotGroupIndex = 0
 
-        fun isGreen(c: Candle) = c.close > c.open
-        fun isRed(c: Candle) = c.close < c.open
-
-        var position = 0
-        while (position < closed.size) {
-            val (index, candle) = closed[position]
+        while (pivotGroupIndex < groups.lastIndex) {
+            val pivotGroup = groups[pivotGroupIndex]
+            val interactionGroup = groups[pivotGroupIndex + 1]
 
             if (expectResistance) {
-                // Green pivot group: retain consecutive green candles as one top.
-                if (isGreen(candle)) {
-                    if (groupEnd < groupStart || !isGreen(closed[groupEnd].second)) {
-                        groupStart = position
-                    }
-                    groupEnd = position
-                    val pivotHigh = (groupStart..groupEnd).maxByOrNull { closed[it].second.high }!!
-                    val pivotLow = (groupStart..groupEnd).minOf { closed[it].second.low }
+                // Resistance setup: green pivot group followed by red interaction group.
+                if (!pivotGroup.green || interactionGroup.green) {
+                    pivotGroupIndex++
+                    continue
+                }
 
-                    // Large green candle exception: two consecutive red closes
-                    // anywhere inside its complete wick-to-wick range confirm
-                    // Resistance at that large candle's High.
-                    val range = candle.high - candle.low
-                    val previousRange = if (position > 0)
-                        (closed[position - 1].second.high - closed[position - 1].second.low)
-                    else -1.0
-                    val next1 = closed.getOrNull(position + 1)?.second
-                    val next2 = closed.getOrNull(position + 2)?.second
-                    val largeTwoRedInside = range > previousRange && next1 != null && next2 != null &&
-                        isRed(next1) && isRed(next2) &&
-                        next1.close >= candle.low && next1.close <= candle.high &&
-                        next2.close >= candle.low && next2.close <= candle.high
-                    if (largeTwoRedInside) {
-                        result += Step12Swing(index, candle.high, true, "LARGE_CANDLE")
-                        expectResistance = false
-                        groupStart = position + 1
-                        groupEnd = position
-                        position++
-                        continue
+                val pivotHigh = pivotGroup.highestHigh.second.high
+                val pivotLow = pivotGroup.lowestLow.second.low
+                val interactionLow = interactionGroup.members.minOf { it.second.low }
+                val interactionClose = interactionGroup.last.close
+
+                // A red group must trade below the previous green group's Low.
+                // It confirms if its final candle closes below that Low OR back
+                // inside the previous green group's full range.
+                val confirmed = interactionLow < pivotLow && interactionClose <= pivotHigh
+                if (confirmed) {
+                    // If the red group swept above the green group's High, use
+                    // the red group's own highest High; otherwise retain green High.
+                    val chosen = if (interactionGroup.members.maxOf { it.second.high } > pivotHigh) {
+                        interactionGroup.highestHigh
+                    } else {
+                        pivotGroup.highestHigh
                     }
-                } else if (isRed(candle)) {
-                    val greenStart = if (groupEnd >= groupStart && isGreen(closed[groupEnd].second))
-                        groupStart else position - 1
-                    val greenEnd = if (groupEnd >= groupStart && isGreen(closed[groupEnd].second))
-                        groupEnd else position - 1
-                    if (greenStart >= 0 && greenEnd >= greenStart &&
-                        (greenStart..greenEnd).all { isGreen(closed[it].second) } &&
-                        candle.close < (greenStart..greenEnd).minOf { closed[it].second.low } ||
-                            (position >= 1 && isRed(closed[position - 1].second) &&
-                                candle.low < (greenStart..greenEnd).minOf { closed[it].second.low } &&
-                                candle.close >= (greenStart..greenEnd).minOf { closed[it].second.low })) {
-                        val pivot = (greenStart..greenEnd).maxByOrNull { closed[it].second.high }!!
-                        result += Step12Swing(closed[pivot].first, closed[pivot].second.high, true, "SEQUENTIAL")
-                        expectResistance = false
-                        groupStart = position
-                        groupEnd = position - 1
-                    } else if (position > 0 && isGreen(closed[position - 1].second) &&
-                        candle.close < closed[position - 1].second.low ||
-                            (position >= 1 && isRed(closed[position - 1].second) &&
-                                candle.low < closed[position - 1].second.low &&
-                                candle.close >= closed[position - 1].second.low)) {
-                        val pivot = closed[position - 1]
-                        result += Step12Swing(pivot.first, pivot.second.high, true, "SEQUENTIAL")
-                        expectResistance = false
-                        groupStart = position
-                        groupEnd = position - 1
-                    }
+                    result += Step12Swing(chosen.first, chosen.second.high, true, "SEQUENTIAL")
+                    expectResistance = false
+                    pivotGroupIndex += 1
+                } else {
+                    // No pivot is committed; allow the next green group to become
+                    // the new candidate while keeping the required R/S order.
+                    pivotGroupIndex += 2
                 }
             } else {
-                // Support is the exact inverse of Resistance.
-                if (isRed(candle)) {
-                    if (groupEnd < groupStart || !isRed(closed[groupEnd].second)) {
-                        groupStart = position
+                // Support is the exact inverse: red pivot group then green interaction group.
+                if (pivotGroup.green || !interactionGroup.green) {
+                    pivotGroupIndex++
+                    continue
+                }
+
+                val pivotHigh = pivotGroup.highestHigh.second.high
+                val pivotLow = pivotGroup.lowestLow.second.low
+                val interactionHigh = interactionGroup.members.maxOf { it.second.high }
+                val interactionClose = interactionGroup.last.close
+
+                // A green group must trade above the previous red group's High.
+                // It confirms if its final candle closes above that High OR back
+                // inside the previous red group's full range.
+                val confirmed = interactionHigh > pivotHigh && interactionClose >= pivotLow
+                if (confirmed) {
+                    // If the green group swept below the red group's Low, use
+                    // the green group's own lowest Low; otherwise retain red Low.
+                    val chosen = if (interactionGroup.members.minOf { it.second.low } < pivotLow) {
+                        interactionGroup.lowestLow
+                    } else {
+                        pivotGroup.lowestLow
                     }
-                    groupEnd = position
-                    val range = candle.high - candle.low
-                    val previousRange = if (position > 0)
-                        (closed[position - 1].second.high - closed[position - 1].second.low)
-                    else -1.0
-                    val next1 = closed.getOrNull(position + 1)?.second
-                    val next2 = closed.getOrNull(position + 2)?.second
-                    val largeTwoGreenInside = range > previousRange && next1 != null && next2 != null &&
-                        isGreen(next1) && isGreen(next2) &&
-                        next1.close >= candle.low && next1.close <= candle.high &&
-                        next2.close >= candle.low && next2.close <= candle.high
-                    if (largeTwoGreenInside) {
-                        result += Step12Swing(index, candle.low, false, "LARGE_CANDLE")
-                        expectResistance = true
-                        groupStart = position + 1
-                        groupEnd = position
-                        position++
-                        continue
-                    }
-                } else if (isGreen(candle)) {
-                    val redStart = if (groupEnd >= groupStart && isRed(closed[groupEnd].second))
-                        groupStart else position - 1
-                    val redEnd = if (groupEnd >= groupStart && isRed(closed[groupEnd].second))
-                        groupEnd else position - 1
-                    if (redStart >= 0 && redEnd >= redStart &&
-                        (redStart..redEnd).all { isRed(closed[it].second) } &&
-                        candle.close > (redStart..redEnd).maxOf { closed[it].second.high } ||
-                        (position >= 1 && isGreen(closed[position - 1].second) &&
-                            candle.high > (redStart..redEnd).maxOf { closed[it].second.high } &&
-                            candle.close <= (redStart..redEnd).maxOf { closed[it].second.high })) {
-                        val pivot = (redStart..redEnd).minByOrNull { closed[it].second.low }!!
-                        result += Step12Swing(closed[pivot].first, closed[pivot].second.low, false, "SEQUENTIAL")
-                        expectResistance = true
-                        groupStart = position
-                        groupEnd = position - 1
-                    } else if (position > 0 && isRed(closed[position - 1].second) &&
-                        candle.close > closed[position - 1].second.high ||
-                        (position >= 1 && isGreen(closed[position - 1].second) &&
-                            candle.high > closed[position - 1].second.high &&
-                            candle.close <= closed[position - 1].second.high)) {
-                        val pivot = closed[position - 1]
-                        result += Step12Swing(pivot.first, pivot.second.low, false, "SEQUENTIAL")
-                        expectResistance = true
-                        groupStart = position
-                        groupEnd = position - 1
-                    }
+                    result += Step12Swing(chosen.first, chosen.second.low, false, "SEQUENTIAL")
+                    expectResistance = true
+                    pivotGroupIndex += 1
+                } else {
+                    pivotGroupIndex += 2
                 }
             }
-            position++
         }
+
         return result.distinctBy { "${it.index}:${it.high}" }.sortedBy { it.index }
     }
 
