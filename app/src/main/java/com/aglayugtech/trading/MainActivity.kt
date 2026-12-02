@@ -2009,7 +2009,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
     var price by remember { mutableStateOf<Double?>(null) }
     var status by remember { mutableStateOf("Connecting…") }
     var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
-    // Only 1m and 5m are supported by this trading setup. Each timeframe
+    // Supported timeframes: 1m, 5m, 15m and 1h. Each timeframe
     // retains its own candle history and independent analysis/position state.
     val candleCache = remember { mutableStateMapOf<String, List<Candle>>() }
     // Rule 3 intrabar observations are stored separately from Rule 1 / Rule 2.
@@ -2197,7 +2197,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                 item {
                     Text("Timeframe")
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("1m", "5m").forEach {
+                        listOf("1m", "5m", "15m", "1h").forEach {
                             value ->
                             FilterChip(
                                 selected = tf == value,
