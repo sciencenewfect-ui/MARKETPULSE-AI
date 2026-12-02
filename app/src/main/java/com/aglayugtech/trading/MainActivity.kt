@@ -2989,16 +2989,13 @@ Text(
                     // Resistance -> Support -> Resistance -> Support.
                     // A same-side point cannot skip the opposite side's turn.
                     // The newest point remains pending until its opposite point confirms.
-                    val alternatingPoints = mutableListOf<StructurePlotPoint>()
-                    var expectResistance = true
-                    plottedPoints.sortedBy { it.index }.forEach { pivot ->
-                        if (pivot.high == expectResistance) {
-                            alternatingPoints += pivot
-                            expectResistance = !expectResistance
-                        }
-                    }
+                    // Plot every independently confirmed pivot. Do not apply a
+                    // second alternating-side filter here: that filter discarded
+                    // valid lower highs / higher lows and other same-side S/R points
+                    // already confirmed by the interaction rules. Trend labels and
+                    // trend classification remain calculated independently.
                     val committedPoints: List<StructurePlotPoint> =
-                        alternatingPoints
+                        plottedPoints.sortedBy { it.index }
                     val committedSupportPoints = committedPoints.filter { !it.high }
                     val committedResistancePoints = committedPoints.filter { it.high }
 
