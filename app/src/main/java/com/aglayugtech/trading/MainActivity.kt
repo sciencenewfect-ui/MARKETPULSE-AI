@@ -588,7 +588,10 @@ object MarketPulseStep12Engine {
         // Keep every confirmed pivot for live S/R. The alternating swing
         // sequence is a separate structure stream used only by trend logic.
         val confirmedPivots = confirmedRawSwings(candles)
-        val swings = toAlternatingSwings(confirmedPivots)
+        // The raw detector already emits the user's confirmed R/S sequence.
+        // Preserve every confirmed point for trend-shift comparisons; never
+        // collapse a lower high or higher low into an older extreme.
+        val swings = confirmedPivots.sortedBy { it.index }
         val highs = confirmedPivots.filter { it.high }
         val lows = confirmedPivots.filter { !it.high }
         if (highs.size < 2 || lows.size < 2) {
@@ -816,12 +819,11 @@ object MarketPulseStep12Engine {
             else -> "Not classified"
         }
 
-        // Chart S/R must follow the confirmed alternating structure stream,
-        // not every raw Rule 1 / Rule 2 candidate emitted during pattern scanning.
-        // Raw pivots remain available below for rule diagnostics, but they must
-        // not independently move the primary chart Support/Resistance lines.
-        val support = swings.lastOrNull { !it.high }?.price
-        val resistance = swings.lastOrNull { it.high }?.price
+        // Primary Support and Resistance are the newest independently
+        // confirmed levels on each side. A lower high / higher low is a real
+        // shift and must replace that side's previous level immediately.
+        val support = lows.lastOrNull()?.price
+        val resistance = highs.lastOrNull()?.price
 
         val dominant = when {
             pressure.first > pressure.second -> "BUYERS"
