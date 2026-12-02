@@ -2960,9 +2960,10 @@ Text(
                             )
                         }
 
-                    // A Support ring is committed only when the next Resistance
-                    // is confirmed; a Resistance ring waits for the next Support.
-                    // This preserves the user's pivot-to-next-opposite-pivot window.
+                    // Every point in this list has already been confirmed by the
+                    // candle-interaction detector. Do not discard the newest pivot:
+                    // its confirmation is complete even if the next opposite pivot
+                    // has not formed yet. Trend classification remains independent.
                     fun segmentPressure(start: Int, end: Int, buying: Boolean): Double {
                         val from = start.coerceIn(0, data.lastIndex)
                         val to = end.coerceIn(from, data.lastIndex)
@@ -2997,7 +2998,7 @@ Text(
                         }
                     }
                     val committedPoints: List<StructurePlotPoint> =
-                        alternatingPoints.dropLast(1)
+                        alternatingPoints
                     val committedSupportPoints = committedPoints.filter { !it.high }
                     val committedResistancePoints = committedPoints.filter { it.high }
 
