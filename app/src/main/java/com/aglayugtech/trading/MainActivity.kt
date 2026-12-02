@@ -2219,7 +2219,8 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                     CandlestickChart(
                         data = candles,
                         livePrice = price,
-                        analysis = effectiveReport
+                        analysis = effectiveReport,
+                        timeframe = tf
                     )
                 }
 
@@ -2317,7 +2318,8 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
 fun CandlestickChart(
     data: List<Candle>,
     livePrice: Double?,
-    analysis: Step12Analysis
+    analysis: Step12Analysis,
+    timeframe: String
 ) {
     val up = Color(0xFF089981)
     val down = Color(0xFFF23645)
@@ -2360,6 +2362,33 @@ fun CandlestickChart(
                 }
             ) {
                 Text("Reset")
+            }
+        }
+
+        if (selectedIndex in data.indices) {
+            val selectedCandle = data[selectedIndex]
+            val candleColorName = if (selectedCandle.close >= selectedCandle.open) "GREEN" else "RED"
+            val candleTimeText = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                .format(java.util.Date(selectedCandle.time))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF172438))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("CANDLE DETAILS • $timeframe", color = Color(0xFF55D6BE), style = MaterialTheme.typography.titleSmall)
+                    Text("Time: $candleTimeText", color = Color(0xFFE8EEF8))
+                    Text("Open: ${String.format(Locale.US, "%.8f", selectedCandle.open)}", color = Color(0xFFE8EEF8))
+                    Text("High: ${String.format(Locale.US, "%.8f", selectedCandle.high)}", color = Color(0xFFE8EEF8))
+                    Text("Low: ${String.format(Locale.US, "%.8f", selectedCandle.low)}", color = Color(0xFFE8EEF8))
+                    Text("Close: ${String.format(Locale.US, "%.8f", selectedCandle.close)}", color = Color(0xFFE8EEF8))
+                    Text(
+                        "Color: $candleColorName" + if (selectedCandle.isClosed) " • CLOSED" else " • LIVE (NOT CLOSED)",
+                        color = if (candleColorName == "GREEN") Color(0xFF55D6BE) else Color(0xFFF23645)
+                    )
+                }
             }
         }
 
