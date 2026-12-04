@@ -929,11 +929,14 @@ object MarketPulseStep12Engine {
      *  high/low even when it is less extreme than the previous one.
      */
     private fun confirmedRawSwings(candles: List<Candle>): List<Step12Swing> {
-        // LOCKED USER RULE:
-        // Confirmed pivots alternate continuously: Resistance -> Support -> Resistance -> Support.
-        // Only fully closed candles participate. Candle size is irrelevant: the same
-        // interaction rule applies to small, normal and large candles, including
-        // consecutive same-colour candle groups.
+        // User's alternating interaction rule:
+        // - Closed candles only; candle size never affects eligibility.
+        // - A green group followed by red interaction confirms Resistance.
+        // - A red group followed by green interaction confirms Support.
+        // - The first valid pair may be either type; after that, types alternate.
+        // - The same individual interaction candle must satisfy BOTH the sweep
+        //   and close-back/close-through conditions (do not combine conditions
+        //   from two different candles in one group).
         val closed = candles.mapIndexedNotNull { index, candle ->
             if (candle.isClosed) index to candle else null
         }
@@ -947,8 +950,6 @@ object MarketPulseStep12Engine {
                 get() = members.maxBy { it.second.high }
             val lowestLow: Pair<Int, Candle>
                 get() = members.minBy { it.second.low }
-            val last: Candle
-                get() = members.last().second
         }
 
         fun colour(candle: Candle): Boolean? = when {
@@ -957,8 +958,6 @@ object MarketPulseStep12Engine {
             else -> null
         }
 
-        // Consecutive green/red candles form one pivot or interaction group.
-        // Doji candles are ignored; they cannot independently confirm a pivot.
         val groups = mutableListOf<CandleGroup>()
         closed.forEach { item ->
             val green = colour(item.second) ?: return@forEach
@@ -972,79 +971,61 @@ object MarketPulseStep12Engine {
         if (groups.size < 2) return emptyList()
 
         val result = mutableListOf<Step12Swing>()
-        var expectResistance = true
-        var pivotGroupIndex = 0
+        var nextMustBeHigh: Boolean? = null
+        var groupIndex = 0
 
-        while (pivotGroupIndex < groups.lastIndex) {
-            val pivotGroup = groups[pivotGroupIndex]
-            val interactionGroup = groups[pivotGroupIndex + 1]
+        while (groupIndex < groups.lastIndex) {
+            val pivot = groups[groupIndex]
+            val interaction = groups[groupIndex + 1]
 
-            if (expectResistance) {
-                // Resistance setup: green pivot group followed by red interaction group.
-                if (!pivotGroup.green || interactionGroup.green) {
-                    pivotGroupIndex++
-                    continue
+            // Before the first valid pivot, accept either R or S. Once one
+            // confirms, enforce strict Resistance/Support alternation.
+            val isResistanceSetup = pivot.green && !interaction.green
+            val isSupportSetup = !pivot.green && interaction.green
+            if (!isResistanceSetup && !isSupportSetup) {
+                groupIndex++
+                continue
+            }
+            val isHigh = isResistanceSetup
+            if (nextMustBeHigh != null && isHigh != nextMustBeHigh) {
+                groupIndex++
+                continue
+            }
+
+            val pivotHigh = pivot.highestHigh.second.high
+            val pivotLow = pivot.lowestLow.second.low
+
+            if (isResistanceSetup) {
+                val confirmingCandle = interaction.members.firstOrNull { (_, candle) ->
+                    candle.low < pivotLow && candle.close <= pivotHigh
                 }
-
-                val pivotHigh = pivotGroup.highestHigh.second.high
-                val pivotLow = pivotGroup.lowestLow.second.low
-                val interactionLow = interactionGroup.members.minOf { it.second.low }
-                val interactionClose = interactionGroup.last.close
-
-                // A red group must trade below the previous green group's Low.
-                // It confirms if its final candle closes below that Low OR back
-                // inside the previous green group's full range.
-                val confirmed = interactionLow < pivotLow && interactionClose <= pivotHigh
-                if (confirmed) {
-                    // If the red group swept above the green group's High, use
-                    // the red group's own highest High; otherwise retain green High.
-                    val chosen = if (interactionGroup.members.maxOf { it.second.high } > pivotHigh) {
-                        interactionGroup.highestHigh
+                if (confirmingCandle != null) {
+                    val chosen = if (interaction.highestHigh.second.high > pivotHigh) {
+                        interaction.highestHigh
                     } else {
-                        pivotGroup.highestHigh
+                        pivot.highestHigh
                     }
                     result += Step12Swing(chosen.first, chosen.second.high, true, "SEQUENTIAL")
-                    expectResistance = false
-                    pivotGroupIndex += 1
-                } else {
-                    // This candidate failed, but do not jump over the next group:
-                    // it may contain the next valid pivot/interaction sequence.
-                    // Advancing one group preserves every later opportunity.
-                    pivotGroupIndex += 1
+                    nextMustBeHigh = false
                 }
             } else {
-                // Support is the exact inverse: red pivot group then green interaction group.
-                if (pivotGroup.green || !interactionGroup.green) {
-                    pivotGroupIndex++
-                    continue
+                val confirmingCandle = interaction.members.firstOrNull { (_, candle) ->
+                    candle.high > pivotHigh && candle.close >= pivotLow
                 }
-
-                val pivotHigh = pivotGroup.highestHigh.second.high
-                val pivotLow = pivotGroup.lowestLow.second.low
-                val interactionHigh = interactionGroup.members.maxOf { it.second.high }
-                val interactionClose = interactionGroup.last.close
-
-                // A green group must trade above the previous red group's High.
-                // It confirms if its final candle closes above that High OR back
-                // inside the previous red group's full range.
-                val confirmed = interactionHigh > pivotHigh && interactionClose >= pivotLow
-                if (confirmed) {
-                    // If the green group swept below the red group's Low, use
-                    // the green group's own lowest Low; otherwise retain red Low.
-                    val chosen = if (interactionGroup.members.minOf { it.second.low } < pivotLow) {
-                        interactionGroup.lowestLow
+                if (confirmingCandle != null) {
+                    val chosen = if (interaction.lowestLow.second.low < pivotLow) {
+                        interaction.lowestLow
                     } else {
-                        pivotGroup.lowestLow
+                        pivot.lowestLow
                     }
                     result += Step12Swing(chosen.first, chosen.second.low, false, "SEQUENTIAL")
-                    expectResistance = true
-                    pivotGroupIndex += 1
-                } else {
-                    // Failed support attempt: advance only one group so the next
-                    // red/green pair is still examined in chronological order.
-                    pivotGroupIndex += 1
+                    nextMustBeHigh = true
                 }
             }
+
+            // Advance one group, not two: the interaction group can itself be
+            // the next pivot group, preserving continuous alternating sequences.
+            groupIndex++
         }
 
         return result.distinctBy { "${it.index}:${it.high}" }.sortedBy { it.index }
