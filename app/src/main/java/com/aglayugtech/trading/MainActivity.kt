@@ -3216,6 +3216,12 @@ private fun TrendPressurePanel(
                     Text("CURRENT TIMEFRAME TREND", color = muted, style = MaterialTheme.typography.labelSmall)
                     Text(report.trend, color = trendColor, style = MaterialTheme.typography.headlineSmall)
                     Text(report.trendState, color = muted, style = MaterialTheme.typography.bodySmall)
+                    // Read-only diagnostics: expose the exact structure references
+                    // and pending opposite shifts used by the engine for this timeframe.
+                    Text("ENGINE STRUCTURE CHECK", color = accent, style = MaterialTheme.typography.labelSmall)
+                    Text("Reference High: ${report.debugReferenceHigh}  |  Reference Low: ${report.debugReferenceLow}", color = muted, style = MaterialTheme.typography.bodySmall)
+                    Text("Candidate High: ${report.debugCandidateHigh}  |  Candidate Low: ${report.debugCandidateLow}", color = muted, style = MaterialTheme.typography.bodySmall)
+                    Text("Reversal: ${report.debugReversalStatus}", color = Color(0xFFFFC16B), style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text("TREND ORIGIN PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
