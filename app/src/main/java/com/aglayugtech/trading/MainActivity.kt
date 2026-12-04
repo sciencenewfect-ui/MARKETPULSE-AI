@@ -704,10 +704,24 @@ object MarketPulseStep12Engine {
                 }
             }
 
+            // A continuation pivot can move either reference forward.
+            // Any pending opposite-shift candidate that occurred before the
+            // updated reference pair is stale and cannot complete a reversal.
+            val currentPairEnd = max(
+                referenceHigh?.index ?: lockedPairEnd,
+                referenceLow?.index ?: lockedPairEnd
+            )
+            if (candidateHigh?.index?.let { it <= currentPairEnd } == true) {
+                candidateHigh = null
+            }
+            if (candidateLow?.index?.let { it <= currentPairEnd } == true) {
+                candidateLow = null
+            }
+
             val nextHigh = candidateHigh
             val nextLow = candidateLow
             if (nextHigh == null || nextLow == null) continue
-            if (nextHigh.index <= lockedPairEnd || nextLow.index <= lockedPairEnd) continue
+            if (nextHigh.index <= currentPairEnd || nextLow.index <= currentPairEnd) continue
 
             val nextDirection = if (direction == "UPTREND") "DOWNTREND" else "UPTREND"
 
