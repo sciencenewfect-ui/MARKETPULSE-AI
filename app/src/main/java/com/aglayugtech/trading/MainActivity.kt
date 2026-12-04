@@ -671,56 +671,64 @@ object MarketPulseStep12Engine {
             val lockedPairEnd = max(baseHigh.index, baseLow.index)
             if (swing.index <= lockedPairEnd) continue
 
-            // Keep the latest confirmed candidate on each side. Either side
-            // may arrive first; no decision is made until both exist.
-            if (swing.high) candidateHigh = swing else candidateLow = swing
-            val nextHigh = candidateHigh ?: continue
-            val nextLow = candidateLow ?: continue
+            // Preserve the FIRST confirmed opposite-direction shift on each
+            // side. A later continuation pivot must never erase that pending
+            // LH/LL or HH/HL while we wait for the other side to confirm.
+            if (swing.high) {
+                if (direction == "UPTREND") {
+                    if (swing.price < baseHigh.price && candidateHigh == null) {
+                        candidateHigh = swing // first LH
+                    } else if (candidateHigh == null && swing.price > baseHigh.price) {
+                        referenceHigh = swing // confirmed HH continuation
+                    }
+                } else {
+                    if (swing.price > baseHigh.price && candidateHigh == null) {
+                        candidateHigh = swing // first HH
+                    } else if (candidateHigh == null && swing.price < baseHigh.price) {
+                        referenceHigh = swing // confirmed LH continuation
+                    }
+                }
+            } else {
+                if (direction == "UPTREND") {
+                    if (swing.price < baseLow.price && candidateLow == null) {
+                        candidateLow = swing // first LL
+                    } else if (candidateLow == null && swing.price > baseLow.price) {
+                        referenceLow = swing // confirmed HL continuation
+                    }
+                } else {
+                    if (swing.price > baseLow.price && candidateLow == null) {
+                        candidateLow = swing // first HL
+                    } else if (candidateLow == null && swing.price < baseLow.price) {
+                        referenceLow = swing // confirmed LL continuation
+                    }
+                }
+            }
+
+            val nextHigh = candidateHigh
+            val nextLow = candidateLow
+            if (nextHigh == null || nextLow == null) continue
             if (nextHigh.index <= lockedPairEnd || nextLow.index <= lockedPairEnd) continue
 
-            val hh = nextHigh.price > baseHigh.price
-            val lh = nextHigh.price < baseHigh.price
-            val hl = nextLow.price > baseLow.price
-            val ll = nextLow.price < baseLow.price
+            val nextDirection = if (direction == "UPTREND") "DOWNTREND" else "UPTREND"
 
-            val nextDirection = when (direction) {
-                "UPTREND" -> when {
-                    lh && ll -> "DOWNTREND"
-                    hh && hl -> "UPTREND"
-                    else -> ""
-                }
-                "DOWNTREND" -> when {
-                    hh && hl -> "UPTREND"
-                    lh && ll -> "DOWNTREND"
-                    else -> ""
-                }
-                else -> ""
+            // Both opposite shifts are now confirmed. Only now change trend,
+            // set its origin, and reset the pending candidates.
+            direction = nextDirection
+            val newOrigin = if (direction == "UPTREND") {
+                confirmedOriginExtreme(candles, baseLow.index, nextLow.index, findHigh = false)
+                    ?: listOf(baseLow, nextLow).minBy { it.price }
+            } else {
+                confirmedOriginExtreme(candles, baseHigh.index, nextHigh.index, findHigh = true)
+                    ?: listOf(baseHigh, nextHigh).maxBy { it.price }
             }
+            originIndex = newOrigin.index
+            originPrice = newOrigin.price
+            origins += TrendOrigin(direction, newOrigin.index, newOrigin.price)
 
-            if (nextDirection.isNotEmpty()) {
-                val reversed = nextDirection != direction
-                // Anchor only when direction reverses. The immutable origin is
-                // the actual lowest/highest closed-candle wick between the two
-                // confirmed support/resistance pivots completing the reversal.
-                // Continuation HL/LH pivots must not move this origin.
-                if (reversed) {
-                    direction = nextDirection
-                    val newOrigin = if (direction == "UPTREND") {
-                        confirmedOriginExtreme(candles, baseLow.index, nextLow.index, findHigh = false)
-                            ?: listOf(baseLow, nextLow).minBy { it.price }
-                    } else {
-                        confirmedOriginExtreme(candles, baseHigh.index, nextHigh.index, findHigh = true)
-                            ?: listOf(baseHigh, nextHigh).maxBy { it.price }
-                    }
-                    originIndex = newOrigin.index
-                    originPrice = newOrigin.price
-                    origins += TrendOrigin(direction, newOrigin.index, newOrigin.price)
-                }
-                referenceHigh = nextHigh
-                referenceLow = nextLow
-                candidateHigh = null
-                candidateLow = null
-            }
+            referenceHigh = nextHigh
+            referenceLow = nextLow
+            candidateHigh = null
+            candidateLow = null
         }
 
         // IMPORTANT:
