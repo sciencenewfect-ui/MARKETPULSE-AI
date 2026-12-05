@@ -2679,6 +2679,42 @@ fun CandlestickChart(
                     )
                 }
 
+                // Mark the confirmed origin of the currently active trend.
+                val activeTrend = analysis.trend.uppercase(Locale.US)
+                val originIndex = analysis.trendStartIndex
+                val originPrice = analysis.trendStartLevel
+                if (activeTrend in listOf("UPTREND", "DOWNTREND") &&
+                    originIndex != null && originPrice != null
+                ) {
+                    val firstVisibleGlobal = data.size - visibleCandles.size
+                    val localOriginIndex = originIndex - firstVisibleGlobal
+                    if (localOriginIndex in visibleCandles.indices) {
+                        val originX = xFor(localOriginIndex)
+                        val originY = yFor(originPrice)
+                        val trendColor = if (activeTrend == "UPTREND") up else down
+                        drawLine(
+                            trendColor.copy(alpha = 0.9f),
+                            Offset(originX, top),
+                            Offset(originX, bottom),
+                            1.8.dp.toPx()
+                        )
+                        drawCircle(trendColor, radius = 6.dp.toPx(), center = Offset(originX, originY))
+                        val markerPaint = android.graphics.Paint().apply {
+                            color = trendColor.toArgb()
+                            textSize = 11.dp.toPx()
+                            isAntiAlias = true
+                            isFakeBoldText = true
+                            setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(
+                            "$activeTrend START",
+                            (originX + 5.dp.toPx()).coerceAtMost(right - 90.dp.toPx()),
+                            (top + 15.dp.toPx()),
+                            markerPaint
+                        )
+                    }
+                }
+
                 val current = livePrice ?: visibleCandles.last().close
                 val currentY = yFor(current)
 
@@ -2908,6 +2944,20 @@ private fun StructureLineChart(
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val trendName = when (analysis.trend.uppercase(Locale.US)) {
+                "UPTREND" -> "UP TREND"
+                "DOWNTREND" -> "DOWN TREND"
+                else -> "TREND WAITING"
+            }
+            val trendColor = if (analysis.trend.equals("UPTREND", true)) supportColor else resistanceColor
+            val originDescription = analysis.trendStartLevel?.let {
+                "Origin: ${String.format(Locale.US, "%.2f", it)}"
+            } ?: "Origin: waiting for confirmation"
+            Text(
+                "$trendName  •  $originDescription",
+                color = trendColor,
+                style = MaterialTheme.typography.labelMedium
+            )
             Text("CONNECTED SWING STRUCTURE • HIGH ↔ LOW", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
             if (visibleData.size < 2) {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
@@ -2945,6 +2995,27 @@ private fun StructureLineChart(
                             bottom - yFraction.coerceIn(0f, 1f) * height
                         )
                     }
+                    // Active trend origin is marked on the structure chart as well.
+                    val activeOriginIndex = analysis.trendStartIndex
+                    val activeOriginPrice = analysis.trendStartLevel
+                    if (activeOriginIndex != null && activeOriginPrice != null &&
+                        activeOriginIndex in visibleStart until data.size
+                    ) {
+                        val originPoint = point(SwingPoint(
+                            activeOriginIndex,
+                            activeOriginPrice,
+                            high = analysis.trend.equals("DOWNTREND", true)
+                        ))
+                        val originColor = if (analysis.trend.equals("UPTREND", true)) supportColor else resistanceColor
+                        drawLine(
+                            originColor.copy(alpha = 0.85f),
+                            Offset(originPoint.x, top),
+                            Offset(originPoint.x, bottom),
+                            1.6.dp.toPx()
+                        )
+                        drawCircle(originColor, radius = 7.dp.toPx(), center = originPoint)
+                    }
+
                     // One connected zigzag line joins each confirmed High/Low
                     // in chronological order, rather than joining like-types.
                     visiblePoints.zipWithNext().forEach { (first, second) ->
