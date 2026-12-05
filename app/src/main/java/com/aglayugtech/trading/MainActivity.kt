@@ -2972,11 +2972,19 @@ private fun StructureLineChart(
                 }
             } else {
                 val currentMarketPrice = livePrice ?: data.lastOrNull()?.close
-                val prices = visibleData.flatMap { listOf(it.low, it.high) } +
-                    visiblePoints.map { it.price } + listOfNotNull(currentMarketPrice)
-                val low = prices.minOrNull() ?: visibleData.minOf { it.low }
-                val high = prices.maxOrNull() ?: visibleData.maxOf { it.high }
-                val range = (high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))
+                // Scale the structure by its own confirmed pivot levels, not by
+                // every candle wick in the entire loaded history. Otherwise one
+                // distant historical extreme compresses all recent pivots into
+                // a thin horizontal strip. Include live price for the moving tip.
+                val structurePrices = visiblePoints.map { it.price } +
+                    listOfNotNull(currentMarketPrice) +
+                    listOfNotNull(analysis.trendStartLevel)
+                val low = structurePrices.minOrNull() ?: visibleData.minOf { it.low }
+                val high = structurePrices.maxOrNull() ?: visibleData.maxOf { it.high }
+                val padding = ((high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))) * 0.12
+                val chartLow = low - padding
+                val chartHigh = high + padding
+                val range = (chartHigh - chartLow).coerceAtLeast(max(abs(chartHigh) * 0.000001, 0.0000001))
 
                 // Give every candle/pivot its own horizontal space. The chart can
                 // be swiped sideways to inspect older history instead of squeezing
@@ -3015,7 +3023,7 @@ private fun StructureLineChart(
                     fun point(swing: SwingPoint): Offset {
                         val xFraction = (swing.index - visibleStart).toFloat() /
                             (visibleData.size - 1).coerceAtLeast(1)
-                        val yFraction = ((swing.price - low) / range).toFloat()
+                        val yFraction = ((swing.price - chartLow) / range).toFloat()
                         return Offset(
                             left + xFraction.coerceIn(0f, 1f) * width,
                             bottom - yFraction.coerceIn(0f, 1f) * height
@@ -3054,7 +3062,7 @@ private fun StructureLineChart(
                     if (lastConfirmed != null && currentMarketPrice != null) {
                         val liveEndpoint = Offset(
                             right,
-                            bottom - ((currentMarketPrice - low) / range).toFloat()
+                            bottom - ((currentMarketPrice - chartLow) / range).toFloat()
                                 .coerceIn(0f, 1f) * height
                         )
                         drawLine(
