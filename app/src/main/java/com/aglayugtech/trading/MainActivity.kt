@@ -979,11 +979,26 @@ object MarketPulseStep12Engine {
         return Triple(buyingAverage, sellingAverage, count)
     }
 
-    // The chart's main swing path uses the same alternating, structure-confirmed
-    // pivots as the trend engine. Raw Rule 1 / Rule 2 pivots remain available
-    // internally for independent rule diagnostics and level confirmation.
-    internal fun confirmedSwingsForChart(candles: List<Candle>): List<Step12Swing> =
-        confirmedRawSwings(candles)
+    // Chart-only swing markers: show every locally confirmed wick high/low.
+    // A pivot is visible only after RIGHT_BARS fully closed candles exist to
+    // its right. This does not change the trading trend/S/R confirmation engine.
+    internal fun confirmedSwingsForChart(candles: List<Candle>): List<Step12Swing> {
+        if (candles.size < LEFT_BARS + RIGHT_BARS + 1) return emptyList()
+        val result = mutableListOf<Step12Swing>()
+        for (index in LEFT_BARS until candles.size - RIGHT_BARS) {
+            val pivot = candles[index]
+            if (!pivot.isClosed) continue
+            val left = (index - LEFT_BARS until index).map { candles[it] }
+            val right = (index + 1..index + RIGHT_BARS).map { candles[it] }
+            val confirmedHigh = left.all { pivot.high > it.high } &&
+                right.all { pivot.high > it.high && it.isClosed }
+            val confirmedLow = left.all { pivot.low < it.low } &&
+                right.all { pivot.low < it.low && it.isClosed }
+            if (confirmedHigh) result += Step12Swing(index, pivot.high, true, "CHART_SWING")
+            if (confirmedLow) result += Step12Swing(index, pivot.low, false, "CHART_SWING")
+        }
+        return result.sortedWith(compareBy<Step12Swing> { it.index }.thenBy { if (it.high) 1 else 0 })
+    }
 
     private fun confirmedSwings(candles: List<Candle>): List<Step12Swing> =
         toAlternatingSwings(confirmedRawSwings(candles))
