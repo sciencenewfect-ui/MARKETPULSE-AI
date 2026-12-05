@@ -2910,47 +2910,39 @@ private fun StructureLineChart(
 
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
 
-    val candidates = buildList {
-        MarketPulseStep12Engine.confirmedSwingsForChart(data).forEach {
-            add(SwingPoint(it.index, it.price, it.high))
-        }
-        rule3Swings.forEach { swing ->
-            val index = data.indexOfFirst { it.time == swing.candleTime }
-            if (index >= 0) add(SwingPoint(index, swing.price, swing.high))
-        }
-        analysis.historicalOrigins.forEach { origin ->
-            add(SwingPoint(
-                origin.candleIndex,
-                origin.price,
-                high = origin.direction == "DOWNTREND"
-            ))
-        }
-        if (analysis.historicalOrigins.isEmpty() &&
-            analysis.trendStartIndex != null && analysis.trendStartLevel != null
-        ) {
-            add(SwingPoint(
-                analysis.trendStartIndex,
-                analysis.trendStartLevel,
-                high = analysis.trend == "DOWNTREND"
-            ))
-        }
-    }.filter { it.index in data.indices }
-        .distinctBy { Triple(it.index, it.high, it.price) }
-        .sortedWith(compareBy<SwingPoint> { it.index }.thenBy { if (it.high) 1 else 0 })
+    // The structure chart uses one canonical source of confirmed candle
+    // pivots. Do not mix Rule 3 events or trend-origin markers into this
+    // sequence: those are separate signals and can create duplicate or
+    // out-of-order Support/Resistance dots.
+    val rawPivots = MarketPulseStep12Engine.confirmedSwingsForChart(data)
+        .filter { it.index in data.indices }
+        .sortedWith(compareBy<Step12Swing> { it.index }.thenBy { if (it.high) 1 else 0 })
 
-    // Display EVERY confirmed High and Low in chronological order.
-    // Do not require a lower high / higher low price relationship here:
-    // those comparisons belong to trend/reversal analysis, not chart visibility.
-    // Keep consecutive same-side pivots too; each confirmed event remains visible.
-    val structurePoints = candidates.sortedWith(
-        compareBy<SwingPoint> { it.index }.thenBy { if (it.high) 1 else 0 }
-    )
+    // Keep the most extreme pivot when several consecutive pivots have the
+    // same side. The displayed structure must alternate Low -> High -> Low
+    // or High -> Low -> High, with each retained point connected in time.
+    val alternatingPivots = mutableListOf<Step12Swing>()
+    rawPivots.forEach { candidate ->
+        val previous = alternatingPivots.lastOrNull()
+        if (previous == null || previous.high != candidate.high) {
+            alternatingPivots += candidate
+        } else {
+            val replace = if (candidate.high) {
+                candidate.price > previous.price
+            } else {
+                candidate.price < previous.price
+            }
+            if (replace) alternatingPivots[alternatingPivots.lastIndex] = candidate
+        }
+    }
+    val visiblePoints = alternatingPivots.map {
+        SwingPoint(it.index, it.price, it.high)
+    }
 
     // Keep the full candle window and every confirmed structure point visible.
     // Do not silently discard earlier Support/Resistance pivots after 120 candles.
     val visibleStart = 0
     val visibleData = data
-    val visiblePoints = structurePoints.filter { it.index in data.indices }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
