@@ -2843,69 +2843,77 @@ private fun StructureLineChart(
     val grid = Color(0xFF344054)
     val supportColor = Color(0xFF55D6BE)
     val resistanceColor = Color(0xFFFFC16B)
+    val structureColor = Color(0xFFB66BFF)
 
-    data class SwingPoint(val index: Int, val price: Double)
+    data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
 
-    val allConfirmedSwings = MarketPulseStep12Engine.confirmedSwingsForChart(data)
-        .map { SwingPoint(it.index, it.price) } +
-        rule3Swings.mapNotNull { swing ->
+    val candidates = buildList {
+        MarketPulseStep12Engine.confirmedSwingsForChart(data).forEach {
+            add(SwingPoint(it.index, it.price, it.high))
+        }
+        rule3Swings.forEach { swing ->
             val index = data.indexOfFirst { it.time == swing.candleTime }
-            if (index >= 0) SwingPoint(index, swing.price) else null
+            if (index >= 0) add(SwingPoint(index, swing.price, swing.high))
         }
+        analysis.historicalOrigins.forEach { origin ->
+            add(SwingPoint(
+                origin.candleIndex,
+                origin.price,
+                high = origin.direction == "DOWNTREND"
+            ))
+        }
+        if (analysis.historicalOrigins.isEmpty() &&
+            analysis.trendStartIndex != null && analysis.trendStartLevel != null
+        ) {
+            add(SwingPoint(
+                analysis.trendStartIndex,
+                analysis.trendStartLevel,
+                high = analysis.trend == "DOWNTREND"
+            ))
+        }
+    }.filter { it.index in data.indices }
+        .distinctBy { Triple(it.index, it.high, it.price) }
+        .sortedWith(compareBy<SwingPoint> { it.index }.thenBy { if (it.high) 1 else 0 })
 
-    val supportPoints = allConfirmedSwings
-        .filterIndexed { index, _ ->
-            val base = MarketPulseStep12Engine.confirmedSwingsForChart(data)
-            index < base.size
+    // Keep a single alternating sequence: Low -> High -> Low -> High,
+    // or High -> Low -> High -> Low. If consecutive candidates are the
+    // same type, retain the more extreme confirmed point instead of drawing
+    // a same-side connection.
+    val structurePoints = mutableListOf<SwingPoint>()
+    candidates.forEach { candidate ->
+        val previous = structurePoints.lastOrNull()
+        if (previous == null) {
+            structurePoints += candidate
+        } else if (previous.high == candidate.high) {
+            val moreExtreme = if (candidate.high) candidate.price > previous.price
+                else candidate.price < previous.price
+            if (moreExtreme || candidate.index > previous.index) {
+                structurePoints[structurePoints.lastIndex] = candidate
+            }
+        } else if (candidate.index > previous.index) {
+            structurePoints += candidate
         }
-        .filter { point ->
-            val candle = data.getOrNull(point.index)
-            candle != null && abs(candle.low - point.price) <= abs(candle.high - point.price)
-        }
-        .distinctBy { it.index to it.price }
-        .sortedBy { it.index }
-        .toMutableList()
-
-    val resistancePoints = allConfirmedSwings
-        .filter { point ->
-            val candle = data.getOrNull(point.index)
-            candle != null && abs(candle.high - point.price) < abs(candle.low - point.price)
-        }
-        .distinctBy { it.index to it.price }
-        .sortedBy { it.index }
-        .toMutableList()
-
-    // Add the confirmed trend-origin level to its matching side only.
-    analysis.historicalOrigins.forEach { origin ->
-        val point = SwingPoint(origin.candleIndex, origin.price)
-        when (origin.direction) {
-            "UPTREND" -> supportPoints.add(point)
-            "DOWNTREND" -> resistancePoints.add(point)
-        }
-    }
-    if (analysis.historicalOrigins.isEmpty() && analysis.trendStartIndex != null && analysis.trendStartLevel != null) {
-        val origin = SwingPoint(analysis.trendStartIndex, analysis.trendStartLevel)
-        if (analysis.trend == "UPTREND") supportPoints.add(origin)
-        if (analysis.trend == "DOWNTREND") resistancePoints.add(origin)
     }
 
     val visibleStart = (data.size - 120).coerceAtLeast(0)
     val visibleData = data.drop(visibleStart)
-    val visibleSupport = supportPoints.filter { it.index in visibleStart until data.size }.distinctBy { it.index to it.price }.sortedBy { it.index }
-    val visibleResistance = resistancePoints.filter { it.index in visibleStart until data.size }.distinctBy { it.index to it.price }.sortedBy { it.index }
+    val visiblePoints = structurePoints.filter { it.index in visibleStart until data.size }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("HIGH → RESISTANCE  •  LOW → SUPPORT", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
+            Text("CONNECTED SWING STRUCTURE • HIGH ↔ LOW", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
             if (visibleData.size < 2) {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                     Text("Waiting for price data…", color = Color(0xFF9AA9BF))
                 }
+            } else if (visiblePoints.size < 2) {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    Text("Waiting for two alternating confirmed High/Low points…", color = Color(0xFF9AA9BF))
+                }
             } else {
-                val allPrices = visibleData.flatMap { listOf(it.low, it.high) } +
-                    visibleSupport.map { it.price } + visibleResistance.map { it.price }
-                val low = allPrices.minOrNull() ?: visibleData.minOf { it.low }
-                val high = allPrices.maxOrNull() ?: visibleData.maxOf { it.high }
+                val prices = visibleData.flatMap { listOf(it.low, it.high) } + visiblePoints.map { it.price }
+                val low = prices.minOrNull() ?: visibleData.minOf { it.low }
+                val high = prices.maxOrNull() ?: visibleData.maxOf { it.high }
                 val range = (high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))
 
                 Canvas(Modifier.fillMaxWidth().height(250.dp)) {
@@ -2928,21 +2936,25 @@ private fun StructureLineChart(
                             bottom - yFraction.coerceIn(0f, 1f) * height
                         )
                     }
-                    visibleResistance.zipWithNext().forEach { (a, b) ->
-                        drawLine(resistanceColor, point(a), point(b), 3.dp.toPx())
+                    // One connected zigzag line joins each confirmed High/Low
+                    // in chronological order, rather than joining like-types.
+                    visiblePoints.zipWithNext().forEach { (first, second) ->
+                        drawLine(structureColor, point(first), point(second), 3.dp.toPx())
                     }
-                    visibleSupport.zipWithNext().forEach { (a, b) ->
-                        drawLine(supportColor, point(a), point(b), 3.dp.toPx())
+                    visiblePoints.forEach { swing ->
+                        drawCircle(
+                            if (swing.high) resistanceColor else supportColor,
+                            radius = 5.dp.toPx(),
+                            center = point(swing)
+                        )
                     }
-                    visibleResistance.forEach { drawCircle(resistanceColor, 4.dp.toPx(), point(it)) }
-                    visibleSupport.forEach { drawCircle(supportColor, 4.dp.toPx(), point(it)) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("● RESISTANCE (High)", color = resistanceColor, style = MaterialTheme.typography.labelSmall)
                     Text("● SUPPORT (Low)", color = supportColor, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Separate confirmed High-to-High and Low-to-Low structures",
+                    "Alternating confirmed High ↔ Low connected structure",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
