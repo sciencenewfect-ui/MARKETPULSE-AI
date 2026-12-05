@@ -2935,14 +2935,14 @@ private fun StructureLineChart(
             if (replace) alternatingPivots[alternatingPivots.lastIndex] = candidate
         }
     }
-    val visiblePoints = alternatingPivots.map {
-        SwingPoint(it.index, it.price, it.high)
-    }
-
-    // Keep the full candle window and every confirmed structure point visible.
-    // Do not silently discard earlier Support/Resistance pivots after 120 candles.
-    val visibleStart = 0
-    val visibleData = data
+    // Restore the original compact chart window: show only the latest
+    // 120 candles and the confirmed pivots inside that window. Older market
+    // history remains in engine data but is not compressed onto this screen.
+    val visibleStart = (data.size - 120).coerceAtLeast(0)
+    val visibleData = data.drop(visibleStart)
+    val visiblePoints = alternatingPivots
+        .filter { it.index in visibleStart until data.size }
+        .map { SwingPoint(it.index, it.price, it.high) }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3065,7 +3065,7 @@ private fun StructureLineChart(
                     Text("● SUPPORT (Low)", color = supportColor, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Full loaded history • Confirmed High/Low pivots + live price extension",
+                    "Recent 120 candles • Confirmed High/Low pivots + live price extension",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
