@@ -340,92 +340,119 @@ private fun confirmedRule3InteractionSwings(
     paths: List<Rule3PricePath>,
     trend: String
 ): List<Rule3ConfirmedSwing> {
+    // Rule 3 is an OHLC, candle-close rule. It deliberately does not depend on
+    // the live trade socket: a completed candle's High/Low proves the trade
+    // through a level, and its Close confirms the sequence.
     if (trend != "UPTREND" && trend != "DOWNTREND") return emptyList()
-    val pathByTime = paths.associateBy { it.candleTime }
-    // Rule 3 starts only from an already confirmed pivot candle. Its own logic
-    // remains separate and never changes how that original pivot was confirmed.
-    val confirmedBasePivots = MarketPulseStep12Engine.confirmedSwingsForChart(candles)
-    val closed = candles.mapIndexedNotNull { index, candle ->
-        if (candle.isClosed) index to candle else null
+
+    data class Group(val green: Boolean, val members: List<Pair<Int, Candle>>) {
+        val high: Pair<Int, Candle> get() = members.maxBy { it.second.high }
+        val low: Pair<Int, Candle> get() = members.minBy { it.second.low }
+        val firstIndex: Int get() = members.first().first
+        val lastIndex: Int get() = members.last().first
     }
-    val result = mutableListOf<Rule3ConfirmedSwing>()
 
-    fun firstIndex(sequence: List<Double>, predicate: (Double) -> Boolean): Int =
-        sequence.indexOfFirst(predicate)
+    val closed = candles.mapIndexedNotNull { index, candle ->
+        if (!candle.isClosed || candle.close == candle.open) null else index to candle
+    }
+    if (closed.size < 3) return emptyList()
 
-    for (position in 1 until closed.size) {
-        val interaction = closed[position].second
-        val (pivotIndex, pivot) = closed[position - 1]
-        val requiredPivotSideIsHigh = trend == "UPTREND"
-        if (confirmedBasePivots.none { it.index == pivotIndex && it.high == requiredPivotSideIsHigh }) continue
-        val path = pathByTime[interaction.time] ?: continue
-        val prices = path.priceSequence
-        val firstTradeTime = path.tradeTimes.firstOrNull() ?: continue
-        // The trade socket must have been connected before the candle opened;
-        // reconnecting mid-candle invalidates that candle's path for Rule 3.
-        if (path.streamConnectedAt > interaction.time || firstTradeTime < interaction.time) continue
-        if (prices.size < 2) continue
-
-        if (trend == "UPTREND") {
-            if (pivot.close <= pivot.open || interaction.close >= interaction.open) continue
-            val firstAbove = firstIndex(prices) { it > pivot.high }
-            val firstBelow = firstIndex(prices) { it < pivot.low }
-            val directDownThreshold = if (pivot.low < pivot.open) pivot.low else pivot.open
-            val firstBelowOpenOrWick = firstIndex(prices) { it < directDownThreshold }
-            val insidePivotBody = interaction.close >= pivot.open && interaction.close <= pivot.close
-
-            // Red interaction candle sweeps above the green pivot high and then
-            // closes red: its actual upper wick is the Rule 3 Resistance.
-            if (firstAbove >= 0 && interaction.close < interaction.open &&
-                interaction.close < pivot.high) {
-                result += Rule3ConfirmedSwing(interaction.time, interaction.high, true)
-            }
-            // Red candle trades below the green pivot low and closes inside the
-            // green body or below its low: its actual lower wick is Support.
-            if (firstBelow >= 0 && prices.first() >= directDownThreshold &&
-                (firstAbove < 0 || firstAbove < firstBelow) &&
-                (insidePivotBody || interaction.close < pivot.low)) {
-                result += Rule3ConfirmedSwing(interaction.time, interaction.low, false)
-            }
-            // Direct downside rejection: the green pivot's close becomes Resistance.
-            if (prices.first() < directDownThreshold && firstBelowOpenOrWick == 0 &&
-                interaction.close < interaction.open) {
-                result += Rule3ConfirmedSwing(pivot.time, pivot.close, true)
-            }
+    val groups = mutableListOf<Group>()
+    closed.forEach { item ->
+        val green = item.second.close > item.second.open
+        val previous = groups.lastOrNull()
+        if (previous != null && previous.green == green) {
+            groups[groups.lastIndex] = previous.copy(members = previous.members + item)
         } else {
-            if (pivot.close >= pivot.open || interaction.close <= interaction.open) continue
-            val firstBelow = firstIndex(prices) { it < pivot.low }
-            val firstAbove = firstIndex(prices) { it > pivot.high }
-            val directUpThreshold = if (pivot.high > pivot.open) pivot.high else pivot.open
-            val firstAboveOpenOrWick = firstIndex(prices) { it > directUpThreshold }
-            val bodyLow = pivot.close
-            val bodyHigh = pivot.open
-            val insidePivotBody = interaction.close >= bodyLow && interaction.close <= bodyHigh
-
-            // Green interaction candle sweeps below the red pivot low and then
-            // closes green: its actual lower wick is the Rule 3 Support.
-            if (firstBelow >= 0 && interaction.close > interaction.open &&
-                interaction.close > pivot.low) {
-                result += Rule3ConfirmedSwing(interaction.time, interaction.low, false)
-            }
-            // Green candle trades above the red pivot high and closes in its body
-            // or above its high: its actual upper wick is Resistance.
-            if (firstAbove >= 0 && prices.first() <= directUpThreshold &&
-                (firstBelow < 0 || firstBelow < firstAbove) &&
-                (insidePivotBody || interaction.close > pivot.high)) {
-                result += Rule3ConfirmedSwing(interaction.time, interaction.high, true)
-            }
-            // Direct upside rejection: the red pivot's close becomes Support.
-            if (prices.first() > directUpThreshold && firstAboveOpenOrWick == 0 &&
-                interaction.close > interaction.open) {
-                result += Rule3ConfirmedSwing(pivot.time, pivot.close, false)
-            }
+            groups += Group(green, listOf(item))
         }
     }
+    if (groups.size < 3) return emptyList()
+
+    val basePivots = MarketPulseStep12Engine.confirmedSwingsForChart(candles)
+    val requiredBaseHigh = trend == "DOWNTREND"
+    val result = mutableListOf<Rule3ConfirmedSwing>()
+    val consumed = mutableSetOf<Int>()
+
+    // Each Rule 3 sequence starts only after a previously confirmed opposite
+    // pivot. In an uptrend: Support -> Green group -> engulfing Red group
+    // -> recovery Green group. Downtrend is the exact inverse.
+    for (base in basePivots.sortedBy { it.index }) {
+        if (base.high != requiredBaseHigh || base.index in consumed) continue
+        val startGroup = groups.indexOfFirst { it.lastIndex > base.index }
+        if (startGroup < 0) continue
+
+        if (trend == "UPTREND") {
+            if (base.high) continue
+            val greenIndex = (startGroup until groups.size).firstOrNull { groups[it].green } ?: continue
+            val green = groups[greenIndex]
+            val redIndex = (greenIndex + 1 until groups.size).firstOrNull { !groups[it].green } ?: continue
+            val red = groups[redIndex]
+
+            val greenHigh = green.high.second.high
+            val greenLow = green.low.second.low
+            val redHigh = red.high.second.high
+            val redLow = red.low.second.low
+            val redClosesBelowGreen = red.members.any { it.second.close < greenLow }
+            val redEngulfsAndBreaks = redHigh >= greenHigh &&
+                redLow <= greenLow && (redLow < greenLow || redClosesBelowGreen)
+            if (!redEngulfsAndBreaks) continue
+
+            // Resistance is the Green group's highest wick, confirmed only
+            // when the entire following Red group has closed.
+            result += Rule3ConfirmedSwing(green.high.second.time, greenHigh, true)
+
+            val recoveryIndex = (redIndex + 1 until groups.size).firstOrNull { groups[it].green } ?: continue
+            val recovery = groups[recoveryIndex]
+            val redGroupLow = red.low.second.low
+            val confirmingGreen = recovery.members.firstOrNull { it.second.low < redGroupLow }
+                ?: continue
+            // Support is the recovery Green group's lowest lower wick. The
+            // confirmation candle/group is fully closed before this is emitted.
+            result += Rule3ConfirmedSwing(
+                recovery.low.second.time,
+                recovery.low.second.low,
+                false
+            )
+            consumed += base.index
+        } else {
+            if (!base.high) continue
+            val redIndex = (startGroup until groups.size).firstOrNull { !groups[it].green } ?: continue
+            val red = groups[redIndex]
+            val greenIndex = (redIndex + 1 until groups.size).firstOrNull { groups[it].green } ?: continue
+            val green = groups[greenIndex]
+
+            val redHigh = red.high.second.high
+            val redLow = red.low.second.low
+            val greenHigh = green.high.second.high
+            val greenLow = green.low.second.low
+            val greenClosesAboveRed = green.members.any { it.second.close > redHigh }
+            val greenEngulfsAndBreaks = greenHigh >= redHigh &&
+                greenLow <= redLow && (greenHigh > redHigh || greenClosesAboveRed)
+            if (!greenEngulfsAndBreaks) continue
+
+            // Support is the Red group's lowest wick after the full Green
+            // engulfing group closes.
+            result += Rule3ConfirmedSwing(red.low.second.time, redLow, false)
+
+            val continuationIndex = (greenIndex + 1 until groups.size).firstOrNull { !groups[it].green } ?: continue
+            val continuation = groups[continuationIndex]
+            val greenGroupHigh = green.high.second.high
+            val confirmingRed = continuation.members.firstOrNull { it.second.high > greenGroupHigh }
+                ?: continue
+            // Resistance is the continuation Red group's highest upper wick.
+            result += Rule3ConfirmedSwing(
+                continuation.high.second.time,
+                continuation.high.second.high,
+                true
+            )
+            consumed += base.index
+        }
+    }
+
     return result.distinctBy { Triple(it.candleTime, it.high, it.price) }
         .sortedBy { it.candleTime }
 }
-
 
 /**
  * Automatic descending-triangle detector.
