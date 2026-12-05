@@ -2446,23 +2446,10 @@ fun CandlestickChart(
             val displayCount = (visibleCount / xZoom).toInt().coerceIn(30, 1000)
             val visibleCandles = data.takeLast(displayCount)
 
-            val activeTrendOrigin = analysis.historicalOrigins.lastOrNull()
-            val visibleStartIndex = data.size - visibleCandles.size
-            val historicalOrigins = analysis.historicalOrigins
-                .filter { it.candleIndex >= visibleStartIndex }
-            // Keep trend origins for historical context and include the latest
-            // confirmed wick pivot that drives the bright, moving structure line.
-            val structuralPrices = historicalOrigins.map { it.price } +
-                listOfNotNull(
-                    activeTrendOrigin?.price,
-                    analysis.latestConfirmedSwingLevel,
-                    analysis.supportLevel,
-                    analysis.resistanceLevel
-                )
             val candleMin = visibleCandles.minOf { it.low }
             val candleMax = visibleCandles.maxOf { it.high }
-            val rawMin = min(candleMin, structuralPrices.minOrNull() ?: candleMin)
-            val rawMax = max(candleMax, structuralPrices.maxOrNull() ?: candleMax)
+            val rawMin = candleMin
+            val rawMax = candleMax)
             val rawRange = (rawMax - rawMin).coerceAtLeast(1.0)
             val minPrice = rawMin - rawRange * 0.05
             val maxPrice = rawMax + rawRange * 0.05
@@ -2682,47 +2669,6 @@ fun CandlestickChart(
                     )
                 }
 
-                // Historical trend origins remain faint and are never deleted.
-                // The bright yellow line follows the latest confirmed swing wick
-                // (Low -> exact low wick, High -> exact high wick), independently
-                // of the immutable origin used by the trend/pressure calculation.
-                historicalOrigins.forEach { oldOrigin ->
-                    val oldY = yFor(oldOrigin.price)
-                    if (oldY in top..bottom) {
-                        drawLine(
-                            Color(0xFFFFC16B).copy(alpha = 0.28f),
-                            Offset(left, oldY),
-                            Offset(right, oldY),
-                            1.2.dp.toPx()
-                        )
-                    }
-                }
-
-                // Special immutable origin marker: green for a new Uptrend's
-                // actual bottom, red for a new Downtrend's actual top.
-                analysis.trendStartLevel?.let { trendLevel ->
-                    val trendY = yFor(trendLevel)
-                    if (trendY in top..bottom) {
-                        val originColor = if (analysis.trend == "UPTREND") Color(0xFF35D07F) else Color(0xFFFF4D5A)
-                        drawLine(originColor, Offset(left, trendY), Offset(right, trendY), 2.4.dp.toPx())
-                        val originLocalIndex = (analysis.trendStartIndex ?: -1) - visibleStartIndex
-                        if (originLocalIndex in visibleCandles.indices) {
-                            drawCircle(originColor, radius = 9.dp.toPx(), center = Offset(xFor(originLocalIndex), trendY), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.8.dp.toPx()))
-                        }
-                        val trendPaint = android.graphics.Paint().apply {
-                            color = if (analysis.trend == "UPTREND") android.graphics.Color.rgb(53, 208, 127) else android.graphics.Color.rgb(255, 77, 90)
-                            textSize = 10.dp.toPx()
-                            isAntiAlias = true
-                            isFakeBoldText = true
-                        }
-                        drawContext.canvas.nativeCanvas.drawText(
-                            "${analysis.trend} FROM ${String.format(Locale.US, "%.2f", trendLevel)}",
-                            left + 5.dp.toPx(),
-                            (trendY - 5.dp.toPx()).coerceAtLeast(top + trendPaint.textSize),
-                            trendPaint
-                        )
-                    }
-                }
                 val current = livePrice ?: visibleCandles.last().close
                 val currentY = yFor(current)
 
@@ -2836,366 +2782,42 @@ private fun StructureLineChart(
     analysis: Step12Analysis,
     rule3Swings: List<Rule3ConfirmedSwing>
 ) {
-    val triangle = remember(data) {
-        MarketPulseStep12Engine.detectDescendingTriangle(data)
-    }
     val background = Color(0xFF0E1726)
     val grid = Color(0xFF344054)
-    val swingLine = Color(0xFFB66CFF)
-    val highColor = Color(0xFFFFC16B)
-    val lowColor = Color(0xFF55D6BE)
-    val ringTransition = rememberInfiniteTransition(label = "pivot-ring-glow")
-    val ringPulse by ringTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(animation = tween(1300), repeatMode = RepeatMode.Reverse),
-        label = "pivot-ring-pulse"
-    )
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = background)
-    ) {
+    val line = Color(0xFF55D6BE)
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "CONFIRMED SWING STRUCTURE",
-                    color = Color(0xFFE8EEF8),
-                    style = MaterialTheme.typography.labelMedium
-                )
-                Surface(
-                    color = when (analysis.trend) {
-                        "UPTREND" -> lowColor.copy(alpha = 0.14f)
-                        "DOWNTREND" -> Color(0xFFFF7185).copy(alpha = 0.14f)
-                        else -> Color(0xFFFFC16B).copy(alpha = 0.14f)
-                    },
-                    shape = MaterialTheme.shapes.small
-                ) {
-                    Text(
-                        "TREND: ${analysis.trend}",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = when (analysis.trend) {
-                            "UPTREND" -> lowColor
-                            "DOWNTREND" -> Color(0xFFFF7185)
-                            else -> Color(0xFFFFC16B)
-                        },
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-            }
-            if (data.size < 8) {
+            Text("PRICE MOVEMENT", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
+            if (data.size < 2) {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                    Text("Waiting for confirmed structure…", color = Color(0xFF9AA9BF))
+                    Text("Waiting for price data…", color = Color(0xFF9AA9BF))
                 }
             } else {
                 val visible = data.takeLast(120)
-                val startIndex = data.size - visible.size
-                // The chart consumes every independently confirmed raw S/R pivot.
-                // Trend classification continues to use its separate alternating stream.
-                val allPivots = remember(data, analysis.trend, rule3Swings) {
-                    val existingRulePivots = MarketPulseStep12Engine.confirmedSwingsForChart(data)
-                    val plottedRule3Pivots = rule3Swings.mapNotNull { event ->
-                        val index = data.indexOfFirst { it.time == event.candleTime }
-                        if (index < 0) null else Step12Swing(index, event.price, event.high, "RULE_3")
+                val low = visible.minOf { it.close }
+                val high = visible.maxOf { it.close }
+                val range = (high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))
+                Canvas(Modifier.fillMaxWidth().height(250.dp)) {
+                    val left = 8.dp.toPx()
+                    val right = size.width - 8.dp.toPx()
+                    val top = 12.dp.toPx()
+                    val bottom = size.height - 12.dp.toPx()
+                    val width = right - left
+                    val height = bottom - top
+                    for (i in 0..4) {
+                        val y = top + height * i / 4f
+                        drawLine(grid, Offset(left, y), Offset(right, y), 1.dp.toPx())
                     }
-                    (existingRulePivots + plottedRule3Pivots)
-                        .distinctBy { Triple(it.index, it.high, it.price) }
-                        .sortedBy { it.index }
+                    val points = visible.mapIndexed { index, candle ->
+                        Offset(left + index.toFloat() / (visible.size - 1).coerceAtLeast(1) * width,
+                            bottom - ((candle.close - low) / range).toFloat() * height)
+                    }
+                    points.zipWithNext().forEach { (first, second) ->
+                        drawLine(line, first, second, 2.dp.toPx())
+                    }
+                    points.lastOrNull()?.let { drawCircle(line, radius = 4.dp.toPx(), center = it) }
                 }
-                val labelledPivots = remember(allPivots) {
-                    var previousHigh: Step12Swing? = null
-                    var previousLow: Step12Swing? = null
-                    allPivots.map { pivot ->
-                        val label = if (pivot.high) {
-                            val prior = previousHigh
-                            previousHigh = pivot
-                            when {
-                                prior == null -> "H"
-                                pivot.price > prior.price -> "HH"
-                                pivot.price < prior.price -> "LH"
-                                else -> "EQH"
-                            }
-                        } else {
-                            val prior = previousLow
-                            previousLow = pivot
-                            when {
-                                prior == null -> "L"
-                                pivot.price > prior.price -> "HL"
-                                pivot.price < prior.price -> "LL"
-                                else -> "EQL"
-                            }
-                        }
-                        pivot to label
-                    }
-                }
-                val visiblePivots = labelledPivots.filter { it.first.index >= startIndex }
-                // Scale around confirmed swing prices, not every candle wick.
-                // A single unconfirmed spike must not squash the whole structure.
-                // Include the latest independent S/R wick levels in the scale.
-                // Otherwise a valid fresh support/resistance can be outside the
-                // structure chart's pivot-only range and its line is silently hidden.
-                val pivotPrices = visiblePivots.map { (pivot, _) -> pivot.price } +
-                    listOfNotNull(
-                        analysis.supportLevel,
-                        analysis.resistanceLevel,
-                        analysis.trendStartLevel,
-                        analysis.rule1SupportLevel,
-                        analysis.rule1ResistanceLevel,
-                        analysis.rule2SupportLevel,
-                        analysis.rule2ResistanceLevel,
-                        analysis.rule3SupportLevel,
-                        analysis.rule3ResistanceLevel
-                    )
-                val baseMin = pivotPrices.minOrNull() ?: visible.minOf { it.low }
-                val baseMax = pivotPrices.maxOrNull() ?: visible.maxOf { it.high }
-                val baseRange = (baseMax - baseMin).coerceAtLeast(
-                    max(abs(baseMax) * 0.000001, 0.0000001)
-                )
-                val scaleMin = baseMin - baseRange * 0.12
-                val scaleMax = baseMax + baseRange * 0.12
-                val range = (scaleMax - scaleMin).coerceAtLeast(0.0000001)
-                val chartMin = scaleMin
-                val chartMax = scaleMax
-                // Origin and S/R values are already included in the scale above;
-                // draw their actual confirmed levels rather than filtering them
-                // out because they sit beyond the visible pivot cluster.
-                fun isNearVisibleRange(level: Double): Boolean =
-                    level.isFinite() && level >= chartMin && level <= chartMax
-Text(
-                text = if (triangle.detected) {
-                    "DESCENDING TRIANGLE • APEX ${triangle.apexIndex?.let { String.format(Locale.US, "%.1f", it) } ?: "—"}"
-                } else {
-                    "TRIANGLE: WAIT • ${triangle.reason}"
-                },
-                color = if (triangle.detected) Color(0xFFFFD166) else Color(0xFF9AA4B2),
-                style = MaterialTheme.typography.bodySmall
-            )
-                            Canvas(Modifier.fillMaxWidth().height(250.dp)) {
-                    val leftPad = 8.dp.toPx()
-                    val rightPad = 8.dp.toPx()
-                    val topPad = 12.dp.toPx()
-                    val bottomPad = 12.dp.toPx()
-                    val plotWidth = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-                    val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
-                    fun xFor(localIndex: Int): Float = leftPad + (localIndex.toFloat() / (visible.size - 1).coerceAtLeast(1)) * plotWidth
-                    fun yFor(value: Double): Float = topPad + ((chartMax - value) / range).toFloat() * plotHeight
-
-                    for (fraction in 0..4) {
-                        val y = topPad + plotHeight * fraction / 4f
-                        drawLine(grid, Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
-                    }
-
-                    // Automatically draw the confirmed descending-triangle boundaries.
-                    if (triangle.detected) {
-                        fun drawTriangleBoundary(line: TriangleLine?, color: Color) {
-                            if (line == null) return
-                            val x1 = xFor(line.firstIndex - startIndex)
-                            val x2 = xFor(line.secondIndex - startIndex)
-                            val y1 = yFor(line.firstPrice)
-                            val y2 = yFor(line.secondPrice)
-                            drawLine(color, Offset(x1, y1), Offset(x2, y2), 2.6.dp.toPx())
-                            triangle.apexIndex?.let { apex ->
-                                val apexX = xFor(apex.toInt() - startIndex)
-                                val apexY = yFor(line.priceAt(apex))
-                                drawLine(
-                                    color.copy(alpha = 0.65f),
-                                    Offset(x2, y2),
-                                    Offset(apexX, apexY),
-                                    1.5.dp.toPx()
-                                )
-                            }
-                        }
-                        drawTriangleBoundary(triangle.resistanceLine, Color(0xFFFF6B6B))
-                        drawTriangleBoundary(triangle.supportLine, Color(0xFF55D6BE))
-                        triangle.apexIndex?.let { apex ->
-                            val apexX = xFor(apex.toInt() - startIndex)
-                            drawLine(
-                                Color(0xFFFFD166),
-                                Offset(apexX, topPad),
-                                Offset(apexX, topPad + plotHeight),
-                                1.6.dp.toPx()
-                            )
-                        }
-                    }
-
-                    // Keep the full fetched pivot history for trendline selection;
-                    // off-screen points are naturally clipped by Canvas.
-                    val plottedPoints: List<StructurePlotPoint> =
-                        labelledPivots.map { entry: Pair<Step12Swing, String> ->
-                            val pivot: Step12Swing = entry.first
-                            val label: String = entry.second
-                            StructurePlotPoint(
-                                index = pivot.index,
-                                point = Offset(
-                                    xFor(pivot.index - startIndex),
-                                    yFor(pivot.price)
-                                ),
-                                active = pivot.index in analysis.activeSwingIndices,
-                                high = pivot.high,
-                                label = label
-                            )
-                        }
-
-                    // Every point in this list has already been confirmed by the
-                    // candle-interaction detector. Do not discard the newest pivot:
-                    // its confirmation is complete even if the next opposite pivot
-                    // has not formed yet. Trend classification remains independent.
-                    fun segmentPressure(start: Int, end: Int, buying: Boolean): Double {
-                        val from = start.coerceIn(0, data.lastIndex)
-                        val to = end.coerceIn(from, data.lastIndex)
-                        if (to <= from) return 0.0
-                        var total = 0.0
-                        var count = 0
-                        for (i in from until to) {
-                            val c = data[i]
-                            val candleRange = (c.high - c.low).coerceAtLeast(0.0)
-                            if (!c.isClosed || candleRange <= 0.0) continue
-                            val body = abs(c.close - c.open)
-                            val upper = (c.high - max(c.open, c.close)).coerceAtLeast(0.0)
-                            val lower = (min(c.open, c.close) - c.low).coerceAtLeast(0.0)
-                            val green = c.close >= c.open
-                            val buy = if (green) body + lower else lower
-                            val sell = if (green) upper else body + upper
-                            total += ((if (buying) buy else sell) / candleRange) * 100.0
-                            count++
-                        }
-                        return if (count == 0) 0.0 else (total / count).coerceIn(0.0, 100.0)
-                    }
-                    // Enforce one continuous alternating sequence on the chart:
-                    // Resistance -> Support -> Resistance -> Support.
-                    // A same-side point cannot skip the opposite side's turn.
-                    // The newest point remains pending until its opposite point confirms.
-                    // Plot every independently confirmed pivot. Do not apply a
-                    // second alternating-side filter here: that filter discarded
-                    // valid lower highs / higher lows and other same-side S/R points
-                    // already confirmed by the interaction rules. Trend labels and
-                    // trend classification remain calculated independently.
-                    val committedPoints: List<StructurePlotPoint> =
-                        plottedPoints.sortedBy { it.index }
-                    val committedSupportPoints = committedPoints.filter { !it.high }
-                    val committedResistancePoints = committedPoints.filter { it.high }
-
-                    // Draw every consecutive committed Support-to-Support segment.
-                    committedSupportPoints.zipWithNext().forEach { pair ->
-                        drawLine(
-                            Color.White.copy(alpha = 0.92f),
-                            pair.first.point,
-                            pair.second.point,
-                            2.6.dp.toPx()
-                        )
-                    }
-
-                    // Draw every consecutive committed Resistance-to-Resistance segment.
-                    committedResistancePoints.zipWithNext().forEach { pair ->
-                        drawLine(
-                            Color(0xFFFFD21F).copy(alpha = 0.96f),
-                            pair.first.point,
-                            pair.second.point,
-                            2.6.dp.toPx()
-                        )
-                    }
-
-                    // Red line connects the alternating Resistance/Support sequence,
-                    // making the confirmed trend structure visible.
-                    committedPoints.zipWithNext().forEach { pair ->
-                        drawLine(
-                            Color(0xFFFF4D5A).copy(alpha = 0.94f),
-                            pair.first.point,
-                            pair.second.point,
-                            1.8.dp.toPx()
-                        )
-                    }
-
-                    committedPoints.forEach { pivot: StructurePlotPoint ->
-                        val isResistance: Boolean = pivot.high
-                        val nextOpposite: StructurePlotPoint? =
-                            committedPoints.firstOrNull { candidate: StructurePlotPoint ->
-                                candidate.index > pivot.index && candidate.high != pivot.high
-                            }
-                        val pressurePercent: Double = nextOpposite?.let { oppositePoint: StructurePlotPoint ->
-                            segmentPressure(pivot.index, oppositePoint.index, buying = !isResistance)
-                        } ?: 0.0
-                        val pressureStrength = classifyPressure(pressurePercent)
-                        val ringColor = if (isResistance) Color(0xFFFFD21F) else Color.White
-                        // Keep exactly two circle identities (white Support, yellow
-                        // Resistance). Pressure changes only shade/glow, never size.
-                        val haloAlpha = when (pressureStrength) {
-                            PressureStrength.WEAK -> 0.07f
-                            PressureStrength.MEDIUM -> 0.15f
-                            PressureStrength.STRONG -> 0.25f
-                        }
-                        val ringAlpha = when (pressureStrength) {
-                            PressureStrength.WEAK -> 0.48f
-                            PressureStrength.MEDIUM -> 0.72f
-                            PressureStrength.STRONG -> 0.98f
-                        }
-                        val ringRadius = 3.0.dp.toPx()
-                        drawCircle(ringColor.copy(alpha = haloAlpha + 0.04f * ringPulse), radius = ringRadius * (1.45f + 0.18f * ringPulse), center = pivot.point)
-                        drawCircle(ringColor.copy(alpha = ringAlpha), radius = ringRadius, center = pivot.point, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()))
-                        val pivotLabel: String = pivot.label
-                        val labelPaint = android.graphics.Paint().apply {
-                            color = if (pivot.high) android.graphics.Color.rgb(255, 210, 31)
-                                else android.graphics.Color.WHITE
-                            textSize = 10.dp.toPx()
-                            isAntiAlias = true
-                            isFakeBoldText = true
-                            alpha = if (pivot.active) 255 else 125
-                        }
-                        val labelY = if (pivot.high) pivot.point.y - 8.dp.toPx()
-                            else pivot.point.y + 15.dp.toPx()
-                        if (pivot.point.x in leftPad..(size.width - rightPad)) {
-                            drawContext.canvas.nativeCanvas.drawText(
-                                pivotLabel,
-                                (pivot.point.x - labelPaint.measureText(pivotLabel) / 2f)
-                                    .coerceIn(leftPad, size.width - rightPad - labelPaint.measureText(pivotLabel)),
-                                labelY.coerceIn(topPad + labelPaint.textSize, topPad + plotHeight),
-                                labelPaint
-                            )
-                        }
-                    }
-
-                    // Draw origin levels from the same analysis result used by
-                    // the trend panel. Historical levels stay faint; active stays bright.
-                    analysis.historicalOrigins.forEach { oldOrigin ->
-                        if (oldOrigin.candleIndex >= startIndex && isNearVisibleRange(oldOrigin.price)) {
-                            val y = yFor(oldOrigin.price)
-                            if (y in topPad..(topPad + plotHeight)) {
-                                drawLine(highColor.copy(alpha = 0.24f), Offset(leftPad, y), Offset(size.width - rightPad, y), 1.dp.toPx())
-                            }
-                        }
-                    }
-                    analysis.trendStartLevel?.takeIf(::isNearVisibleRange)?.let { trendLevel ->
-                        val y = yFor(trendLevel)
-                        if (y in topPad..(topPad + plotHeight)) {
-                            val originColor = if (analysis.trend == "UPTREND") Color(0xFF35D07F) else Color(0xFFFF4D5A)
-                            drawLine(originColor, Offset(leftPad, y), Offset(size.width - rightPad, y), 2.4.dp.toPx())
-                            drawCircle(originColor, radius = 9.dp.toPx(), center = Offset(xFor((analysis.trendStartIndex ?: startIndex) - startIndex), y), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.8.dp.toPx()))
-                            val p = android.graphics.Paint().apply {
-                                color = if (analysis.trend == "UPTREND") android.graphics.Color.rgb(53, 208, 127) else android.graphics.Color.rgb(255, 77, 90)
-                                textSize = 10.dp.toPx()
-                                isAntiAlias = true
-                                isFakeBoldText = true
-                            }
-                            val ruleLabel = if (analysis.trend == "UPTREND") "HL + HH" else if (analysis.trend == "DOWNTREND") "LH + LL" else "WAITING FOR STRUCTURE"
-                            val label = "${analysis.trend} START • $ruleLabel • ${String.format(Locale.US, "%.2f", trendLevel)}"
-                            drawContext.canvas.nativeCanvas.drawText(label, leftPad + 4.dp.toPx(), (y - 5.dp.toPx()).coerceAtLeast(topPad + p.textSize), p)
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text("Swing High", color = highColor, style = MaterialTheme.typography.labelSmall)
-                        Text("Swing Low", color = lowColor, style = MaterialTheme.typography.labelSmall)
-                    }
-                    Text("UPTREND starts on HL + HH • DOWNTREND starts on LH + LL", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
-                    Text("White lines connect Support-to-Support • yellow lines connect Resistance-to-Resistance • red line connects alternating Resistance/Support trend structure", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
-                    Text("Trend origin: green for Uptrend, red for Downtrend", color = swingLine, style = MaterialTheme.typography.labelSmall)
-                }
-                Text(
-                    "Rule 1 and Rule 2 remain unchanged. Rule 3 is an independent interaction-candle layer: it uses ordered Binance trade prices, starts only from an already confirmed pivot, and commits its candidates only after the interaction candle closes. Rule 3 levels are retained separately and then added to structure analysis. White lines connect consecutive committed Support rings, yellow lines connect consecutive committed Resistance rings, and red lines connect the strictly alternating Resistance/Support sequence. These are drawing-only connections; pivot confirmation and trading calculations are unchanged. This view uses the same ${data.size} selected-timeframe candles as the candlestick chart.",
-                    color = Color(0xFF9AA9BF),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Text("Last closing prices • No Support/Resistance markers", color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
             }
         }
     }
