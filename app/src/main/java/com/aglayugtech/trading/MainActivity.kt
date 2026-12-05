@@ -2283,7 +2283,8 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                     )
                     StructureLineChart(
                         data = candles,
-                        analysis = effectiveReport
+                        analysis = effectiveReport,
+                        rule3Swings = rule3Swings
                     )
                 }
 
@@ -2835,46 +2836,76 @@ private fun PriceMovementChart(data: List<Candle>) {
 @Composable
 private fun StructureLineChart(
     data: List<Candle>,
-    analysis: Step12Analysis
+    analysis: Step12Analysis,
+    rule3Swings: List<Rule3ConfirmedSwing>
 ) {
     val background = Color(0xFF0E1726)
     val grid = Color(0xFF344054)
     val supportColor = Color(0xFF55D6BE)
     val resistanceColor = Color(0xFFFFC16B)
-    val originColor = Color(0xFF7AA7FF)
 
-    data class PlotLevel(val index: Int, val price: Double, val kind: String)
+    data class SwingPoint(val index: Int, val price: Double)
 
-    val levels = buildList {
-        analysis.rule1SupportIndex?.let { i -> analysis.rule1SupportLevel?.let { add(PlotLevel(i, it, "SUPPORT")) } }
-        analysis.rule1ResistanceIndex?.let { i -> analysis.rule1ResistanceLevel?.let { add(PlotLevel(i, it, "RESISTANCE")) } }
-        analysis.rule2SupportIndex?.let { i -> analysis.rule2SupportLevel?.let { add(PlotLevel(i, it, "SUPPORT")) } }
-        analysis.rule2ResistanceIndex?.let { i -> analysis.rule2ResistanceLevel?.let { add(PlotLevel(i, it, "RESISTANCE")) } }
-        analysis.rule3SupportIndex?.let { i -> analysis.rule3SupportLevel?.let { add(PlotLevel(i, it, "SUPPORT")) } }
-        analysis.rule3ResistanceIndex?.let { i -> analysis.rule3ResistanceLevel?.let { add(PlotLevel(i, it, "RESISTANCE")) } }
-        analysis.historicalOrigins.forEach { origin ->
-            add(PlotLevel(origin.candleIndex, origin.price, "ORIGIN"))
+    val allConfirmedSwings = MarketPulseStep12Engine.confirmedSwingsForChart(data)
+        .map { SwingPoint(it.index, it.price) } +
+        rule3Swings.mapNotNull { swing ->
+            val index = data.indexOfFirst { it.time == swing.candleTime }
+            if (index >= 0) SwingPoint(index, swing.price) else null
         }
-        if (analysis.historicalOrigins.isEmpty() && analysis.trendStartIndex != null && analysis.trendStartLevel != null) {
-            add(PlotLevel(analysis.trendStartIndex, analysis.trendStartLevel, "ORIGIN"))
+
+    val supportPoints = allConfirmedSwings
+        .filterIndexed { index, _ ->
+            val base = MarketPulseStep12Engine.confirmedSwingsForChart(data)
+            index < base.size
         }
-    }.distinctBy { Triple(it.index, it.price, it.kind) }.sortedBy { it.index }
+        .filter { point ->
+            val candle = data.getOrNull(point.index)
+            candle != null && abs(candle.low - point.price) <= abs(candle.high - point.price)
+        }
+        .distinctBy { it.index to it.price }
+        .sortedBy { it.index }
+        .toMutableList()
+
+    val resistancePoints = allConfirmedSwings
+        .filter { point ->
+            val candle = data.getOrNull(point.index)
+            candle != null && abs(candle.high - point.price) < abs(candle.low - point.price)
+        }
+        .distinctBy { it.index to it.price }
+        .sortedBy { it.index }
+        .toMutableList()
+
+    // Add the confirmed trend-origin level to its matching side only.
+    analysis.historicalOrigins.forEach { origin ->
+        val point = SwingPoint(origin.candleIndex, origin.price)
+        when (origin.direction) {
+            "UPTREND" -> supportPoints.add(point)
+            "DOWNTREND" -> resistancePoints.add(point)
+        }
+    }
+    if (analysis.historicalOrigins.isEmpty() && analysis.trendStartIndex != null && analysis.trendStartLevel != null) {
+        val origin = SwingPoint(analysis.trendStartIndex, analysis.trendStartLevel)
+        if (analysis.trend == "UPTREND") supportPoints.add(origin)
+        if (analysis.trend == "DOWNTREND") resistancePoints.add(origin)
+    }
+
+    val visibleStart = (data.size - 120).coerceAtLeast(0)
+    val visibleData = data.drop(visibleStart)
+    val visibleSupport = supportPoints.filter { it.index in visibleStart until data.size }.distinctBy { it.index to it.price }.sortedBy { it.index }
+    val visibleResistance = resistancePoints.filter { it.index in visibleStart until data.size }.distinctBy { it.index to it.price }.sortedBy { it.index }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("CONFIRMED SUPPORT / RESISTANCE", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
-            if (data.size < 2) {
+            Text("HIGH → RESISTANCE  •  LOW → SUPPORT", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
+            if (visibleData.size < 2) {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                     Text("Waiting for price data…", color = Color(0xFF9AA9BF))
                 }
             } else {
-                val firstVisibleIndex = (data.size - 120).coerceAtLeast(0)
-                val visible = data.drop(firstVisibleIndex)
-                val visibleLevels = levels.filter { it.index in firstVisibleIndex until data.size }
-                val priceValues = visible.flatMap { listOf(it.low, it.high) } +
-                    visibleLevels.map { it.price }
-                val low = priceValues.minOrNull() ?: visible.minOf { it.low }
-                val high = priceValues.maxOrNull() ?: visible.maxOf { it.high }
+                val allPrices = visibleData.flatMap { listOf(it.low, it.high) } +
+                    visibleSupport.map { it.price } + visibleResistance.map { it.price }
+                val low = allPrices.minOrNull() ?: visibleData.minOf { it.low }
+                val high = allPrices.maxOrNull() ?: visibleData.maxOf { it.high }
                 val range = (high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))
 
                 Canvas(Modifier.fillMaxWidth().height(250.dp)) {
@@ -2888,37 +2919,30 @@ private fun StructureLineChart(
                         val y = top + height * i / 4f
                         drawLine(grid, Offset(left, y), Offset(right, y), 1.dp.toPx())
                     }
-                    fun point(index: Int, price: Double): Offset {
-                        val xFraction = (index - firstVisibleIndex).toFloat() /
-                            (visible.size - 1).coerceAtLeast(1)
-                        val yFraction = ((price - low) / range).toFloat()
-                        return Offset(left + xFraction.coerceIn(0f, 1f) * width,
-                            bottom - yFraction.coerceIn(0f, 1f) * height)
+                    fun point(swing: SwingPoint): Offset {
+                        val xFraction = (swing.index - visibleStart).toFloat() /
+                            (visibleData.size - 1).coerceAtLeast(1)
+                        val yFraction = ((swing.price - low) / range).toFloat()
+                        return Offset(
+                            left + xFraction.coerceIn(0f, 1f) * width,
+                            bottom - yFraction.coerceIn(0f, 1f) * height
+                        )
                     }
-                    visibleLevels.zipWithNext().forEach { (a, b) ->
-                        val segmentColor = when (b.kind) {
-                            "SUPPORT" -> supportColor
-                            "RESISTANCE" -> resistanceColor
-                            else -> originColor
-                        }
-                        drawLine(segmentColor, point(a.index, a.price), point(b.index, b.price), 3.dp.toPx())
+                    visibleResistance.zipWithNext().forEach { (a, b) ->
+                        drawLine(resistanceColor, point(a), point(b), 3.dp.toPx())
                     }
-                    visibleLevels.forEach { level ->
-                        val color = when (level.kind) {
-                            "SUPPORT" -> supportColor
-                            "RESISTANCE" -> resistanceColor
-                            else -> originColor
-                        }
-                        drawCircle(color, radius = 5.dp.toPx(), center = point(level.index, level.price))
+                    visibleSupport.zipWithNext().forEach { (a, b) ->
+                        drawLine(supportColor, point(a), point(b), 3.dp.toPx())
                     }
+                    visibleResistance.forEach { drawCircle(resistanceColor, 4.dp.toPx(), point(it)) }
+                    visibleSupport.forEach { drawCircle(supportColor, 4.dp.toPx(), point(it)) }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("● Support", color = supportColor, style = MaterialTheme.typography.labelSmall)
-                    Text("● Resistance", color = resistanceColor, style = MaterialTheme.typography.labelSmall)
-                    Text("● Trend origin", color = originColor, style = MaterialTheme.typography.labelSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text("● RESISTANCE (High)", color = resistanceColor, style = MaterialTheme.typography.labelSmall)
+                    Text("● SUPPORT (Low)", color = supportColor, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Connected confirmed levels only • No provisional markers",
+                    "Separate confirmed High-to-High and Low-to-Low structures",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
