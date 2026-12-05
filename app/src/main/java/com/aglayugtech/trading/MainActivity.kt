@@ -340,9 +340,8 @@ private fun confirmedRule3InteractionSwings(
     paths: List<Rule3PricePath>,
     trend: String
 ): List<Rule3ConfirmedSwing> {
-    // Rule 3 is an OHLC, candle-close rule. It deliberately does not depend on
-    // the live trade socket: a completed candle's High/Low proves the trade
-    // through a level, and its Close confirms the sequence.
+    // Rule 3 confirms only from fully closed candles. Intrabar paths are retained
+    // by the feed for diagnostics, but OHLC close state is the confirmation gate.
     if (trend != "UPTREND" && trend != "DOWNTREND") return emptyList()
 
     data class Group(val green: Boolean, val members: List<Pair<Int, Candle>>) {
@@ -361,7 +360,9 @@ private fun confirmedRule3InteractionSwings(
     closed.forEach { item ->
         val green = item.second.close > item.second.open
         val previous = groups.lastOrNull()
-        if (previous != null && previous.green == green) {
+        if (previous != null && previous.green == green &&
+            previous.lastIndex + 1 == item.first
+        ) {
             groups[groups.lastIndex] = previous.copy(members = previous.members + item)
         } else {
             groups += Group(green, listOf(item))
@@ -372,81 +373,92 @@ private fun confirmedRule3InteractionSwings(
     val basePivots = MarketPulseStep12Engine.confirmedSwingsForChart(candles)
     val requiredBaseHigh = trend == "DOWNTREND"
     val result = mutableListOf<Rule3ConfirmedSwing>()
-    val consumed = mutableSetOf<Int>()
 
-    // Each Rule 3 sequence starts only after a previously confirmed opposite
-    // pivot. In an uptrend: Support -> Green group -> engulfing Red group
-    // -> recovery Green group. Downtrend is the exact inverse.
+    // Scan forward through every eligible group pair after each confirmed base.
+    // A failed pair advances the scanner; it does not terminate the whole search.
     for (base in basePivots.sortedBy { it.index }) {
-        if (base.high != requiredBaseHigh || base.index in consumed) continue
-        val startGroup = groups.indexOfFirst { it.lastIndex > base.index }
-        if (startGroup < 0) continue
+        if (base.high != requiredBaseHigh) continue
+        var cursor = groups.indexOfFirst { it.firstIndex > base.index }
+        if (cursor < 0) continue
 
         if (trend == "UPTREND") {
-            if (base.high) continue
-            val greenIndex = (startGroup until groups.size).firstOrNull { groups[it].green } ?: continue
-            val green = groups[greenIndex]
-            val redIndex = (greenIndex + 1 until groups.size).firstOrNull { !groups[it].green } ?: continue
-            val red = groups[redIndex]
+            while (cursor < groups.size - 2) {
+                val greenIndex = (cursor until groups.size).firstOrNull { groups[it].green } ?: break
+                val redIndex = (greenIndex + 1 until groups.size).firstOrNull { !groups[it].green } ?: break
+                val green = groups[greenIndex]
+                val red = groups[redIndex]
+                val greenHigh = green.high.second.high
+                val greenLow = green.low.second.low
+                val redHigh = red.high.second.high
+                val redLow = red.low.second.low
 
-            val greenHigh = green.high.second.high
-            val greenLow = green.low.second.low
-            val redHigh = red.high.second.high
-            val redLow = red.low.second.low
-            val redClosesBelowGreen = red.members.any { it.second.close < greenLow }
-            val redEngulfsAndBreaks = redHigh >= greenHigh &&
-                redLow <= greenLow && (redLow < greenLow || redClosesBelowGreen)
-            if (!redEngulfsAndBreaks) continue
+                // The completed Red group must cover the Green group's range
+                // and extend below it or close below its lower boundary.
+                val redClosesBelowGreen = red.members.any { it.second.close < greenLow }
+                val redEngulfsAndBreaks = redHigh >= greenHigh &&
+                    redLow <= greenLow && (redLow < greenLow || redClosesBelowGreen)
+                if (!redEngulfsAndBreaks) {
+                    cursor = redIndex + 1
+                    continue
+                }
 
-            // Resistance is the Green group's highest wick, confirmed only
-            // when the entire following Red group has closed.
-            result += Rule3ConfirmedSwing(green.high.second.time, greenHigh, true)
+                result += Rule3ConfirmedSwing(green.high.second.time, greenHigh, true)
 
-            val recoveryIndex = (redIndex + 1 until groups.size).firstOrNull { groups[it].green } ?: continue
-            val recovery = groups[recoveryIndex]
-            val redGroupLow = red.low.second.low
-            val confirmingGreen = recovery.members.firstOrNull { it.second.low < redGroupLow }
-                ?: continue
-            // Support is the recovery Green group's lowest lower wick. The
-            // confirmation candle/group is fully closed before this is emitted.
-            result += Rule3ConfirmedSwing(
-                recovery.low.second.time,
-                recovery.low.second.low,
-                false
-            )
-            consumed += base.index
+                val recoveryIndex = (redIndex + 1 until groups.size).firstOrNull { groups[it].green }
+                    ?: break
+                val recovery = groups[recoveryIndex]
+                // At least one closed Green candle must trade below the Red
+                // group's Low and finish Green. The Support is the lowest wick
+                // of that complete confirming Green group.
+                val recoveryConfirmed = recovery.members.any {
+                    it.second.low < redLow && it.second.close > it.second.open
+                }
+                if (recoveryConfirmed) {
+                    result += Rule3ConfirmedSwing(recovery.low.second.time, recovery.low.second.low, false)
+                }
+                cursor = recoveryIndex + 1
+            }
         } else {
-            if (!base.high) continue
-            val redIndex = (startGroup until groups.size).firstOrNull { !groups[it].green } ?: continue
-            val red = groups[redIndex]
-            val greenIndex = (redIndex + 1 until groups.size).firstOrNull { groups[it].green } ?: continue
-            val green = groups[greenIndex]
+            while (cursor < groups.size - 2) {
+                val redIndex = (cursor until groups.size).firstOrNull { !groups[it].green } ?: break
+                val greenIndex = (redIndex + 1 until groups.size).firstOrNull { groups[it].green } ?: break
+                val red = groups[redIndex]
+                val green = groups[greenIndex]
+                val redHigh = red.high.second.high
+                val redLow = red.low.second.low
+                val greenHigh = green.high.second.high
+                val greenLow = green.low.second.low
 
-            val redHigh = red.high.second.high
-            val redLow = red.low.second.low
-            val greenHigh = green.high.second.high
-            val greenLow = green.low.second.low
-            val greenClosesAboveRed = green.members.any { it.second.close > redHigh }
-            val greenEngulfsAndBreaks = greenHigh >= redHigh &&
-                greenLow <= redLow && (greenHigh > redHigh || greenClosesAboveRed)
-            if (!greenEngulfsAndBreaks) continue
+                // Exact inverse: completed Green group covers the Red range
+                // and extends above it or closes above its upper boundary.
+                val greenClosesAboveRed = green.members.any { it.second.close > redHigh }
+                val greenEngulfsAndBreaks = greenHigh >= redHigh &&
+                    greenLow <= redLow && (greenHigh > redHigh || greenClosesAboveRed)
+                if (!greenEngulfsAndBreaks) {
+                    cursor = greenIndex + 1
+                    continue
+                }
 
-            // Support is the Red group's lowest wick after the full Green
-            // engulfing group closes.
-            result += Rule3ConfirmedSwing(red.low.second.time, redLow, false)
+                result += Rule3ConfirmedSwing(red.low.second.time, redLow, false)
 
-            val continuationIndex = (greenIndex + 1 until groups.size).firstOrNull { !groups[it].green } ?: continue
-            val continuation = groups[continuationIndex]
-            val greenGroupHigh = green.high.second.high
-            val confirmingRed = continuation.members.firstOrNull { it.second.high > greenGroupHigh }
-                ?: continue
-            // Resistance is the continuation Red group's highest upper wick.
-            result += Rule3ConfirmedSwing(
-                continuation.high.second.time,
-                continuation.high.second.high,
-                true
-            )
-            consumed += base.index
+                val continuationIndex = (greenIndex + 1 until groups.size).firstOrNull { !groups[it].green }
+                    ?: break
+                val continuation = groups[continuationIndex]
+                // At least one closed Red candle must trade above the Green
+                // group's High and finish Red. Resistance uses that full Red
+                // group's highest wick.
+                val continuationConfirmed = continuation.members.any {
+                    it.second.high > greenHigh && it.second.close < it.second.open
+                }
+                if (continuationConfirmed) {
+                    result += Rule3ConfirmedSwing(
+                        continuation.high.second.time,
+                        continuation.high.second.high,
+                        true
+                    )
+                }
+                cursor = continuationIndex + 1
+            }
         }
     }
 
