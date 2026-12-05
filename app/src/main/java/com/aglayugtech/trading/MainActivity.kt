@@ -13,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -2975,7 +2976,23 @@ private fun StructureLineChart(
                 val high = prices.maxOrNull() ?: visibleData.maxOf { it.high }
                 val range = (high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))
 
-                Canvas(Modifier.fillMaxWidth().height(250.dp)) {
+                // Give every candle/pivot its own horizontal space. The chart can
+                // be swiped sideways to inspect older history instead of squeezing
+                // the entire history into one fixed screen.
+                val chartScrollState = rememberScrollState()
+                val wasFollowingLive = remember { mutableStateOf(true) }
+                LaunchedEffect(data.size) {
+                    val shouldFollow = wasFollowingLive.value
+                    withFrameNanos { }
+                    if (shouldFollow) chartScrollState.scrollTo(chartScrollState.maxValue)
+                }
+                val chartWidth = max(360, visibleData.size * 14).dp
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(chartScrollState)
+                ) {
+                    Canvas(Modifier.width(chartWidth).height(250.dp)) {
                     val left = 8.dp.toPx()
                     val right = size.width - 8.dp.toPx()
                     val top = 12.dp.toPx()
@@ -3045,13 +3062,14 @@ private fun StructureLineChart(
                             center = point(swing)
                         )
                     }
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("● RESISTANCE (High)", color = resistanceColor, style = MaterialTheme.typography.labelSmall)
                     Text("● SUPPORT (Low)", color = supportColor, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Confirmed High/Low pivots + live price extension",
+                    "Swipe left/right to view history • Confirmed High/Low pivots + live price extension",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
