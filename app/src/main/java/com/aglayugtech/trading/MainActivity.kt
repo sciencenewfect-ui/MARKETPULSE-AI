@@ -2981,6 +2981,13 @@ private fun StructureLineChart(
                 // the entire history into one fixed screen.
                 val chartScrollState = rememberScrollState()
                 val wasFollowingLive = remember { mutableStateOf(true) }
+                LaunchedEffect(chartScrollState) {
+                    snapshotFlow {
+                        chartScrollState.value to chartScrollState.maxValue
+                    }.collect { (value, maximum) ->
+                        wasFollowingLive.value = value >= maximum - 48
+                    }
+                }
                 LaunchedEffect(data.size) {
                     val shouldFollow = wasFollowingLive.value
                     withFrameNanos { }
