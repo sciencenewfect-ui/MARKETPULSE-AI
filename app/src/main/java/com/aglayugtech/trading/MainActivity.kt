@@ -2283,6 +2283,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                     )
                     StructureLineChart(
                         data = candles,
+                        livePrice = price,
                         analysis = effectiveReport,
                         rule3Swings = rule3Swings
                     )
@@ -2836,6 +2837,7 @@ private fun PriceMovementChart(data: List<Candle>) {
 @Composable
 private fun StructureLineChart(
     data: List<Candle>,
+    livePrice: Double?,
     analysis: Step12Analysis,
     rule3Swings: List<Rule3ConfirmedSwing>
 ) {
@@ -2911,7 +2913,9 @@ private fun StructureLineChart(
                     Text("Waiting for two alternating confirmed High/Low points…", color = Color(0xFF9AA9BF))
                 }
             } else {
-                val prices = visibleData.flatMap { listOf(it.low, it.high) } + visiblePoints.map { it.price }
+                val currentMarketPrice = livePrice ?: data.lastOrNull()?.close
+                val prices = visibleData.flatMap { listOf(it.low, it.high) } +
+                    visiblePoints.map { it.price } + listOfNotNull(currentMarketPrice)
                 val low = prices.minOrNull() ?: visibleData.minOf { it.low }
                 val high = prices.maxOrNull() ?: visibleData.maxOf { it.high }
                 val range = (high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))
@@ -2941,6 +2945,23 @@ private fun StructureLineChart(
                     visiblePoints.zipWithNext().forEach { (first, second) ->
                         drawLine(structureColor, point(first), point(second), 3.dp.toPx())
                     }
+                    // The final confirmed pivot is connected to the live ticker
+                    // price. This endpoint moves on every websocket price update
+                    // and is intentionally NOT drawn as a confirmed pivot marker.
+                    val lastConfirmed = visiblePoints.lastOrNull()
+                    if (lastConfirmed != null && currentMarketPrice != null) {
+                        val liveEndpoint = Offset(
+                            right,
+                            bottom - ((currentMarketPrice - low) / range).toFloat()
+                                .coerceIn(0f, 1f) * height
+                        )
+                        drawLine(
+                            structureColor,
+                            point(lastConfirmed),
+                            liveEndpoint,
+                            3.dp.toPx()
+                        )
+                    }
                     visiblePoints.forEach { swing ->
                         drawCircle(
                             if (swing.high) resistanceColor else supportColor,
@@ -2954,7 +2975,7 @@ private fun StructureLineChart(
                     Text("● SUPPORT (Low)", color = supportColor, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Alternating confirmed High ↔ Low connected structure",
+                    "Confirmed High/Low pivots + live price extension",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
