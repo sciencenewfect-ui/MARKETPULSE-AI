@@ -2449,7 +2449,7 @@ fun CandlestickChart(
             val candleMin = visibleCandles.minOf { it.low }
             val candleMax = visibleCandles.maxOf { it.high }
             val rawMin = candleMin
-            val rawMax = candleMax)
+            val rawMax = candleMax
             val rawRange = (rawMax - rawMin).coerceAtLeast(1.0)
             val minPrice = rawMin - rawRange * 0.05
             val maxPrice = rawMax + rawRange * 0.05
