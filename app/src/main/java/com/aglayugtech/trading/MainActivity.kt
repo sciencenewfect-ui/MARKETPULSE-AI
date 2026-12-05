@@ -2985,30 +2985,10 @@ private fun StructureLineChart(
                 val chartHigh = high + padding
                 val range = (chartHigh - chartLow).coerceAtLeast(max(abs(chartHigh) * 0.000001, 0.0000001))
 
-                // Give every candle/pivot its own horizontal space. The chart can
-                // be swiped sideways to inspect older history instead of squeezing
-                // the entire history into one fixed screen.
-                val chartScrollState = rememberScrollState()
-                val wasFollowingLive = remember { mutableStateOf(true) }
-                LaunchedEffect(chartScrollState) {
-                    snapshotFlow {
-                        chartScrollState.value to chartScrollState.maxValue
-                    }.collect { (value, maximum) ->
-                        wasFollowingLive.value = value >= maximum - 48
-                    }
-                }
-                LaunchedEffect(data.size) {
-                    val shouldFollow = wasFollowingLive.value
-                    withFrameNanos { }
-                    if (shouldFollow) chartScrollState.scrollTo(chartScrollState.maxValue)
-                }
-                val chartWidth = max(360, visibleData.size * 14).dp
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(chartScrollState)
-                ) {
-                    Canvas(Modifier.width(chartWidth).height(250.dp)) {
+                // Fixed-width chart: all loaded history is fitted into the
+                // available screen width. No horizontal scrolling or auto-follow.
+                Box(Modifier.fillMaxWidth()) {
+                    Canvas(Modifier.fillMaxWidth().height(250.dp)) {
                     val left = 8.dp.toPx()
                     val right = size.width - 8.dp.toPx()
                     val top = 12.dp.toPx()
@@ -3085,7 +3065,7 @@ private fun StructureLineChart(
                     Text("● SUPPORT (Low)", color = supportColor, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
-                    "Swipe left/right to view history • Confirmed High/Low pivots + live price extension",
+                    "Full loaded history • Confirmed High/Low pivots + live price extension",
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
