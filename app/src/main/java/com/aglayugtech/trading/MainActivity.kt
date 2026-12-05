@@ -2877,23 +2877,26 @@ private fun StructureLineChart(
         .distinctBy { Triple(it.index, it.high, it.price) }
         .sortedWith(compareBy<SwingPoint> { it.index }.thenBy { if (it.high) 1 else 0 })
 
-    // Keep a single alternating sequence: Low -> High -> Low -> High,
-    // or High -> Low -> High -> Low. If consecutive candidates are the
-    // same type, retain the more extreme confirmed point instead of drawing
-    // a same-side connection.
+    // Strict price-ordered alternating structure:
+    // Resistance (High) -> next Support must be LOWER in price.
+    // Support (Low) -> next Resistance must be HIGHER in price.
+    // Same-side candidates may replace the pending pivot only when more extreme.
     val structurePoints = mutableListOf<SwingPoint>()
     candidates.forEach { candidate ->
         val previous = structurePoints.lastOrNull()
         if (previous == null) {
             structurePoints += candidate
-        } else if (previous.high == candidate.high) {
+        } else if (candidate.index > previous.index && previous.high == candidate.high) {
             val moreExtreme = if (candidate.high) candidate.price > previous.price
                 else candidate.price < previous.price
-            if (moreExtreme || candidate.index > previous.index) {
-                structurePoints[structurePoints.lastIndex] = candidate
+            if (moreExtreme) structurePoints[structurePoints.lastIndex] = candidate
+        } else if (candidate.index > previous.index && previous.high != candidate.high) {
+            val correctPriceOrder = if (previous.high) {
+                candidate.price < previous.price
+            } else {
+                candidate.price > previous.price
             }
-        } else if (candidate.index > previous.index) {
-            structurePoints += candidate
+            if (correctPriceOrder) structurePoints += candidate
         }
     }
 
