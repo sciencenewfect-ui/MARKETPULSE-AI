@@ -990,10 +990,17 @@ object MarketPulseStep12Engine {
             if (!pivot.isClosed) continue
             val left = (index - LEFT_BARS until index).map { candles[it] }
             val right = (index + 1..index + RIGHT_BARS).map { candles[it] }
-            val confirmedHigh = left.all { pivot.high > it.high } &&
-                right.all { pivot.high > it.high && it.isClosed }
-            val confirmedLow = left.all { pivot.low < it.low } &&
-                right.all { pivot.low < it.low && it.isClosed }
+            // Treat equal-price plateaus as one swing instead of rejecting
+            // every candle in the plateau. The pivot must be at least as high
+            // as the candle(s) to its left and strictly higher than the next
+            // two closed candles to its right. Low pivots use the inverse rule.
+            val leftClosed = left.all { it.isClosed }
+            val confirmedHigh = leftClosed &&
+                left.all { pivot.high >= it.high } &&
+                right.all { it.isClosed && pivot.high > it.high }
+            val confirmedLow = leftClosed &&
+                left.all { pivot.low <= it.low } &&
+                right.all { it.isClosed && pivot.low < it.low }
             if (confirmedHigh) result += Step12Swing(index, pivot.high, true, "CHART_SWING")
             if (confirmedLow) result += Step12Swing(index, pivot.low, false, "CHART_SWING")
         }
