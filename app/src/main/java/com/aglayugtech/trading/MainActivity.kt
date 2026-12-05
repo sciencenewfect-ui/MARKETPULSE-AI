@@ -2900,9 +2900,11 @@ private fun StructureLineChart(
         }
     }
 
-    val visibleStart = (data.size - 120).coerceAtLeast(0)
-    val visibleData = data.drop(visibleStart)
-    val visiblePoints = structurePoints.filter { it.index in visibleStart until data.size }
+    // Keep the full candle window and every confirmed structure point visible.
+    // Do not silently discard earlier Support/Resistance pivots after 120 candles.
+    val visibleStart = 0
+    val visibleData = data
+    val visiblePoints = structurePoints.filter { it.index in data.indices }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
