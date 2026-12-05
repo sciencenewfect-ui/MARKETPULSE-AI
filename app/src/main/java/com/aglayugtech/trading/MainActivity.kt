@@ -3020,13 +3020,9 @@ private fun StructureLineChart(
                             high = analysis.trend.equals("DOWNTREND", true)
                         ))
                         val originColor = if (analysis.trend.equals("UPTREND", true)) supportColor else resistanceColor
-                        drawLine(
-                            originColor.copy(alpha = 0.85f),
-                            Offset(originPoint.x, top),
-                            Offset(originPoint.x, bottom),
-                            1.6.dp.toPx()
-                        )
-                        drawCircle(originColor, radius = 7.dp.toPx(), center = originPoint)
+                        // Keep the trend-origin dot, but remove the full-height
+                        // vertical origin line so it does not clutter the structure.
+                        drawCircle(originColor, radius = 4.dp.toPx(), center = originPoint)
                     }
 
                     // One connected zigzag line joins each confirmed High/Low
@@ -3054,7 +3050,7 @@ private fun StructureLineChart(
                     visiblePoints.forEach { swing ->
                         drawCircle(
                             if (swing.high) resistanceColor else supportColor,
-                            radius = 5.dp.toPx(),
+                            radius = 3.dp.toPx(),
                             center = point(swing)
                         )
                     }
