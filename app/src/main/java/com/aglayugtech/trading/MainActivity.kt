@@ -2978,27 +2978,31 @@ private fun StructureLineChart(
                     // The rail remains visible while its trend is active and does
                     // not reconnect to later pivots.
                     fun drawForwardRail(first: TrendRailPoint, second: TrendRailPoint, color: Color) {
-                        if (second.candleTime <= first.candleTime) return
-                        val firstX = left + (
-                            (first.candleTime - visibleData.first().time).toDouble() /
-                                (visibleData.last().time - visibleData.first().time).toDouble().coerceAtLeast(1.0)
-                            ).toFloat() * width + horizontalPanPixels
-                        val secondX = left + (
-                            (second.candleTime - visibleData.first().time).toDouble() /
-                                (visibleData.last().time - visibleData.first().time).toDouble().coerceAtLeast(1.0)
-                            ).toFloat() * width + horizontalPanPixels
+                        // Resolve immutable candle timestamps back to the exact same
+                        // candle-index X axis used by the purple confirmed swing path.
+                        // Mixing timestamp-scaled rail X values with index-scaled
+                        // swing X values made rails drift away from their pivot dots.
+                        val firstIndex = data.indexOfFirst { it.time == first.candleTime }
+                        val secondIndex = data.indexOfFirst { it.time == second.candleTime }
+                        if (firstIndex < 0 || secondIndex <= firstIndex) return
+
+                        fun xForIndex(index: Int): Float {
+                            val fraction = (index - visibleStart).toFloat() /
+                                (visibleData.size - 1).coerceAtLeast(1)
+                            return left + fraction * width + horizontalPanPixels
+                        }
+
+                        val firstX = xForIndex(firstIndex)
+                        val secondX = xForIndex(secondIndex)
                         val firstY = bottom - ((first.price - chartLow) / range).toFloat() * height
                         val secondY = bottom - ((second.price - chartLow) / range).toFloat() * height
-                        val deltaTime = (second.candleTime - first.candleTime).toDouble()
-                        if (deltaTime <= 0.0) return
-                        val pricePerTime = (second.price - first.price) / deltaTime
-                        val rightTime = visibleData.last().time +
-                            ((right - secondX) / width * (
-                                visibleData.last().time - visibleData.first().time
-                            )).toLong()
-                        val projectedPrice = second.price +
-                            pricePerTime * (rightTime - second.candleTime)
-                        val projectedY = bottom - ((projectedPrice - chartLow) / range).toFloat() * height
+                        val deltaX = secondX - firstX
+                        if (deltaX <= 0f) return
+
+                        // Continue the exact line through the two confirmed pivots
+                        // to the chart's right edge; later pivots never alter slope.
+                        val slopePixels = (secondY - firstY) / deltaX
+                        val projectedY = secondY + slopePixels * (right - secondX)
                         drawLine(
                             color,
                             Offset(firstX, firstY),
