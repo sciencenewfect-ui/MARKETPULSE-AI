@@ -599,10 +599,10 @@ object MarketPulseStep12Engine {
             return empty("Waiting for enough candles to confirm Support/Resistance")
         }
 
-        // Keep the existing confirmed Support/Resistance detector untouched.
-        // Trend confirmation is a closed-candle break of the last confirmed level:
-        // red close below the prior Support => DOWNTREND, green close above the
-        // prior Resistance => UPTREND. No new opposite-side pivot is required.
+        // Keep confirmedRawSwings() and all Support/Resistance confirmation
+        // rules untouched. Evaluate every historical confirmed level against
+        // the candles that followed THAT level, so a later S/R shift cannot
+        // erase an earlier valid breakout (a common source of missing 15m signals).
         val confirmedPivots = confirmedRawSwings(candles).sortedBy { it.index }
         val highs = confirmedPivots.filter { it.high }
         val lows = confirmedPivots.filter { !it.high }
@@ -610,45 +610,68 @@ object MarketPulseStep12Engine {
         val lastSupport = lows.lastOrNull()
         val support = lastSupport?.price
         val resistance = lastResistance?.price
-        val latestClosed = candles.indexOfLast { it.isClosed }.takeIf { it >= 0 }
-        val latestClosedCandle = latestClosed?.let { candles[it] }
+        val latestClosedIndex = candles.indexOfLast { it.isClosed }.takeIf { it >= 0 }
+        val latestClosedCandle = latestClosedIndex?.let { candles[it] }
 
-        // Once a qualifying red/green breakout candle has occurred, keep its
-        // direction active while price remains beyond that broken level. This
-        // prevents the signal disappearing merely because the next candle has
-        // the opposite colour without reclaiming the level.
-        val downBreak = latestClosedCandle != null && support != null &&
-            lastSupport != null &&
-            latestClosedCandle.close < support &&
-            candles.withIndex().any { (index, candle) ->
-                index > lastSupport.index && candle.isClosed &&
-                    candle.close < candle.open && candle.close < support
-            }
-        val upBreak = latestClosedCandle != null && resistance != null &&
-            lastResistance != null &&
-            latestClosedCandle.close > resistance &&
-            candles.withIndex().any { (index, candle) ->
-                index > lastResistance.index && candle.isClosed &&
-                    candle.close > candle.open && candle.close > resistance
-            }
+        data class BreakEvent(
+            val direction: String,
+            val candleIndex: Int,
+            val brokenLevel: Double,
+            val origin: Step12Swing
+        )
 
-        val trend = when {
-            downBreak -> "DOWNTREND"
-            upBreak -> "UPTREND"
-            else -> "TREND NOT CONFIRMED"
+        val breakEvents = mutableListOf<BreakEvent>()
+        // A red candle closing below a previously confirmed Support confirms down.
+        lows.forEach { supportPivot ->
+            val originResistance = highs.lastOrNull { it.index < supportPivot.index }
+                ?: return@forEach
+            candles.forEachIndexed { index, candle ->
+                if (index > supportPivot.index && candle.isClosed &&
+                    candle.close < candle.open && candle.close < supportPivot.price
+                ) {
+                    breakEvents += BreakEvent(
+                        "DOWNTREND", index, supportPivot.price, originResistance
+                    )
+                }
+            }
         }
-        val origin = when {
-            downBreak -> lastResistance
-            upBreak -> lastSupport
-            else -> null
+        // A green candle closing above a previously confirmed Resistance confirms up.
+        highs.forEach { resistancePivot ->
+            val originSupport = lows.lastOrNull { it.index < resistancePivot.index }
+                ?: return@forEach
+            candles.forEachIndexed { index, candle ->
+                if (index > resistancePivot.index && candle.isClosed &&
+                    candle.close > candle.open && candle.close > resistancePivot.price
+                ) {
+                    breakEvents += BreakEvent(
+                        "UPTREND", index, resistancePivot.price, originSupport
+                    )
+                }
+            }
         }
+
+        // Keep the newest valid breakout active while the latest closed price
+        // remains beyond its broken level. A reclaim cancels that trend; the
+        // next opposite-side confirmed breakout can establish the next trend.
+        val activeBreak = breakEvents
+            .filter { event ->
+                latestClosedCandle != null && when (event.direction) {
+                    "DOWNTREND" -> latestClosedCandle.close < event.brokenLevel
+                    "UPTREND" -> latestClosedCandle.close > event.brokenLevel
+                    else -> false
+                }
+            }
+            .maxByOrNull { it.candleIndex }
+
+        val trend = activeBreak?.direction ?: "TREND NOT CONFIRMED"
+        val origin = activeBreak?.origin
         val trendStartIndex = origin?.index
         val trendStartTime = trendStartIndex?.let { candles.getOrNull(it)?.time }
         val trendStartLevel = origin?.price
-        val trendState = when {
-            downBreak -> "DOWNTREND CONFIRMED: closed red candle below previous confirmed Support"
-            upBreak -> "UPTREND CONFIRMED: closed green candle above previous confirmed Resistance"
-            else -> "WAITING: closed red break below Support or closed green break above Resistance"
+        val trendState = when (trend) {
+            "DOWNTREND" -> "DOWNTREND CONFIRMED: a closed red candle broke a prior confirmed Support; price remains below that level"
+            "UPTREND" -> "UPTREND CONFIRMED: a closed green candle broke a prior confirmed Resistance; price remains above that level"
+            else -> "WAITING: closed red break below a prior confirmed Support or closed green break above a prior confirmed Resistance"
         }
 
         // Pressure remains a candle-only calculation and is unchanged.
@@ -936,7 +959,7 @@ object MarketPulseTradeSetupEngine {
         if (closed.size < 3 || trend.trendStartIndex == null ||
             trend.trend !in setOf("UPTREND", "DOWNTREND")
         ) {
-            return waiting("Waiting for a confirmed 1m/5m trend and closed candles")
+            return waiting("Waiting for a confirmed trend on the selected timeframe and fully closed candles")
         }
         if (trend.trendInvalidated) {
             return waiting(
