@@ -2732,20 +2732,51 @@ private fun StructureLineChart(
 
     val activeTrendDirection = analysis.trend.uppercase(Locale.US)
         .takeIf { it == "UPTREND" || it == "DOWNTREND" }
+    val trendOriginIndex = analysis.trendStartIndex
+    val activeTrendId = if (activeTrendDirection != null && trendOriginIndex != null) {
+        "$activeTrendDirection:${analysis.trendStartTime ?: trendOriginIndex}"
+    } else null
 
-    // A trend's rails are captured once when that trend first becomes active.
-    // Do not use trendStartTime as the key: the engine can refine its reported
-    // origin while the same trend remains active, which must never move rails.
-    if (activeTrendDirection == null) {
-        lastRailTrendId = null
-    } else if (activeTrendDirection != lastRailTrendId) {
-        val allSupports = rawPivots.filter { !it.high }
-        val allResistances = rawPivots.filter { it.high }
-        val supportPair = allSupports.takeLast(2)
-        val resistancePair = allResistances.takeLast(2)
+    // Capture pivots relative to the confirmed trend origin, never the latest
+    // pivots on the chart. Each side uses its first two confirmed pivots from
+    // that trend's own starting structure, then the anchors are frozen.
+    if (activeTrendId != null && activeTrendId != lastRailTrendId && trendOriginIndex != null) {
+        val supports = rawPivots.filter { !it.high }
+        val resistances = rawPivots.filter { it.high }
+
+        val supportPair: List<Step12Swing>
+        val resistancePair: List<Step12Swing>
+        if (activeTrendDirection == "DOWNTREND") {
+            // Downtrend starts at R1: Resistance R1 -> next confirmed R2.
+            // Support rail starts at first Support after R1 -> next Support.
+            val firstResistance = resistances.lastOrNull { it.index <= trendOriginIndex }
+            val secondResistance = firstResistance?.let { first ->
+                resistances.firstOrNull { it.index > first.index }
+            }
+            val firstSupport = supports.firstOrNull { it.index > trendOriginIndex }
+            val secondSupport = firstSupport?.let { first ->
+                supports.firstOrNull { it.index > first.index }
+            }
+            supportPair = listOfNotNull(firstSupport, secondSupport)
+            resistancePair = listOfNotNull(firstResistance, secondResistance)
+        } else {
+            // Uptrend starts at S1: Support S1 -> next confirmed S2.
+            // Resistance rail starts at first Resistance after S1 -> next Resistance.
+            val firstSupport = supports.lastOrNull { it.index <= trendOriginIndex }
+            val secondSupport = firstSupport?.let { first ->
+                supports.firstOrNull { it.index > first.index }
+            }
+            val firstResistance = resistances.firstOrNull { it.index > trendOriginIndex }
+            val secondResistance = firstResistance?.let { first ->
+                resistances.firstOrNull { it.index > first.index }
+            }
+            supportPair = listOfNotNull(firstSupport, secondSupport)
+            resistancePair = listOfNotNull(firstResistance, secondResistance)
+        }
+
         if (supportPair.size == 2 && resistancePair.size == 2) {
             val snapshot = TrendRailSnapshot(
-                "$activeTrendDirection:${analysis.trendStartTime ?: analysis.trendStartIndex}",
+                activeTrendId,
                 SwingPoint(supportPair[0].index, supportPair[0].price, false),
                 SwingPoint(supportPair[1].index, supportPair[1].price, false),
                 SwingPoint(resistancePair[0].index, resistancePair[0].price, true),
@@ -2753,7 +2784,7 @@ private fun StructureLineChart(
             )
             railSnapshots = (railSnapshots + snapshot).takeLast(2)
         }
-        lastRailTrendId = activeTrendDirection
+        lastRailTrendId = activeTrendId
     }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
@@ -2824,8 +2855,8 @@ private fun StructureLineChart(
                     // The rail remains visible while its trend is active and does
                     // not reconnect to later pivots.
                     fun drawForwardRail(first: SwingPoint, second: SwingPoint, color: Color) {
-                        if (first.index !in visibleStart until data.size ||
-                            second.index !in visibleStart until data.size ||
+                        if (first.index !in data.indices ||
+                            second.index !in data.indices ||
                             second.index <= first.index
                         ) return
                         val startPoint = point(first)
@@ -2866,9 +2897,12 @@ private fun StructureLineChart(
                         )
                     }
                     visiblePoints.forEach { swing ->
+                        val isTrendStartPivot = railSnapshots.any { snapshot ->
+                            (if (swing.high) snapshot.resistanceStart else snapshot.supportStart).index == swing.index
+                        }
                         drawCircle(
                             if (swing.high) resistanceColor else supportColor,
-                            radius = 3.dp.toPx(),
+                            radius = if (isTrendStartPivot) 5.dp.toPx() else 3.dp.toPx(),
                             center = point(swing)
                         )
                     }
