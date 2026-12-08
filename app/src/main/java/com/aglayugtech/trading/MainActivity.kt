@@ -2935,10 +2935,13 @@ private fun StructureLineChart(
                                 val plotWidth = (rightPx - leftPx).coerceAtLeast(1f)
                                 val plotHeight = (bottomPx - topPx).coerceAtLeast(1f)
                                 fun indexAt(position: Offset): Double =
-                                    visibleStart + ((position.x - leftPx - horizontalPanPixels) / plotWidth)
-                                        .coerceIn(0f, 1f) * (visibleData.size - 1).coerceAtLeast(1)
+                                    visibleStart.toDouble() +
+                                        ((position.x - leftPx - horizontalPanPixels) / plotWidth)
+                                            .coerceIn(0f, 1f).toDouble() *
+                                        (visibleData.size - 1).coerceAtLeast(1).toDouble()
                                 fun priceAt(position: Offset): Double =
-                                    chartLow + ((bottomPx - position.y) / plotHeight).coerceIn(0f, 1f) * range
+                                    chartLow +
+                                        ((bottomPx - position.y) / plotHeight).coerceIn(0f, 1f).toDouble() * range
                                 val firstIndex = indexAt(drawStart)
                                 val firstPrice = priceAt(drawStart)
                                 val secondIndex = indexAt(drawEnd)
