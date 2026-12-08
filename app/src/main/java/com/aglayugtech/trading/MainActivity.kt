@@ -626,12 +626,23 @@ object MarketPulseStep12Engine {
         // the latest confirmed Support that existed BEFORE R2. A closed
         // candle below it after R2 confirms DOWN. Origin is the first R1 high.
         for (pairIndex in 0 until (highs.size - 1).coerceAtLeast(0)) {
-            val firstResistance = highs[pairIndex]
             val lowerResistance = highs[pairIndex + 1]
-            if (lowerResistance.price >= firstResistance.price) continue
-
             val previousSupport = lows.lastOrNull { it.index < lowerResistance.index }
                 ?: continue
+
+            // R1 is the highest confirmed Resistance in the structure leg
+            // leading into R2 (after the Support that will be broken), not
+            // merely the immediately preceding high pivot.
+            val firstResistance = highs.lastOrNull { it.index < lowerResistance.index }
+                ?.let { latestHigh ->
+                    highs.filter {
+                        it.index > previousSupport.index &&
+                            it.index < lowerResistance.index &&
+                            it.price > lowerResistance.price
+                    }.maxByOrNull { it.price } ?: latestHigh
+                } ?: continue
+            if (lowerResistance.price >= firstResistance.price) continue
+
             val breakCandle = candles.withIndex().firstOrNull { (index, candle) ->
                 index > lowerResistance.index && candle.isClosed &&
                     candle.close < previousSupport.price
