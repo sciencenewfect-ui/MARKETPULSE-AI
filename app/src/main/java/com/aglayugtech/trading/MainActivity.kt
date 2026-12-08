@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
@@ -2729,7 +2728,7 @@ private fun StructureLineChart(
     val visibleStart = (visibleEndExclusive - visibleCount).coerceAtLeast(0)
     val visibleData = data.subList(visibleStart, visibleEndExclusive)
     val visiblePoints = alternatingPivots
-        .filter { it.index in visibleStart until data.size }
+        .filter { it.index in visibleStart until visibleEndExclusive }
         .map { SwingPoint(it.index, it.price, it.high) }
 
     val activeTrendDirection = analysis.trend.uppercase(Locale.US)
@@ -2836,17 +2835,48 @@ private fun StructureLineChart(
                 // Two-finger pinch: horizontal spread changes candle count;
                 // vertical spread changes price scale. Translating fingers pans.
                 Canvas(
-                    Modifier.fillMaxWidth().height(250.dp).pointerInput(data.size, visibleCount) {
-                        detectTransformGestures { _, pan, zoomChange, _ ->
-                            horizontalZoom = (horizontalZoom * zoomChange).coerceIn(0.5f, 8f)
-                            verticalZoom = (verticalZoom * zoomChange).coerceIn(1f, 8f)
-                            val pixelsPerCandle = size.width / visibleCount.coerceAtLeast(1)
-                            if (pixelsPerCandle > 0f) {
-                                horizontalPanCandles = (horizontalPanCandles - pan.x / pixelsPerCandle)
-                                    .coerceIn(0f, (data.size - visibleCount).coerceAtLeast(0).toFloat())
-                            }
-                            verticalPanFraction = (verticalPanFraction + pan.y / size.height * 1.5f)
-                                .coerceIn(-2f, 2f)
+                    Modifier.fillMaxWidth().height(250.dp).pointerInput(data.size) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var previousXDistance = 0f
+                            var previousYDistance = 0f
+                            var previousCentroid = Offset.Zero
+                            var hasPreviousPair = false
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.size >= 2) {
+                                    val p1 = pressed[0].position
+                                    val p2 = pressed[1].position
+                                    val xDistance = kotlin.math.abs(p1.x - p2.x).coerceAtLeast(1f)
+                                    val yDistance = kotlin.math.abs(p1.y - p2.y).coerceAtLeast(1f)
+                                    val centroid = Offset((p1.x + p2.x) / 2f, (p1.y + p2.y) / 2f)
+                                    if (hasPreviousPair) {
+                                        // Horizontal finger spread controls candle width only.
+                                        val xFactor = (xDistance / previousXDistance).coerceIn(0.80f, 1.25f)
+                                        horizontalZoom = (horizontalZoom * xFactor).coerceIn(0.5f, 8f)
+                                        // Vertical finger spread controls price-scale height only.
+                                        val yFactor = (yDistance / previousYDistance).coerceIn(0.80f, 1.25f)
+                                        verticalZoom = (verticalZoom * yFactor).coerceIn(0.5f, 8f)
+
+                                        val pixelsPerCandle = size.width / visibleCount.coerceAtLeast(1)
+                                        if (pixelsPerCandle > 0f) {
+                                            horizontalPanCandles = (horizontalPanCandles -
+                                                (centroid.x - previousCentroid.x) / pixelsPerCandle)
+                                                .coerceIn(0f, (data.size - visibleCount).coerceAtLeast(0).toFloat())
+                                        }
+                                        verticalPanFraction = (verticalPanFraction +
+                                            (centroid.y - previousCentroid.y) / size.height * 1.5f)
+                                            .coerceIn(-2f, 2f)
+                                    }
+                                    previousXDistance = xDistance
+                                    previousYDistance = yDistance
+                                    previousCentroid = centroid
+                                    hasPreviousPair = true
+                                } else {
+                                    hasPreviousPair = false
+                                }
+                            } while (event.changes.any { it.pressed })
                         }
                     }
                 ) {
