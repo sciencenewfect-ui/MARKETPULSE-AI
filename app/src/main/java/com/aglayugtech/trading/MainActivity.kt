@@ -2810,14 +2810,16 @@ private fun StructureLineChart(
                     drawingTool = if (drawingTool == "TREND") "NONE" else "TREND"
                 },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (drawingTool == "TREND") Color(0xFF7A4BC2) else Color(0xFF263548)
-                    )) { Text("Trend Line") }
+                        containerColor = Color.Black,
+                        contentColor = Color.White
+                    )) { Text("Trend Line", color = Color.White) }
                 Button(onClick = {
                     drawingTool = if (drawingTool == "HORIZONTAL") "NONE" else "HORIZONTAL"
                 },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (drawingTool == "HORIZONTAL") Color(0xFF287E72) else Color(0xFF263548)
-                    )) { Text("Horizontal Line") }
+                        containerColor = Color.Black,
+                        contentColor = Color.White
+                    )) { Text("Horizontal Line", color = Color.White) }
                 if (manualLines.isNotEmpty()) {
                     Button(onClick = { manualLines.clear(); selectedManualLine = -1; previewTrendPoint = null },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF59313A))) {
