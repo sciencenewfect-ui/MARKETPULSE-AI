@@ -613,62 +613,70 @@ object MarketPulseStep12Engine {
         val latestClosedIndex = candles.indexOfLast { it.isClosed }.takeIf { it >= 0 }
         val latestClosedCandle = latestClosedIndex?.let { candles[it] }
 
-        data class BreakEvent(
+        data class ConfirmedTrendEvent(
             val direction: String,
-            val candleIndex: Int,
+            val confirmationIndex: Int,
             val brokenLevel: Double,
-            val origin: Step12Swing
+            val originPivot: Step12Swing
         )
 
-        val breakEvents = mutableListOf<BreakEvent>()
+        val confirmedTrendEvents = mutableListOf<ConfirmedTrendEvent>()
 
-        // DOWN: the first pivot in the confirmed lower-high pair is R1;
-        // the next lower confirmed Resistance is R2. The closed-candle break
-        // below the latest Support that existed before R2 confirms the trend.
-        // The trend origin is locked to R1's actual HIGH price and candle.
-        for (pairIndex in 0 until (highs.size - 1).coerceAtLeast(0)) {
-            val firstResistance = highs[pairIndex]
-            val lowerResistance = highs[pairIndex + 1]
-            if (lowerResistance.price >= firstResistance.price) continue
+        // NEW DOWNTREND RULE:
+        // R1 = first confirmed Resistance. R2 = the next confirmed Resistance
+        // and it must be lower than R1. The Support between R1 and R2 is the
+        // prior Support reference. A fully closed candle must close below it
+        // AFTER R2. Signal confirmation is at that candle, but origin is R1 HIGH.
+        for (i in 0 until (highs.size - 1).coerceAtLeast(0)) {
+            val r1 = highs[i]
+            val r2 = highs[i + 1]
+            if (r2.price >= r1.price) continue
 
-            val previousSupport = lows.lastOrNull { it.index < lowerResistance.index }
-                ?: continue
-            val breakCandle = candles.withIndex().firstOrNull { (index, candle) ->
-                index > lowerResistance.index && candle.isClosed &&
-                    candle.close < previousSupport.price
+            val priorSupport = lows.lastOrNull {
+                it.index > r1.index && it.index < r2.index
             } ?: continue
 
-            breakEvents += BreakEvent(
-                "DOWNTREND", breakCandle.index, previousSupport.price, firstResistance
+            val confirmation = candles.withIndex().firstOrNull { (index, candle) ->
+                index > r2.index && candle.isClosed && candle.close < priorSupport.price
+            } ?: continue
+
+            confirmedTrendEvents += ConfirmedTrendEvent(
+                direction = "DOWNTREND",
+                confirmationIndex = confirmation.index,
+                brokenLevel = priorSupport.price,
+                originPivot = r1
             )
         }
 
-        // UP: S1 forms, then a higher S2 forms. Reference Resistance is
-        // the latest confirmed Resistance that existed BEFORE S2. A closed
-        // candle above it after S2 confirms UP. Origin is the first S1 low.
-        for (pairIndex in 0 until (lows.size - 1).coerceAtLeast(0)) {
-            val firstSupport = lows[pairIndex]
-            val higherSupport = lows[pairIndex + 1]
-            if (higherSupport.price <= firstSupport.price) continue
+        // NEW UPTREND RULE — exact inverse:
+        // S1 = first confirmed Support. S2 = the next confirmed Support
+        // and it must be higher than S1. The Resistance between S1 and S2 is
+        // the prior Resistance reference. A fully closed candle must close
+        // above it AFTER S2. Origin is S1 LOW.
+        for (i in 0 until (lows.size - 1).coerceAtLeast(0)) {
+            val s1 = lows[i]
+            val s2 = lows[i + 1]
+            if (s2.price <= s1.price) continue
 
-            val previousResistance = highs.lastOrNull { it.index < higherSupport.index }
-                ?: continue
-            val breakCandle = candles.withIndex().firstOrNull { (index, candle) ->
-                index > higherSupport.index && candle.isClosed &&
-                    candle.close > previousResistance.price
+            val priorResistance = highs.lastOrNull {
+                it.index > s1.index && it.index < s2.index
             } ?: continue
 
-            breakEvents += BreakEvent(
-                "UPTREND", breakCandle.index, previousResistance.price, firstSupport
+            val confirmation = candles.withIndex().firstOrNull { (index, candle) ->
+                index > s2.index && candle.isClosed && candle.close > priorResistance.price
+            } ?: continue
+
+            confirmedTrendEvents += ConfirmedTrendEvent(
+                direction = "UPTREND",
+                confirmationIndex = confirmation.index,
+                brokenLevel = priorResistance.price,
+                originPivot = s1
             )
         }
 
-        // Once a fully confirmed structure-break event occurs, keep that
-        // direction active. Do NOT re-test the current close against the old
-        // broken level on every candle: that caused trend labels to flicker
-        // between UP, DOWN and WAIT as price retested the level. A trend can
-        // change only when a newer opposite structure sequence is confirmed.
-        val activeBreak = breakEvents.maxByOrNull { it.candleIndex }
+        // The newest fully confirmed structure event owns the current trend.
+        // Price retesting an old broken level cannot make the trend flicker.
+        val activeBreak = confirmedTrendEvents.maxByOrNull { it.confirmationIndex }
 
         val trend = activeBreak?.direction ?: "TREND NOT CONFIRMED"
         val origin = activeBreak?.origin
@@ -676,8 +684,8 @@ object MarketPulseStep12Engine {
         val trendStartTime = trendStartIndex?.let { candles.getOrNull(it)?.time }
         val trendStartLevel = origin?.price
         val trendState = when (trend) {
-            "DOWNTREND" -> "DOWNTREND: lower Resistance confirmed, then price closed below the prior Support; origin is the first Resistance high"
-            "UPTREND" -> "UPTREND: higher Support confirmed, then price closed above the prior Resistance; origin is the first Support low"
+            "DOWNTREND" -> "DOWNTREND: R1 high is origin; next lower R2 confirmed; fully closed candle closed below the Support between R1 and R2"
+            "UPTREND" -> "UPTREND: S1 low is origin; next higher S2 confirmed; fully closed candle closed above the Resistance between S1 and S2"
             else -> "WAITING: lower Resistance + Support break for DOWN, or higher Support + Resistance break for UP"
         }
 
@@ -716,7 +724,7 @@ object MarketPulseStep12Engine {
             bsl = resistance,
             ssl = support,
             analyzedCandles = pressure.third,
-            message = "Trend signals use fully closed candles breaking the last confirmed S/R level. The opposite-side new pivot is not required.",
+            message = "Trend starts from R1 high or S1 low only after the next lower/higher same-side pivot and a fully closed candle breaks the intervening prior S/R level.",
             activeSwingIndices = confirmedPivots.map { it.index },
             latestConfirmedSwingLevel = confirmedPivots.lastOrNull()?.price,
             latestConfirmedSwingIsHigh = confirmedPivots.lastOrNull()?.high,
