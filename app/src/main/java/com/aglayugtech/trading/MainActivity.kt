@@ -2680,6 +2680,9 @@ private fun StructureLineChart(
     var horizontalZoom by remember(timeframe) { mutableStateOf(1f) }
     var verticalZoom by remember(timeframe) { mutableStateOf(1f) }
     var horizontalPanCandles by remember(timeframe) { mutableStateOf(0f) }
+    // Pixel translation lets the user physically drag the plotted structure
+    // left/right instead of merely selecting and refitting another candle window.
+    var horizontalPanPixels by remember(timeframe) { mutableStateOf(0f) }
     var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
     data class TrendRailSnapshot(
@@ -2857,12 +2860,9 @@ private fun StructureLineChart(
                                         horizontalZoom = (horizontalZoom * xFactor).coerceIn(0.5f, 8f)
                                         val yFactor = (yDistance / previousYDistance).coerceIn(0.80f, 1.25f)
                                         verticalZoom = (verticalZoom * yFactor).coerceIn(0.5f, 8f)
-                                        val pixelsPerCandle = size.width / visibleCount.coerceAtLeast(1)
-                                        if (pixelsPerCandle > 0f) {
-                                            horizontalPanCandles = (horizontalPanCandles -
-                                                (centroid.x - previousCentroid.x) / pixelsPerCandle)
-                                                .coerceIn(0f, (data.size - visibleCount).coerceAtLeast(0).toFloat())
-                                        }
+                                        horizontalPanPixels = (horizontalPanPixels +
+                                            (centroid.x - previousCentroid.x))
+                                            .coerceIn(-size.width * 2f, size.width * 2f)
                                         verticalPanFraction = (verticalPanFraction +
                                             (centroid.y - previousCentroid.y) / size.height * 1.5f)
                                             .coerceIn(-2f, 2f)
@@ -2876,13 +2876,13 @@ private fun StructureLineChart(
                                     val currentX = pressed.first().position.x
                                     val previousX = previousSingleX
                                     if (previousX != null) {
-                                        // One-finger drag pans the horizontal candle window.
-                                        val pixelsPerCandle = size.width / visibleCount.coerceAtLeast(1)
-                                        if (pixelsPerCandle > 0f) {
-                                            horizontalPanCandles = (horizontalPanCandles +
-                                                (currentX - previousX) / pixelsPerCandle)
-                                                .coerceIn(0f, (data.size - visibleCount).coerceAtLeast(0).toFloat())
-                                        }
+                                        // Move the whole plotted chart with the finger:
+                                        // dragging left shifts the right-side trading area
+                                        // toward the screen center; dragging right reveals
+                                        // the left-side history.
+                                        horizontalPanPixels = (horizontalPanPixels +
+                                            (currentX - previousX))
+                                            .coerceIn(-size.width * 2f, size.width * 2f)
                                     }
                                     previousSingleX = currentX
                                     hasPreviousPair = false
@@ -2909,7 +2909,7 @@ private fun StructureLineChart(
                             (visibleData.size - 1).coerceAtLeast(1)
                         val yFraction = ((swing.price - chartLow) / range).toFloat()
                         return Offset(
-                            left + xFraction.coerceIn(0f, 1f) * width,
+                            left + xFraction * width + horizontalPanPixels,
                             bottom - yFraction.coerceIn(0f, 1f) * height
                         )
                     }
@@ -2931,7 +2931,7 @@ private fun StructureLineChart(
                         drawLine(
                             color,
                             startPoint,
-                            Offset(right, projectedY),
+                            Offset(right + horizontalPanPixels, projectedY),
                             1.5.dp.toPx()
                         )
                     }
@@ -2948,7 +2948,7 @@ private fun StructureLineChart(
                     val lastConfirmed = visiblePoints.lastOrNull()
                     if (lastConfirmed != null && currentMarketPrice != null) {
                         val liveEndpoint = Offset(
-                            right,
+                            right + horizontalPanPixels,
                             bottom - ((currentMarketPrice - chartLow) / range).toFloat()
                                 .coerceIn(0f, 1f) * height
                         )
