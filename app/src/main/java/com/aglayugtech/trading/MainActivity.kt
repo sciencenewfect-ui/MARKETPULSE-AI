@@ -627,11 +627,10 @@ object MarketPulseStep12Engine {
         val activeDownBreak = if (latestClosedCandle == null) null else {
             lows.asReversed().firstNotNullOfOrNull { supportPivot ->
                 if (latestClosedCandle.close >= supportPivot.price) return@firstNotNullOfOrNull null
-                val breakIndex = candles.indexOfFirst { candle ->
-                    val index = candles.indexOf(candle)
+                val breakIndex = candles.withIndex().firstOrNull { (index, candle) ->
                     index > supportPivot.index && candle.isClosed &&
                         candle.close < candle.open && candle.close < supportPivot.price
-                }
+                }?.index ?: -1
                 if (breakIndex < 0) return@firstNotNullOfOrNull null
                 val originResistance = highs.lastOrNull { it.index < supportPivot.index }
                     ?: return@firstNotNullOfOrNull null
@@ -643,11 +642,10 @@ object MarketPulseStep12Engine {
         val activeUpBreak = if (latestClosedCandle == null) null else {
             highs.asReversed().firstNotNullOfOrNull { resistancePivot ->
                 if (latestClosedCandle.close <= resistancePivot.price) return@firstNotNullOfOrNull null
-                val breakIndex = candles.indexOfFirst { candle ->
-                    val index = candles.indexOf(candle)
+                val breakIndex = candles.withIndex().firstOrNull { (index, candle) ->
                     index > resistancePivot.index && candle.isClosed &&
                         candle.close > candle.open && candle.close > resistancePivot.price
-                }
+                }?.index ?: -1
                 if (breakIndex < 0) return@firstNotNullOfOrNull null
                 val originSupport = lows.lastOrNull { it.index < resistancePivot.index }
                     ?: return@firstNotNullOfOrNull null
