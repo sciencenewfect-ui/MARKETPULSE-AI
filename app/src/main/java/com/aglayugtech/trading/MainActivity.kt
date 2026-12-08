@@ -2746,6 +2746,8 @@ private fun StructureLineChart(
     var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
     // Manual drawings are independent for each timeframe and never feed the trading engine.
     var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
+    var selectedManualLine by remember(timeframe) { mutableIntStateOf(-1) }
+    var previewTrendPoint by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
     val manualLines = remember(timeframe) { mutableStateListOf<ManualStructureLine>() }
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
     // The structure chart uses one canonical source of confirmed candle
@@ -2816,15 +2818,14 @@ private fun StructureLineChart(
                         containerColor = if (drawingTool == "HORIZONTAL") Color(0xFF287E72) else Color(0xFF263548)
                     )) { Text("Horizontal Line") }
                 if (manualLines.isNotEmpty()) {
-                    Button(onClick = { manualLines.clear(); selectedManualLine = -1 },
+                    Button(onClick = { manualLines.clear(); selectedManualLine = -1; previewTrendPoint = null },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF59313A))) {
                         Text("Clear")
                     }
                 }
             }
             Text(
-                if (drawingTool == "TREND" && pendingTrendPoint == null) "Pehle Support/Resistance par tap karein; phir doosre pivot par tap karein" 
-                else if (drawingTool == "TREND") "Line preview dikh rahi hai — doosre pivot par tap karke line banayein; baad mein handles drag karke adjust karein"
+                if (drawingTool == "TREND") "Ek ungali se line ko drag karke banayein; end handles se angle/length aur beech se poori line adjust karein"
                 else if (drawingTool == "HORIZONTAL") "Horizontal Line: jis price par line chahiye, chart par tap karein"
                 else "Drawing ke liye upar se line tool chunein",
                 color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall
@@ -2953,6 +2954,18 @@ private fun StructureLineChart(
                                     // for placing an anchor; it must not pan the chart.
                                     if (drawingTool != "NONE") {
                                         drawEnd = currentPosition
+                                        if (editingLineIndex < 0 && drawingTool == "TREND") {
+                                            val l = 8.dp.toPx()
+                                            val b = size.height - 12.dp.toPx()
+                                            val w = (size.width - 16.dp.toPx()).coerceAtLeast(1f)
+                                            val h = (size.height - 24.dp.toPx()).coerceAtLeast(1f)
+                                            val idx = visibleStart.toDouble() +
+                                                ((currentPosition.x - l - horizontalPanPixels) / w).coerceIn(0f, 1f).toDouble() *
+                                                (visibleData.size - 1).coerceAtLeast(1).toDouble()
+                                            val price = chartLow +
+                                                ((b - currentPosition.y) / h).coerceIn(0f, 1f).toDouble() * range
+                                            previewTrendPoint = ManualStructurePoint(idx, price)
+                                        }
                                         if (editingLineIndex >= 0) {
                                             val l = 8.dp.toPx()
                                             val r = size.width - 8.dp.toPx()
@@ -3034,11 +3047,13 @@ private fun StructureLineChart(
                                     val secondPrice = priceAt(drawEnd)
                                     if (drawingTool == "HORIZONTAL") {
                                         manualLines += ManualStructureLine("HORIZONTAL", firstIndex, firstPrice, firstIndex, firstPrice)
-                                    } else if (kotlin.math.abs(secondIndex-firstIndex)>=0.5 ||
+                                    } else if (kotlin.math.abs(secondIndex-firstIndex)>=0.25 ||
                                         kotlin.math.abs(secondPrice-firstPrice)>0.000001) {
                                         manualLines += ManualStructureLine("TREND", firstIndex, firstPrice, secondIndex, secondPrice)
+                                        selectedManualLine = manualLines.lastIndex
                                     }
                                 }
+                                previewTrendPoint = null
                             }
                         }
                     }
@@ -3074,6 +3089,14 @@ private fun StructureLineChart(
                             left + xFraction.toFloat() * width + horizontalPanPixels,
                             bottom - yFraction.toFloat() * height
                         )
+                    }
+                    if (drawingTool == "TREND" && previewTrendPoint != null) {
+                        val start = Offset(
+                            left + ((drawPreviewIndex - visibleStart) / (visibleData.size - 1).coerceAtLeast(1)).toFloat() * width + horizontalPanPixels,
+                            bottom - ((previewTrendPoint!!.price - chartLow) / range).toFloat() * height
+                        )
+                        drawCircle(Color.White, 7.dp.toPx(), start)
+                        drawCircle(Color(0xFFB66BFF), 4.dp.toPx(), start)
                     }
                     manualLines.forEachIndexed { lineIndex, line ->
                         val first = manualPoint(line.firstIndex, line.firstPrice)
