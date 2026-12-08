@@ -2670,9 +2670,6 @@ private fun StructureLineChart(
     val supportColor = Color(0xFF55D6BE)
     val resistanceColor = Color(0xFFFFC16B)
     val structureColor = Color(0xFFB66BFF)
-    var showTradeLines by remember { mutableStateOf(true) }
-    var showOriginLine by remember { mutableStateOf(true) }
-
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
 
     // The structure chart uses one canonical source of confirmed candle
@@ -2752,12 +2749,7 @@ private fun StructureLineChart(
 
                 // Fixed-width chart: all loaded history is fitted into the
                 // available screen width. No horizontal scrolling or auto-follow.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Canvas(Modifier.weight(1f).height(250.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(250.dp)) {
                     val left = 8.dp.toPx()
                     val right = size.width - 8.dp.toPx()
                     val top = 12.dp.toPx()
@@ -2777,43 +2769,24 @@ private fun StructureLineChart(
                             bottom - yFraction.coerceIn(0f, 1f) * height
                         )
                     }
-                    // Optional horizontal origin-price level for the active trend.
-                    val activeOriginPrice = analysis.trendStartLevel
-                    val originColor = if (analysis.trend.equals("UPTREND", true)) supportColor else resistanceColor
-                    if (showOriginLine && activeOriginPrice != null &&
-                        analysis.trend.uppercase(Locale.US) in listOf("UPTREND", "DOWNTREND")
-                    ) {
-                        val originY = bottom - ((activeOriginPrice - chartLow) / range).toFloat()
-                            .coerceIn(0f, 1f) * height
-                        drawLine(
-                            originColor.copy(alpha = 0.95f),
-                            Offset(left, originY),
-                            Offset(right, originY),
-                            2.dp.toPx()
-                        )
-                        drawCircle(originColor, radius = 4.dp.toPx(), center = Offset(left + 5.dp.toPx(), originY))
+                    // Keep the connected confirmed swing structure and live
+                    // price extension visible; no chart-side toggle controls.
+                    visiblePoints.zipWithNext().forEach { (first, second) ->
+                        drawLine(structureColor, point(first), point(second), 3.dp.toPx())
                     }
-
-                    // Optional trade/structure lines connecting confirmed
-                    // alternating High/Low pivots and the live price extension.
-                    if (showTradeLines) {
-                        visiblePoints.zipWithNext().forEach { (first, second) ->
-                            drawLine(structureColor, point(first), point(second), 3.dp.toPx())
-                        }
-                        val lastConfirmed = visiblePoints.lastOrNull()
-                        if (lastConfirmed != null && currentMarketPrice != null) {
-                            val liveEndpoint = Offset(
-                                right,
-                                bottom - ((currentMarketPrice - chartLow) / range).toFloat()
-                                    .coerceIn(0f, 1f) * height
-                            )
-                            drawLine(
-                                structureColor,
-                                point(lastConfirmed),
-                                liveEndpoint,
-                                3.dp.toPx()
-                            )
-                        }
+                    val lastConfirmed = visiblePoints.lastOrNull()
+                    if (lastConfirmed != null && currentMarketPrice != null) {
+                        val liveEndpoint = Offset(
+                            right,
+                            bottom - ((currentMarketPrice - chartLow) / range).toFloat()
+                                .coerceIn(0f, 1f) * height
+                        )
+                        drawLine(
+                            structureColor,
+                            point(lastConfirmed),
+                            liveEndpoint,
+                            3.dp.toPx()
+                        )
                     }
                     visiblePoints.forEach { swing ->
                         drawCircle(
@@ -2822,22 +2795,6 @@ private fun StructureLineChart(
                             center = point(swing)
                         )
                     }
-                    }
-                    Column(
-                        modifier = Modifier.width(112.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        FilterChip(
-                            selected = showTradeLines,
-                            onClick = { showTradeLines = !showTradeLines },
-                            label = { Text("Trade lines", style = MaterialTheme.typography.labelSmall) }
-                        )
-                        FilterChip(
-                            selected = showOriginLine,
-                            onClick = { showOriginLine = !showOriginLine },
-                            label = { Text("Origin line", style = MaterialTheme.typography.labelSmall) }
-                        )
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
