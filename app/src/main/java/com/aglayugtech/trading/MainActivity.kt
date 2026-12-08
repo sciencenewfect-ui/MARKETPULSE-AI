@@ -2803,20 +2803,31 @@ private fun StructureLineChart(
                             bottom - yFraction.coerceIn(0f, 1f) * height
                         )
                     }
-                    // Draw fixed Support-to-Support and Resistance-to-Resistance
-                    // rails captured when each new trend was confirmed. Do not
-                    // extend them with later pivots. Keep only the latest two trends.
+                    // Keep the two confirmed pivot anchors fixed, then project
+                    // each rail forward with the same slope to the chart's right edge.
+                    // The rail remains visible while its trend is active and does
+                    // not reconnect to later pivots.
+                    fun drawForwardRail(first: SwingPoint, second: SwingPoint, color: Color) {
+                        if (first.index !in visibleStart until data.size ||
+                            second.index !in visibleStart until data.size ||
+                            second.index <= first.index
+                        ) return
+                        val startPoint = point(first)
+                        val endPoint = point(second)
+                        val dx = endPoint.x - startPoint.x
+                        if (dx <= 0f) return
+                        val slope = (endPoint.y - startPoint.y) / dx
+                        val projectedY = endPoint.y + slope * (right - endPoint.x)
+                        drawLine(
+                            color,
+                            startPoint,
+                            Offset(right, projectedY),
+                            1.5.dp.toPx()
+                        )
+                    }
                     railSnapshots.forEach { snapshot ->
-                        val supportStart = snapshot.supportStart
-                        val supportEnd = snapshot.supportEnd
-                        val resistanceStart = snapshot.resistanceStart
-                        val resistanceEnd = snapshot.resistanceEnd
-                        if (supportStart.index in visibleStart until data.size &&
-                            supportEnd.index in visibleStart until data.size
-                        ) drawLine(supportColor, point(supportStart), point(supportEnd), 1.5.dp.toPx())
-                        if (resistanceStart.index in visibleStart until data.size &&
-                            resistanceEnd.index in visibleStart until data.size
-                        ) drawLine(resistanceColor, point(resistanceStart), point(resistanceEnd), 1.5.dp.toPx())
+                        drawForwardRail(snapshot.supportStart, snapshot.supportEnd, supportColor)
+                        drawForwardRail(snapshot.resistanceStart, snapshot.resistanceEnd, resistanceColor)
                     }
 
                     // Keep the connected confirmed swing structure and live
