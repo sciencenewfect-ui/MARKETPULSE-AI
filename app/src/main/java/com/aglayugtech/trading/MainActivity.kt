@@ -622,27 +622,17 @@ object MarketPulseStep12Engine {
 
         val breakEvents = mutableListOf<BreakEvent>()
 
-        // DOWN: R1 forms, then a lower R2 forms. Reference Support is
-        // the latest confirmed Support that existed BEFORE R2. A closed
-        // candle below it after R2 confirms DOWN. Origin is the first R1 high.
+        // DOWN: the first pivot in the confirmed lower-high pair is R1;
+        // the next lower confirmed Resistance is R2. The closed-candle break
+        // below the latest Support that existed before R2 confirms the trend.
+        // The trend origin is locked to R1's actual HIGH price and candle.
         for (pairIndex in 0 until (highs.size - 1).coerceAtLeast(0)) {
+            val firstResistance = highs[pairIndex]
             val lowerResistance = highs[pairIndex + 1]
-            val previousSupport = lows.lastOrNull { it.index < lowerResistance.index }
-                ?: continue
-
-            // R1 is the highest confirmed Resistance in the structure leg
-            // leading into R2 (after the Support that will be broken), not
-            // merely the immediately preceding high pivot.
-            val firstResistance = highs.lastOrNull { it.index < lowerResistance.index }
-                ?.let { latestHigh ->
-                    highs.filter {
-                        it.index > previousSupport.index &&
-                            it.index < lowerResistance.index &&
-                            it.price > lowerResistance.price
-                    }.maxByOrNull { it.price } ?: latestHigh
-                } ?: continue
             if (lowerResistance.price >= firstResistance.price) continue
 
+            val previousSupport = lows.lastOrNull { it.index < lowerResistance.index }
+                ?: continue
             val breakCandle = candles.withIndex().firstOrNull { (index, candle) ->
                 index > lowerResistance.index && candle.isClosed &&
                     candle.close < previousSupport.price
@@ -673,17 +663,12 @@ object MarketPulseStep12Engine {
             )
         }
 
-        // Keep only the latest valid sequence while price remains beyond the
-        // broken reference level. A newer opposite setup replaces the old one.
-        val activeBreak = breakEvents
-            .filter { event ->
-                latestClosedCandle != null && when (event.direction) {
-                    "DOWNTREND" -> latestClosedCandle.close < event.brokenLevel
-                    "UPTREND" -> latestClosedCandle.close > event.brokenLevel
-                    else -> false
-                }
-            }
-            .maxByOrNull { it.candleIndex }
+        // Once a fully confirmed structure-break event occurs, keep that
+        // direction active. Do NOT re-test the current close against the old
+        // broken level on every candle: that caused trend labels to flicker
+        // between UP, DOWN and WAIT as price retested the level. A trend can
+        // change only when a newer opposite structure sequence is confirmed.
+        val activeBreak = breakEvents.maxByOrNull { it.candleIndex }
 
         val trend = activeBreak?.direction ?: "TREND NOT CONFIRMED"
         val origin = activeBreak?.origin
