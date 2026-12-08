@@ -2879,7 +2879,7 @@ private fun StructureLineChart(
                                         // One-finger drag pans the horizontal candle window.
                                         val pixelsPerCandle = size.width / visibleCount.coerceAtLeast(1)
                                         if (pixelsPerCandle > 0f) {
-                                            horizontalPanCandles = (horizontalPanCandles -
+                                            horizontalPanCandles = (horizontalPanCandles +
                                                 (currentX - previousX) / pixelsPerCandle)
                                                 .coerceIn(0f, (data.size - visibleCount).coerceAtLeast(0).toFloat())
                                         }
