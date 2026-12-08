@@ -2845,6 +2845,7 @@ private fun StructureLineChart(
                             var previousYDistance = 0f
                             var previousCentroid = Offset.Zero
                             var previousSingleX: Float? = null
+                            var previousSingleY: Float? = null
                             var hasPreviousPair = false
                             do {
                                 val event = awaitPointerEvent()
@@ -2871,23 +2872,31 @@ private fun StructureLineChart(
                                     previousYDistance = yDistance
                                     previousCentroid = centroid
                                     previousSingleX = null
+                                    previousSingleY = null
                                     hasPreviousPair = true
                                 } else if (pressed.size == 1) {
-                                    val currentX = pressed.first().position.x
+                                    val currentPosition = pressed.first().position
                                     val previousX = previousSingleX
+                                    val previousY = previousSingleY
                                     if (previousX != null) {
-                                        // Move the whole plotted chart with the finger:
-                                        // dragging left shifts the right-side trading area
-                                        // toward the screen center; dragging right reveals
-                                        // the left-side history.
+                                        // Horizontal one-finger drag pans the timeline.
                                         horizontalPanPixels = (horizontalPanPixels +
-                                            (currentX - previousX))
+                                            (currentPosition.x - previousX))
                                             .coerceIn(-size.width * 2f, size.width * 2f)
                                     }
-                                    previousSingleX = currentX
+                                    if (previousY != null) {
+                                        // Vertical one-finger drag moves all plotted prices
+                                        // up/down with the finger without changing scale.
+                                        verticalPanFraction = (verticalPanFraction +
+                                            (currentPosition.y - previousY) / size.height * 1.5f)
+                                            .coerceIn(-2f, 2f)
+                                    }
+                                    previousSingleX = currentPosition.x
+                                    previousSingleY = currentPosition.y
                                     hasPreviousPair = false
                                 } else {
                                     previousSingleX = null
+                                    previousSingleY = null
                                     hasPreviousPair = false
                                 }
                             } while (event.changes.any { it.pressed })
