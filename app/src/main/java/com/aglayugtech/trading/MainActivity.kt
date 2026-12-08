@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
@@ -2676,6 +2677,11 @@ private fun StructureLineChart(
     val supportColor = Color(0xFF55D6BE)
     val resistanceColor = Color(0xFFFFC16B)
     val structureColor = Color(0xFFB66BFF)
+    // Independent pinch zoom and pan state for each timeframe's S/R structure chart.
+    var horizontalZoom by remember(timeframe) { mutableStateOf(1f) }
+    var verticalZoom by remember(timeframe) { mutableStateOf(1f) }
+    var horizontalPanCandles by remember(timeframe) { mutableStateOf(0f) }
+    var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
     data class TrendRailSnapshot(
         val trendId: String,
@@ -2714,11 +2720,14 @@ private fun StructureLineChart(
             if (replace) alternatingPivots[alternatingPivots.lastIndex] = candidate
         }
     }
-    // Restore the original compact chart window: show only the latest
-    // 120 candles and the confirmed pivots inside that window. Older market
-    // history remains in engine data but is not compressed onto this screen.
-    val visibleStart = (data.size - 120).coerceAtLeast(0)
-    val visibleData = data.drop(visibleStart)
+    // Default to 120 candles; pinch horizontally to widen/narrow the
+    // visible candle window and drag to pan through loaded history.
+    val visibleCount = (120f / horizontalZoom).toInt().coerceIn(12, data.size)
+    val maxPan = (data.size - visibleCount).coerceAtLeast(0)
+    val panOffset = horizontalPanCandles.toInt().coerceIn(0, maxPan)
+    val visibleEndExclusive = (data.size - panOffset).coerceIn(visibleCount, data.size)
+    val visibleStart = (visibleEndExclusive - visibleCount).coerceAtLeast(0)
+    val visibleData = data.subList(visibleStart, visibleEndExclusive)
     val visiblePoints = alternatingPivots
         .filter { it.index in visibleStart until data.size }
         .map { SwingPoint(it.index, it.price, it.high) }
@@ -2816,14 +2825,31 @@ private fun StructureLineChart(
                     listOfNotNull(analysis.trendStartLevel)
                 val low = structurePrices.minOrNull() ?: visibleData.minOf { it.low }
                 val high = structurePrices.maxOrNull() ?: visibleData.maxOf { it.high }
-                val padding = ((high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))) * 0.12
-                val chartLow = low - padding
-                val chartHigh = high + padding
+                val baseRange = (high - low).coerceAtLeast(max(abs(high) * 0.000001, 0.0000001))
+                val paddedBaseRange = baseRange * 1.24
+                val zoomedRange = paddedBaseRange / verticalZoom.coerceIn(1f, 8f)
+                val verticalCenter = (high + low) / 2.0 + verticalPanFraction * paddedBaseRange
+                val chartLow = verticalCenter - zoomedRange / 2.0
+                val chartHigh = verticalCenter + zoomedRange / 2.0
                 val range = (chartHigh - chartLow).coerceAtLeast(max(abs(chartHigh) * 0.000001, 0.0000001))
 
-                // Fixed-width chart: all loaded history is fitted into the
-                // available screen width. No horizontal scrolling or auto-follow.
-                Canvas(Modifier.fillMaxWidth().height(250.dp)) {
+                // Two-finger pinch: horizontal spread changes candle count;
+                // vertical spread changes price scale. Translating fingers pans.
+                Canvas(
+                    Modifier.fillMaxWidth().height(250.dp).pointerInput(data.size, visibleCount) {
+                        detectTransformGestures { _, pan, zoomChange, _ ->
+                            horizontalZoom = (horizontalZoom * zoomChange).coerceIn(0.5f, 8f)
+                            verticalZoom = (verticalZoom * zoomChange).coerceIn(1f, 8f)
+                            val pixelsPerCandle = size.width / visibleCount.coerceAtLeast(1)
+                            if (pixelsPerCandle > 0f) {
+                                horizontalPanCandles = (horizontalPanCandles - pan.x / pixelsPerCandle)
+                                    .coerceIn(0f, (data.size - visibleCount).coerceAtLeast(0).toFloat())
+                            }
+                            verticalPanFraction = (verticalPanFraction + pan.y / size.height * 1.5f)
+                                .coerceIn(-2f, 2f)
+                        }
+                    }
+                ) {
                     val left = 8.dp.toPx()
                     val right = size.width - 8.dp.toPx()
                     val top = 12.dp.toPx()
