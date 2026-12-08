@@ -2693,12 +2693,15 @@ private fun StructureLineChart(
     var horizontalPanPixels by remember(timeframe) { mutableStateOf(0f) }
     var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
+    // Rail anchors use candle timestamps, never list indices or screen pixels.
+    // Candle indices can shift when the live history window is refreshed.
+    data class RailAnchor(val candleTime: Long, val price: Double)
     data class TrendRailSnapshot(
         val trendId: String,
-        val supportStart: SwingPoint,
-        val supportEnd: SwingPoint,
-        val resistanceStart: SwingPoint,
-        val resistanceEnd: SwingPoint
+        val supportStart: RailAnchor,
+        val supportEnd: RailAnchor,
+        val resistanceStart: RailAnchor,
+        val resistanceEnd: RailAnchor
     )
     // Keep the current and immediately previous confirmed trend rails for
     // this timeframe only. A new trend replaces the oldest snapshot.
@@ -2745,8 +2748,10 @@ private fun StructureLineChart(
     val activeTrendDirection = analysis.trend.uppercase(Locale.US)
         .takeIf { it == "UPTREND" || it == "DOWNTREND" }
     val trendOriginIndex = analysis.trendStartIndex
-    val activeTrendId = if (activeTrendDirection != null && trendOriginIndex != null) {
-        "$activeTrendDirection:${analysis.trendStartTime ?: trendOriginIndex}"
+    val trendOriginTime = analysis.trendStartTime
+        ?: trendOriginIndex?.let { data.getOrNull(it)?.time }
+    val activeTrendId = if (activeTrendDirection != null && trendOriginTime != null) {
+        "$activeTrendDirection:$trendOriginTime"
     } else null
 
     // Capture pivots relative to the confirmed trend origin, never the latest
@@ -2759,8 +2764,7 @@ private fun StructureLineChart(
         val supportPair: List<Step12Swing>
         val resistancePair: List<Step12Swing>
         if (activeTrendDirection == "DOWNTREND") {
-            // Downtrend starts at R1: Resistance R1 -> next confirmed R2.
-            // Support rail starts at first Support after R1 -> next Support.
+            // R1 is the trend origin. Pair it with the next confirmed Resistance.
             val firstResistance = resistances.lastOrNull { it.index <= trendOriginIndex }
             val secondResistance = firstResistance?.let { first ->
                 resistances.firstOrNull { it.index > first.index }
@@ -2772,8 +2776,7 @@ private fun StructureLineChart(
             supportPair = listOfNotNull(firstSupport, secondSupport)
             resistancePair = listOfNotNull(firstResistance, secondResistance)
         } else {
-            // Uptrend starts at S1: Support S1 -> next confirmed S2.
-            // Resistance rail starts at first Resistance after S1 -> next Resistance.
+            // S1 is the trend origin. Pair it with the next confirmed Support.
             val firstSupport = supports.lastOrNull { it.index <= trendOriginIndex }
             val secondSupport = firstSupport?.let { first ->
                 supports.firstOrNull { it.index > first.index }
@@ -2786,17 +2789,21 @@ private fun StructureLineChart(
             resistancePair = listOfNotNull(firstResistance, secondResistance)
         }
 
+        // Do not mark this trend as captured until BOTH pairs exist.
+        // If chart pivots arrive later, retry on the next recomposition.
         if (supportPair.size == 2 && resistancePair.size == 2) {
+            fun anchor(pivot: Step12Swing) =
+                RailAnchor(data[pivot.index].time, pivot.price)
             val snapshot = TrendRailSnapshot(
                 activeTrendId,
-                SwingPoint(supportPair[0].index, supportPair[0].price, false),
-                SwingPoint(supportPair[1].index, supportPair[1].price, false),
-                SwingPoint(resistancePair[0].index, resistancePair[0].price, true),
-                SwingPoint(resistancePair[1].index, resistancePair[1].price, true)
+                anchor(supportPair[0]),
+                anchor(supportPair[1]),
+                anchor(resistancePair[0]),
+                anchor(resistancePair[1])
             )
-            railSnapshots = (railSnapshots + snapshot).takeLast(2)
+            railSnapshots = (railSnapshots.filterNot { it.trendId == activeTrendId } + snapshot).takeLast(2)
+            lastRailTrendId = activeTrendId
         }
-        lastRailTrendId = activeTrendId
     }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
@@ -2948,20 +2955,31 @@ private fun StructureLineChart(
                     // each rail forward with the same slope to the chart's right edge.
                     // The rail remains visible while its trend is active and does
                     // not reconnect to later pivots.
-                    fun drawForwardRail(first: SwingPoint, second: SwingPoint, color: Color) {
-                        if (first.index !in data.indices ||
-                            second.index !in data.indices ||
-                            second.index <= first.index
-                        ) return
-                        val startPoint = point(first)
-                        val endPoint = point(second)
-                        val dx = endPoint.x - startPoint.x
-                        if (dx <= 0f) return
-                        val slope = (endPoint.y - startPoint.y) / dx
-                        val projectedY = endPoint.y + slope * (right - endPoint.x)
+                    fun drawForwardRail(first: RailAnchor, second: RailAnchor, color: Color) {
+                        if (second.candleTime <= first.candleTime) return
+                        val firstX = left + (
+                            (first.candleTime - visibleData.first().time).toDouble() /
+                                (visibleData.last().time - visibleData.first().time).toDouble().coerceAtLeast(1.0)
+                            ).toFloat() * width + horizontalPanPixels
+                        val secondX = left + (
+                            (second.candleTime - visibleData.first().time).toDouble() /
+                                (visibleData.last().time - visibleData.first().time).toDouble().coerceAtLeast(1.0)
+                            ).toFloat() * width + horizontalPanPixels
+                        val firstY = bottom - ((first.price - chartLow) / range).toFloat() * height
+                        val secondY = bottom - ((second.price - chartLow) / range).toFloat() * height
+                        val deltaTime = (second.candleTime - first.candleTime).toDouble()
+                        if (deltaTime <= 0.0) return
+                        val pricePerTime = (second.price - first.price) / deltaTime
+                        val rightTime = visibleData.last().time +
+                            ((right - secondX) / width * (
+                                visibleData.last().time - visibleData.first().time
+                            )).toLong()
+                        val projectedPrice = second.price +
+                            pricePerTime * (rightTime - second.candleTime)
+                        val projectedY = bottom - ((projectedPrice - chartLow) / range).toFloat() * height
                         drawLine(
                             color,
-                            startPoint,
+                            Offset(firstX, firstY),
                             Offset(right + horizontalPanPixels, projectedY),
                             1.5.dp.toPx()
                         )
@@ -2991,8 +3009,11 @@ private fun StructureLineChart(
                         )
                     }
                     visiblePoints.forEach { swing ->
+                        val swingTime = data.getOrNull(swing.index)?.time
                         val isTrendStartPivot = railSnapshots.any { snapshot ->
-                            (if (swing.high) snapshot.resistanceStart else snapshot.supportStart).index == swing.index
+                            swingTime != null && (
+                                (if (swing.high) snapshot.resistanceStart else snapshot.supportStart).candleTime == swingTime
+                            )
                         }
                         drawCircle(
                             if (swing.high) resistanceColor else supportColor,
