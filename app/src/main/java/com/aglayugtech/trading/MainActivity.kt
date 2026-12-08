@@ -672,18 +672,25 @@ object MarketPulseStep12Engine {
             val swing = chronological[position]
 
             if (direction.isEmpty()) {
-                // Initial direction is recognized from the latest four
-                // consecutive alternating pivots: exactly two highs/two lows.
-                val window = chronological.subList(max(0, position - 3), position + 1)
-                if (window.size != 4) continue
-                val windowHighs = window.filter { it.high }
-                val windowLows = window.filter { !it.high }
-                if (windowHighs.size != 2 || windowLows.size != 2) continue
+                // Initial structure is confirmed from the two latest highs and
+                // two latest lows independently. Their confirmation order may
+                // differ; requiring all four to be consecutive alternating
+                // pivots can skip a valid LH+LL / HH+HL structure on higher TFs.
+                val history = chronological.subList(0, position + 1)
+                val priorHighs = history.filter { it.high }
+                val priorLows = history.filter { !it.high }
+                if (priorHighs.size < 2 || priorLows.size < 2) continue
 
-                val oldHigh = windowHighs[0]
-                val newHigh = windowHighs[1]
-                val oldLow = windowLows[0]
-                val newLow = windowLows[1]
+                val oldHigh = priorHighs[priorHighs.lastIndex - 1]
+                val newHigh = priorHighs.last()
+                val oldLow = priorLows[priorLows.lastIndex - 1]
+                val newLow = priorLows.last()
+                val previousPairEnd = max(oldHigh.index, oldLow.index)
+
+                // Both new-side pivots must occur after the previous reference
+                // pair. Either LH or LL (or HH or HL) may arrive first.
+                if (newHigh.index <= previousPairEnd || newLow.index <= previousPairEnd) continue
+
                 direction = when {
                     newHigh.price > oldHigh.price && newLow.price > oldLow.price -> "UPTREND"
                     newHigh.price < oldHigh.price && newLow.price < oldLow.price -> "DOWNTREND"
@@ -692,14 +699,15 @@ object MarketPulseStep12Engine {
                 if (direction.isNotEmpty()) {
                     referenceHigh = newHigh
                     referenceLow = newLow
-                    // Lock the origin to the actual extreme wick between the
-                    // confirmed support pair (UPTREND) or resistance pair (DOWNTREND).
+                    // For an uptrend, anchor at the actual lowest wick between
+                    // the two confirmed support pivots. For a downtrend, the
+                    // newer Lower High is the origin of the confirmed decline;
+                    // do not jump back to the older, higher reference high.
                     val origin = if (direction == "UPTREND") {
                         confirmedOriginExtreme(candles, oldLow.index, newLow.index, findHigh = false)
                             ?: listOf(oldLow, newLow).minBy { it.price }
                     } else {
-                        confirmedOriginExtreme(candles, oldHigh.index, newHigh.index, findHigh = true)
-                            ?: listOf(oldHigh, newHigh).maxBy { it.price }
+                        newHigh
                     }
                     originIndex = origin.index
                     originPrice = origin.price
@@ -765,8 +773,10 @@ object MarketPulseStep12Engine {
                 confirmedOriginExtreme(candles, baseLow.index, nextLow.index, findHigh = false)
                     ?: listOf(baseLow, nextLow).minBy { it.price }
             } else {
-                confirmedOriginExtreme(candles, baseHigh.index, nextHigh.index, findHigh = true)
-                    ?: listOf(baseHigh, nextHigh).maxBy { it.price }
+                // The newly confirmed Lower High is the start of the new
+                // downtrend. The previous reference high belongs to the
+                // preceding uptrend and must not pull the origin backwards.
+                nextHigh
             }
             originIndex = newOrigin.index
             originPrice = newOrigin.price
