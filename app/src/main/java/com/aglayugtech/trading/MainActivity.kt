@@ -3338,7 +3338,7 @@ private fun TrendPressurePanel(
                 style = MaterialTheme.typography.labelSmall
             )
             Text(
-                "Pressure: 0–69% Weak • 70–89% Medium • 90–100% Strong",
+                "Pressure: 0–54% Weak • 55–79% Medium • 80–100% Strong",
                 color = muted,
                 style = MaterialTheme.typography.labelSmall
             )
