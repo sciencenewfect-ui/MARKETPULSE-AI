@@ -2059,6 +2059,7 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                         color = Color(0xFF7AA7FF)
                     )
                     StructureLineChart(
+                        timeframe = tf,
                         data = candles,
                         livePrice = price,
                         analysis = effectiveReport,
@@ -2660,6 +2661,7 @@ private fun PriceMovementChart(data: List<Candle>) {
  */
 @Composable
 private fun StructureLineChart(
+    timeframe: String,
     data: List<Candle>,
     livePrice: Double?,
     analysis: Step12Analysis,
@@ -2671,6 +2673,17 @@ private fun StructureLineChart(
     val resistanceColor = Color(0xFFFFC16B)
     val structureColor = Color(0xFFB66BFF)
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
+    data class TrendRailSnapshot(
+        val trendId: String,
+        val supportStart: SwingPoint,
+        val supportEnd: SwingPoint,
+        val resistanceStart: SwingPoint,
+        val resistanceEnd: SwingPoint
+    )
+    // Keep the current and immediately previous confirmed trend rails for
+    // this timeframe only. A new trend replaces the oldest snapshot.
+    var railSnapshots by remember(timeframe) { mutableStateOf(emptyList<TrendRailSnapshot>()) }
+    var lastRailTrendId by remember(timeframe) { mutableStateOf<String?>(null) }
 
     // The structure chart uses one canonical source of confirmed candle
     // pivots. Do not mix Rule 3 events or trend-origin markers into this
@@ -2705,6 +2718,27 @@ private fun StructureLineChart(
     val visiblePoints = alternatingPivots
         .filter { it.index in visibleStart until data.size }
         .map { SwingPoint(it.index, it.price, it.high) }
+
+    val activeTrendId = if (analysis.trend.uppercase(Locale.US) in listOf("UPTREND", "DOWNTREND")) {
+        "${analysis.trend}:${analysis.trendStartTime ?: analysis.trendStartIndex}"
+    } else null
+    if (activeTrendId != null && activeTrendId != lastRailTrendId) {
+        val allSupports = alternatingPivots.filter { !it.high }
+        val allResistances = alternatingPivots.filter { it.high }
+        val supportPair = allSupports.takeLast(2)
+        val resistancePair = allResistances.takeLast(2)
+        if (supportPair.size == 2 && resistancePair.size == 2) {
+            val snapshot = TrendRailSnapshot(
+                activeTrendId,
+                SwingPoint(supportPair[0].index, supportPair[0].price, false),
+                SwingPoint(supportPair[1].index, supportPair[1].price, false),
+                SwingPoint(resistancePair[0].index, resistancePair[0].price, true),
+                SwingPoint(resistancePair[1].index, resistancePair[1].price, true)
+            )
+            railSnapshots = (railSnapshots + snapshot).takeLast(2)
+        }
+        lastRailTrendId = activeTrendId
+    }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2769,6 +2803,22 @@ private fun StructureLineChart(
                             bottom - yFraction.coerceIn(0f, 1f) * height
                         )
                     }
+                    // Draw fixed Support-to-Support and Resistance-to-Resistance
+                    // rails captured when each new trend was confirmed. Do not
+                    // extend them with later pivots. Keep only the latest two trends.
+                    railSnapshots.forEach { snapshot ->
+                        val supportStart = snapshot.supportStart
+                        val supportEnd = snapshot.supportEnd
+                        val resistanceStart = snapshot.resistanceStart
+                        val resistanceEnd = snapshot.resistanceEnd
+                        if (supportStart.index in visibleStart until data.size &&
+                            supportEnd.index in visibleStart until data.size
+                        ) drawLine(supportColor, point(supportStart), point(supportEnd), 3.dp.toPx())
+                        if (resistanceStart.index in visibleStart until data.size &&
+                            resistanceEnd.index in visibleStart until data.size
+                        ) drawLine(resistanceColor, point(resistanceStart), point(resistanceEnd), 3.dp.toPx())
+                    }
+
                     // Keep the connected confirmed swing structure and live
                     // price extension visible; no chart-side toggle controls.
                     visiblePoints.zipWithNext().forEach { (first, second) ->
