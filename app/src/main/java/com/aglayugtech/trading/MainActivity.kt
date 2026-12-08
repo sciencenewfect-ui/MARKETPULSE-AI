@@ -589,7 +589,7 @@ object MarketPulseTriangleEngine {
 
 object MarketPulseStep12Engine {
     private const val LEFT_BARS = 1
-    private const val RIGHT_BARS = 2
+    private const val RIGHT_BARS = 1
 
     fun detectDescendingTriangle(candles: List<Candle>): DescendingTriangleResult =
         MarketPulseTriangleEngine.detect(candles, confirmedRawSwings(candles))
@@ -1145,16 +1145,6 @@ object MarketPulseStep12Engine {
         message = message
     )
 }
-
-data class SetupReport(
-    val trend: String,
-    val pressure: String,
-    val bsl: Double?,
-    val ssl: Double?,
-    val sweep: String,
-    val signal: String,
-    val reason: String
-)
 
 /**
  * Closed-candle reversal setup evaluator. Volume is compared with the average
@@ -1988,29 +1978,6 @@ class PublicMarketFeed {
         latestCandleOpenPrice = null
         tradeStreamConnectedAt = null
     }
-}
-
-fun analyze(candles: List<Candle>): SetupReport {
-    val full = MarketAnalysisEngine.analyze(candles)
-    val currentPrice = candles.lastOrNull()?.close
-
-    val nearestBsl = full.bsl.minByOrNull {
-        abs(it - (currentPrice ?: it))
-    }
-    val nearestSsl = full.ssl.minByOrNull {
-        abs(it - (currentPrice ?: it))
-    }
-
-    return SetupReport(
-        trend = full.trend,
-        pressure = full.pressure,
-        bsl = nearestBsl,
-        ssl = nearestSsl,
-        sweep = full.sweep,
-        signal = full.signal,
-        reason = full.explanation.joinToString(" ")
-            .ifBlank { "Insufficient candle data for analysis." }
-    )
 }
 
 class MainActivity : ComponentActivity() {
