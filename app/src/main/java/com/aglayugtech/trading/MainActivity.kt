@@ -611,12 +611,26 @@ object MarketPulseStep12Engine {
         val support = lastSupport?.price
         val resistance = lastResistance?.price
         val latestClosed = candles.indexOfLast { it.isClosed }.takeIf { it >= 0 }
-        val breakCandle = latestClosed?.let { candles[it] }
+        val latestClosedCandle = latestClosed?.let { candles[it] }
 
-        val downBreak = breakCandle != null && support != null &&
-            breakCandle.close < breakCandle.open && breakCandle.close < support
-        val upBreak = breakCandle != null && resistance != null &&
-            breakCandle.close > breakCandle.open && breakCandle.close > resistance
+        // Once a qualifying red/green breakout candle has occurred, keep its
+        // direction active while price remains beyond that broken level. This
+        // prevents the signal disappearing merely because the next candle has
+        // the opposite colour without reclaiming the level.
+        val downBreak = latestClosedCandle != null && support != null &&
+            lastSupport != null &&
+            latestClosedCandle.close < support &&
+            candles.withIndex().any { (index, candle) ->
+                index > lastSupport.index && candle.isClosed &&
+                    candle.close < candle.open && candle.close < support
+            }
+        val upBreak = latestClosedCandle != null && resistance != null &&
+            lastResistance != null &&
+            latestClosedCandle.close > resistance &&
+            candles.withIndex().any { (index, candle) ->
+                index > lastResistance.index && candle.isClosed &&
+                    candle.close > candle.open && candle.close > resistance
+            }
 
         val trend = when {
             downBreak -> "DOWNTREND"
