@@ -3140,17 +3140,6 @@ private fun StructureLineChart(
                             drawCircle(color,5.dp.toPx(),anchorSecond)
                         }
                     }
-                    // While placing the second point, show a live preview before the
-                    // user confirms it with the second tap, like a charting terminal.
-                    if(drawingTool=="TREND" && pendingTrendPoint!=null && previewTrendPoint!=null){
-                        val p1=manualPoint(pendingTrendPoint!!.index,pendingTrendPoint!!.price)
-                        val p2=manualPoint(previewTrendPoint!!.index,previewTrendPoint!!.price)
-                        drawLine(Color(0xFFB66BFF),p1,p2,2.dp.toPx())
-                        drawCircle(Color.White,7.dp.toPx(),p1)
-                        drawCircle(Color(0xFFB66BFF),4.dp.toPx(),p1)
-                        drawCircle(Color.White,7.dp.toPx(),p2)
-                        drawCircle(Color(0xFFB66BFF),4.dp.toPx(),p2)
-                    }
                     // Keep the connected confirmed swing structure and live
                     // price extension visible; manual drawings remain a separate overlay.
                     visiblePoints.zipWithNext().forEach { (first, second) ->
