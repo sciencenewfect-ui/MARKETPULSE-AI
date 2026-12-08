@@ -2816,14 +2816,15 @@ private fun StructureLineChart(
                         containerColor = if (drawingTool == "HORIZONTAL") Color(0xFF287E72) else Color(0xFF263548)
                     )) { Text("Horizontal Line") }
                 if (manualLines.isNotEmpty()) {
-                    Button(onClick = { manualLines.clear() },
+                    Button(onClick = { manualLines.clear(); selectedManualLine = -1 },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF59313A))) {
                         Text("Clear")
                     }
                 }
             }
             Text(
-                if (drawingTool == "TREND") "Ek ungali se kisi bhi point par touch karke drag karein; line ko kheenchkar banayein aur baad mein endpoint ya poori line adjust karein"
+                if (drawingTool == "TREND" && pendingTrendPoint == null) "Pehle Support/Resistance par tap karein; phir doosre pivot par tap karein" 
+                else if (drawingTool == "TREND") "Line preview dikh rahi hai — doosre pivot par tap karke line banayein; baad mein handles drag karke adjust karein"
                 else if (drawingTool == "HORIZONTAL") "Horizontal Line: jis price par line chahiye, chart par tap karein"
                 else "Drawing ke liye upar se line tool chunein",
                 color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall
@@ -3074,28 +3075,38 @@ private fun StructureLineChart(
                             bottom - yFraction.toFloat() * height
                         )
                     }
-                    manualLines.forEach { line ->
+                    manualLines.forEachIndexed { lineIndex, line ->
                         val first = manualPoint(line.firstIndex, line.firstPrice)
-                        val second = if (line.kind == "HORIZONTAL") {
+                        val anchorSecond = manualPoint(line.secondIndex, line.secondPrice)
+                        val rayEnd = if (line.kind == "HORIZONTAL") {
                             Offset(right + horizontalPanPixels, first.y)
                         } else {
-                            val dx = line.secondIndex - line.firstIndex
-                            val dy = line.secondPrice - line.firstPrice
-                            val endIndex = visibleEndExclusive - 1.0
-                            val extendedPrice = if (kotlin.math.abs(dx) < 0.000001) line.secondPrice
-                                else line.firstPrice + dy / dx * (endIndex - line.firstIndex)
-                            manualPoint(endIndex, extendedPrice)
+                            val dx=line.secondIndex-line.firstIndex
+                            val dy=line.secondPrice-line.firstPrice
+                            val endIndex=visibleEndExclusive-1.0
+                            val extendedPrice=if(kotlin.math.abs(dx)<0.000001) line.secondPrice
+                                else line.firstPrice+dy/dx*(endIndex-line.firstIndex)
+                            manualPoint(endIndex,extendedPrice)
                         }
-                        drawLine(
-                            if (line.kind == "HORIZONTAL") Color(0xFFFFC16B) else Color(0xFFB66BFF),
-                            first, second, 1.5.dp.toPx()
-                        )
-                        if (line.kind == "TREND" && drawingTool == "TREND") {
-                            drawCircle(Color.White, 5.dp.toPx(), first)
-                            drawCircle(Color(0xFFB66BFF), 3.dp.toPx(), first)
-                            drawCircle(Color.White, 5.dp.toPx(), second)
-                            drawCircle(Color(0xFFB66BFF), 3.dp.toPx(), second)
+                        val color=if(line.kind=="HORIZONTAL") Color(0xFFFFC16B) else Color(0xFFB66BFF)
+                        drawLine(color,first,rayEnd,2.dp.toPx())
+                        if(line.kind=="TREND" && (drawingTool=="TREND" || selectedManualLine==lineIndex)){
+                            drawCircle(Color.White,8.dp.toPx(),first)
+                            drawCircle(color,5.dp.toPx(),first)
+                            drawCircle(Color.White,8.dp.toPx(),anchorSecond)
+                            drawCircle(color,5.dp.toPx(),anchorSecond)
                         }
+                    }
+                    // While placing the second point, show a live preview before the
+                    // user confirms it with the second tap, like a charting terminal.
+                    if(drawingTool=="TREND" && pendingTrendPoint!=null && previewTrendPoint!=null){
+                        val p1=manualPoint(pendingTrendPoint!!.index,pendingTrendPoint!!.price)
+                        val p2=manualPoint(previewTrendPoint!!.index,previewTrendPoint!!.price)
+                        drawLine(Color(0xFFB66BFF),p1,p2,2.dp.toPx())
+                        drawCircle(Color.White,7.dp.toPx(),p1)
+                        drawCircle(Color(0xFFB66BFF),4.dp.toPx(),p1)
+                        drawCircle(Color.White,7.dp.toPx(),p2)
+                        drawCircle(Color(0xFFB66BFF),4.dp.toPx(),p2)
                     }
                     // Keep the connected confirmed swing structure and live
                     // price extension visible; manual drawings remain a separate overlay.
