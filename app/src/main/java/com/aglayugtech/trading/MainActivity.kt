@@ -2746,7 +2746,6 @@ private fun StructureLineChart(
     var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
     // Manual drawings are independent for each timeframe and never feed the trading engine.
     var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
-    var pendingTrendPoint by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
     val manualLines = remember(timeframe) { mutableStateListOf<ManualStructureLine>() }
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
     // The structure chart uses one canonical source of confirmed candle
@@ -2826,8 +2825,7 @@ private fun StructureLineChart(
                 }
             }
             Text(
-                if (drawingTool == "TREND" && pendingTrendPoint == null) "Trend Line: do confirmed Support/Resistance points par tap karein; endpoint ko drag karke adjust karein"
-                else if (drawingTool == "TREND") "Ab doosre confirmed pivot par tap karein; line ke white handles drag karke adjust karein"
+                if (drawingTool == "TREND") "Ek ungali se kisi bhi point par touch karke drag karein; line ko kheenchkar banayein aur baad mein endpoint ya poori line adjust karein"
                 else if (drawingTool == "HORIZONTAL") "Horizontal Line: jis price par line chahiye, chart par tap karein"
                 else "Drawing ke liye upar se line tool chunein",
                 color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall
@@ -2862,7 +2860,7 @@ private fun StructureLineChart(
                 // Two-finger pinch: horizontal spread changes candle count;
                 // vertical spread changes price scale. Translating fingers pans.
                 Canvas(
-                    Modifier.fillMaxWidth().height(250.dp).pointerInput(data.size, drawingTool, pendingTrendPoint, horizontalPanPixels, verticalPanFraction, horizontalZoom, verticalZoom) {
+                    Modifier.fillMaxWidth().height(250.dp).pointerInput(data.size, drawingTool, manualLines.size, horizontalPanPixels, verticalPanFraction, horizontalZoom, verticalZoom) {
                         awaitEachGesture {
                             val firstDown = awaitFirstDown(
                                 requireUnconsumed = false,
@@ -2875,6 +2873,7 @@ private fun StructureLineChart(
                             var drawEnd = drawStart
                             var editingLineIndex = -1
                             var editingFirstEndpoint = false
+                            var editingWholeLine = false
                             if (drawingTool == "TREND") {
                                 val l = 8.dp.toPx()
                                 val r = size.width - 8.dp.toPx()
@@ -2893,15 +2892,20 @@ private fun StructureLineChart(
                                         val p2 = screenPoint(line.secondIndex, line.secondPrice)
                                         val d1 = (p1 - drawStart).getDistance()
                                         val d2 = (p2 - drawStart).getDistance()
-                                        if (d1 < nearest && d1 <= 32.dp.toPx()) {
-                                            nearest = d1
-                                            editingLineIndex = i
-                                            editingFirstEndpoint = true
+                                        val segment = p2 - p1
+                                        val len2 = segment.x * segment.x + segment.y * segment.y
+                                        val projection = if (len2 < 0.001f) 0f else
+                                            (((drawStart.x-p1.x)*segment.x+(drawStart.y-p1.y)*segment.y)/len2).coerceIn(0f,1f)
+                                        val nearestOnLine = Offset(p1.x+projection*segment.x,p1.y+projection*segment.y)
+                                        val bodyDistance = (nearestOnLine-drawStart).getDistance()
+                                        if (d1 < nearest && d1 <= 30.dp.toPx()) {
+                                            nearest=d1; editingLineIndex=i; editingFirstEndpoint=true
                                         }
-                                        if (d2 < nearest && d2 <= 32.dp.toPx()) {
-                                            nearest = d2
-                                            editingLineIndex = i
-                                            editingFirstEndpoint = false
+                                        if (d2 < nearest && d2 <= 30.dp.toPx()) {
+                                            nearest=d2; editingLineIndex=i; editingFirstEndpoint=false
+                                        }
+                                        if (bodyDistance < nearest && bodyDistance <= 20.dp.toPx()) {
+                                            nearest=bodyDistance; editingLineIndex=i; editingWholeLine=true
                                         }
                                     }
                                 }
@@ -2964,9 +2968,22 @@ private fun StructureLineChart(
                                             val price = chartLow +
                                                 ((b - currentPosition.y) / h).coerceIn(0f, 1f).toDouble() * range
                                             val line = manualLines[editingLineIndex]
-                                            manualLines[editingLineIndex] = if (editingFirstEndpoint)
-                                                line.copy(firstIndex = index, firstPrice = price)
-                                            else line.copy(secondIndex = index, secondPrice = price)
+                                            if (editingWholeLine) {
+                                                val startIndex = visibleStart.toDouble() +
+                                                    ((drawStart.x-l-horizontalPanPixels)/w).coerceIn(0f,1f).toDouble() *
+                                                    (visibleData.size-1).coerceAtLeast(1).toDouble()
+                                                val startPrice = chartLow + ((b-drawStart.y)/h).coerceIn(0f,1f).toDouble()*range
+                                                val dx=index-startIndex
+                                                val dy=price-startPrice
+                                                manualLines[editingLineIndex]=line.copy(
+                                                    firstIndex=line.firstIndex+dx, secondIndex=line.secondIndex+dx,
+                                                    firstPrice=line.firstPrice+dy, secondPrice=line.secondPrice+dy
+                                                )
+                                            } else if (editingFirstEndpoint) {
+                                                manualLines[editingLineIndex]=line.copy(firstIndex=index,firstPrice=price)
+                                            } else {
+                                                manualLines[editingLineIndex]=line.copy(secondIndex=index,secondPrice=price)
+                                            }
                                         }
                                         previousSingleX = currentPosition.x
                                         previousSingleY = currentPosition.y
@@ -3011,45 +3028,16 @@ private fun StructureLineChart(
                                 fun priceAt(position: Offset): Double =
                                     chartLow + ((bottomPx - position.y) / plotHeight)
                                         .coerceIn(0f, 1f).toDouble() * range
-                                fun nearestConfirmedPivot(position: Offset): ManualStructurePoint? {
-                                    val candidate = visiblePoints.minByOrNull { swing ->
-                                        val x = leftPx +
-                                            (swing.index - visibleStart).toFloat() /
-                                            (visibleData.size - 1).coerceAtLeast(1) * plotWidth +
-                                            horizontalPanPixels
-                                        val y = bottomPx - ((swing.price - chartLow) / range).toFloat() * plotHeight
-                                        Offset(x, y).minus(position).getDistance()
-                                    } ?: return null
-                                    val x = leftPx +
-                                        (candidate.index - visibleStart).toFloat() /
-                                        (visibleData.size - 1).coerceAtLeast(1) * plotWidth +
-                                        horizontalPanPixels
-                                    val y = bottomPx - ((candidate.price - chartLow) / range).toFloat() * plotHeight
-                                    if (Offset(x, y).minus(position).getDistance() > 42.dp.toPx()) return null
-                                    return ManualStructurePoint(candidate.index.toDouble(), candidate.price)
-                                }
                                 if (editingLineIndex < 0) {
-                                    val point = if (drawingTool == "TREND")
-                                        nearestConfirmedPivot(drawStart) else
-                                        ManualStructurePoint(indexAt(drawStart), priceAt(drawStart))
-                                    if (point != null) {
-                                        if (drawingTool == "HORIZONTAL") {
-                                            manualLines += ManualStructureLine(
-                                                "HORIZONTAL", point.index, point.price, point.index, point.price
-                                            )
-                                        } else {
-                                            val first = pendingTrendPoint
-                                            if (first == null) {
-                                                pendingTrendPoint = point
-                                            } else {
-                                                if (kotlin.math.abs(point.index - first.index) >= 0.5) {
-                                                    manualLines += ManualStructureLine(
-                                                        "TREND", first.index, first.price, point.index, point.price
-                                                    )
-                                                }
-                                                pendingTrendPoint = null
-                                            }
-                                        }
+                                    val firstIndex = indexAt(drawStart)
+                                    val firstPrice = priceAt(drawStart)
+                                    val secondIndex = indexAt(drawEnd)
+                                    val secondPrice = priceAt(drawEnd)
+                                    if (drawingTool == "HORIZONTAL") {
+                                        manualLines += ManualStructureLine("HORIZONTAL", firstIndex, firstPrice, firstIndex, firstPrice)
+                                    } else if (kotlin.math.abs(secondIndex-firstIndex)>=0.5 ||
+                                        kotlin.math.abs(secondPrice-firstPrice)>0.000001) {
+                                        manualLines += ManualStructureLine("TREND", firstIndex, firstPrice, secondIndex, secondPrice)
                                     }
                                 }
                             }
