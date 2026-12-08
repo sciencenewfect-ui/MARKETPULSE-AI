@@ -621,41 +621,63 @@ object MarketPulseStep12Engine {
         )
 
         val breakEvents = mutableListOf<BreakEvent>()
-        // Evaluate the newest broken confirmed Support first. This makes the
-        // trend origin roll forward with the latest structure instead of
-        // remaining attached to a much older historical Support/Resistance.
-        val activeDownBreak = if (latestClosedCandle == null) null else {
-            lows.asReversed().firstNotNullOfOrNull { supportPivot ->
-                if (latestClosedCandle.close >= supportPivot.price) return@firstNotNullOfOrNull null
-                val breakIndex = candles.withIndex().firstOrNull { (index, candle) ->
+
+        // DOWN: first resistance R1, then a lower confirmed resistance R2.
+        // Only AFTER R2, a fully closed candle must trade/close below the
+        // latest previously confirmed Support. Trend origin remains R1's high.
+        for (pairIndex in 0 until (highs.size - 1).coerceAtLeast(0)) {
+            val firstResistance = highs[pairIndex]
+            val lowerResistance = highs[pairIndex + 1]
+            if (lowerResistance.price >= firstResistance.price) continue
+
+            val laterSupports = lows.filter { it.index > lowerResistance.index }
+            for (supportPivot in laterSupports) {
+                val breakCandle = candles.withIndex().firstOrNull { (index, candle) ->
                     index > supportPivot.index && candle.isClosed &&
-                        candle.close < candle.open && candle.close < supportPivot.price
-                }?.index ?: -1
-                if (breakIndex < 0) return@firstNotNullOfOrNull null
-                val originResistance = highs.lastOrNull { it.index < supportPivot.index }
-                    ?: return@firstNotNullOfOrNull null
-                BreakEvent("DOWNTREND", breakIndex, supportPivot.price, originResistance)
+                        candle.close < supportPivot.price
+                } ?: continue
+                breakEvents += BreakEvent(
+                    "DOWNTREND",
+                    breakCandle.index,
+                    supportPivot.price,
+                    firstResistance
+                )
             }
         }
 
-        // Mirror the same latest-structure selection for an upside breakout.
-        val activeUpBreak = if (latestClosedCandle == null) null else {
-            highs.asReversed().firstNotNullOfOrNull { resistancePivot ->
-                if (latestClosedCandle.close <= resistancePivot.price) return@firstNotNullOfOrNull null
-                val breakIndex = candles.withIndex().firstOrNull { (index, candle) ->
+        // UP: first Support S1, then a higher confirmed Support S2.
+        // Only AFTER S2, a fully closed candle must trade/close above the
+        // latest previously confirmed Resistance. Trend origin remains S1's low.
+        for (pairIndex in 0 until (lows.size - 1).coerceAtLeast(0)) {
+            val firstSupport = lows[pairIndex]
+            val higherSupport = lows[pairIndex + 1]
+            if (higherSupport.price <= firstSupport.price) continue
+
+            val laterResistances = highs.filter { it.index > higherSupport.index }
+            for (resistancePivot in laterResistances) {
+                val breakCandle = candles.withIndex().firstOrNull { (index, candle) ->
                     index > resistancePivot.index && candle.isClosed &&
-                        candle.close > candle.open && candle.close > resistancePivot.price
-                }?.index ?: -1
-                if (breakIndex < 0) return@firstNotNullOfOrNull null
-                val originSupport = lows.lastOrNull { it.index < resistancePivot.index }
-                    ?: return@firstNotNullOfOrNull null
-                BreakEvent("UPTREND", breakIndex, resistancePivot.price, originSupport)
+                        candle.close > resistancePivot.price
+                } ?: continue
+                breakEvents += BreakEvent(
+                    "UPTREND",
+                    breakCandle.index,
+                    resistancePivot.price,
+                    firstSupport
+                )
             }
         }
 
-        // If both directions remain technically active at different historical
-        // levels, the most recently confirmed breakout wins.
-        val activeBreak = listOfNotNull(activeDownBreak, activeUpBreak)
+        // Keep only the latest valid sequence while price remains beyond the
+        // broken reference level. A newer opposite setup replaces the old one.
+        val activeBreak = breakEvents
+            .filter { event ->
+                latestClosedCandle != null && when (event.direction) {
+                    "DOWNTREND" -> latestClosedCandle.close < event.brokenLevel
+                    "UPTREND" -> latestClosedCandle.close > event.brokenLevel
+                    else -> false
+                }
+            }
             .maxByOrNull { it.candleIndex }
 
         val trend = activeBreak?.direction ?: "TREND NOT CONFIRMED"
@@ -664,9 +686,9 @@ object MarketPulseStep12Engine {
         val trendStartTime = trendStartIndex?.let { candles.getOrNull(it)?.time }
         val trendStartLevel = origin?.price
         val trendState = when (trend) {
-            "DOWNTREND" -> "DOWNTREND CONFIRMED: a closed red candle broke a prior confirmed Support; price remains below that level"
-            "UPTREND" -> "UPTREND CONFIRMED: a closed green candle broke a prior confirmed Resistance; price remains above that level"
-            else -> "WAITING: closed red break below a prior confirmed Support or closed green break above a prior confirmed Resistance"
+            "DOWNTREND" -> "DOWNTREND: lower Resistance confirmed, then price closed below the prior Support; origin is the first Resistance high"
+            "UPTREND" -> "UPTREND: higher Support confirmed, then price closed above the prior Resistance; origin is the first Support low"
+            else -> "WAITING: lower Resistance + Support break for DOWN, or higher Support + Resistance break for UP"
         }
 
         // Pressure remains a candle-only calculation and is unchanged.
