@@ -599,16 +599,45 @@ object MarketPulseStep12Engine {
             return empty("Waiting for enough candles to confirm Support/Resistance")
         }
 
-        // Trend Detection Engine has been removed. Keep the confirmed S/R
-        // detector and each independent Rule 1 / Rule 2 output unchanged.
+        // Keep the existing confirmed Support/Resistance detector untouched.
+        // Trend confirmation is a closed-candle break of the last confirmed level:
+        // red close below the prior Support => DOWNTREND, green close above the
+        // prior Resistance => UPTREND. No new opposite-side pivot is required.
         val confirmedPivots = confirmedRawSwings(candles).sortedBy { it.index }
         val highs = confirmedPivots.filter { it.high }
         val lows = confirmedPivots.filter { !it.high }
-        val support = lows.lastOrNull()?.price
-        val resistance = highs.lastOrNull()?.price
+        val lastResistance = highs.lastOrNull()
+        val lastSupport = lows.lastOrNull()
+        val support = lastSupport?.price
+        val resistance = lastResistance?.price
+        val latestClosed = candles.indexOfLast { it.isClosed }.takeIf { it >= 0 }
+        val breakCandle = latestClosed?.let { candles[it] }
 
-        // Pressure remains a candle-only calculation; it no longer depends on
-        // a trend direction or a trend-origin candle.
+        val downBreak = breakCandle != null && support != null &&
+            breakCandle.close < breakCandle.open && breakCandle.close < support
+        val upBreak = breakCandle != null && resistance != null &&
+            breakCandle.close > breakCandle.open && breakCandle.close > resistance
+
+        val trend = when {
+            downBreak -> "DOWNTREND"
+            upBreak -> "UPTREND"
+            else -> "TREND NOT CONFIRMED"
+        }
+        val origin = when {
+            downBreak -> lastResistance
+            upBreak -> lastSupport
+            else -> null
+        }
+        val trendStartIndex = origin?.index
+        val trendStartTime = trendStartIndex?.let { candles.getOrNull(it)?.time }
+        val trendStartLevel = origin?.price
+        val trendState = when {
+            downBreak -> "DOWNTREND CONFIRMED: closed red candle below previous confirmed Support"
+            upBreak -> "UPTREND CONFIRMED: closed green candle above previous confirmed Resistance"
+            else -> "WAITING: closed red break below Support or closed green break above Resistance"
+        }
+
+        // Pressure remains a candle-only calculation and is unchanged.
         val pressureCandles = candles.filter { it.isClosed }
         val pressure = calculatePressureAverages(pressureCandles)
         val greenPressure = calculatePressureAverages(
@@ -624,12 +653,14 @@ object MarketPulseStep12Engine {
         }
 
         return Step12Analysis(
-            trend = "TREND DETECTION REMOVED",
-            trendState = "Trend Detection Engine removed; no trend direction is generated",
-            trendStartIndex = null,
-            trendStartTime = null,
-            trendStartLevel = null,
-            historicalOrigins = emptyList(),
+            trend = trend,
+            trendState = trendState,
+            trendStartIndex = trendStartIndex,
+            trendStartTime = trendStartTime,
+            trendStartLevel = trendStartLevel,
+            historicalOrigins = if (origin != null) listOf(
+                TrendOrigin(trend, origin.index, origin.price)
+            ) else emptyList(),
             supportLevel = support,
             resistanceLevel = resistance,
             buyingPercent = pressure.first,
@@ -637,11 +668,11 @@ object MarketPulseStep12Engine {
             buyingSignal = classifyPressure(pressure.first).displayName(),
             sellingSignal = classifyPressure(pressure.second).displayName(),
             dominantSide = dominant,
-            pressure = "CANDLE PRESSURE • NOT TREND-CLASSIFIED",
+            pressure = "CANDLE PRESSURE • $trend",
             bsl = resistance,
             ssl = support,
             analyzedCandles = pressure.third,
-            message = "Support/Resistance use the existing confirmed pivot detector. Pressure uses all fully closed candles.",
+            message = "Trend signals use fully closed candles breaking the last confirmed S/R level. The opposite-side new pivot is not required.",
             activeSwingIndices = confirmedPivots.map { it.index },
             latestConfirmedSwingLevel = confirmedPivots.lastOrNull()?.price,
             latestConfirmedSwingIsHigh = confirmedPivots.lastOrNull()?.high,
