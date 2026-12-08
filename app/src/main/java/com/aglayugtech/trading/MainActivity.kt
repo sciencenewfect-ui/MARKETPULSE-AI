@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
@@ -2847,7 +2848,13 @@ private fun StructureLineChart(
                 Canvas(
                     Modifier.fillMaxWidth().height(250.dp).pointerInput(data.size) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
+                            val firstDown = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            // Claim the gesture at the chart before LazyColumn's
+                            // scroll handler receives it. This keeps the app page still.
+                            firstDown.consume()
                             var previousXDistance = 0f
                             var previousYDistance = 0f
                             var previousCentroid = Offset.Zero
@@ -2855,7 +2862,12 @@ private fun StructureLineChart(
                             var previousSingleY: Float? = null
                             var hasPreviousPair = false
                             do {
-                                val event = awaitPointerEvent()
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                // Consume every pointer movement in Initial pass so
+                                // the parent LazyColumn cannot scroll with this drag.
+                                event.changes.forEach { change ->
+                                    if (change.pressed) change.consume()
+                                }
                                 val pressed = event.changes.filter { it.pressed }
                                 if (pressed.size >= 2) {
                                     val p1 = pressed[0].position
