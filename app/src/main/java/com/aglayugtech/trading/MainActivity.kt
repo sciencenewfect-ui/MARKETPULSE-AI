@@ -2705,6 +2705,14 @@ private fun PriceMovementChart(data: List<Candle>) {
     }
 }
 
+private data class ManualStructureLine(
+    val kind: String,
+    val firstIndex: Double,
+    val firstPrice: Double,
+    val secondIndex: Double,
+    val secondPrice: Double
+)
+
 /**
  * Connected structure chart. It uses only confirmed Support/Resistance points
  * already published by the independent Rule 1, Rule 2 and Rule 3 streams,
@@ -2731,6 +2739,9 @@ private fun StructureLineChart(
     // left/right instead of merely selecting and refitting another candle window.
     var horizontalPanPixels by remember(timeframe) { mutableStateOf(0f) }
     var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
+    // Manual drawings are independent for each timeframe and never feed the trading engine.
+    var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
+    val manualLines = remember(timeframe) { mutableStateListOf<ManualStructureLine>() }
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
     // The structure chart uses one canonical source of confirmed candle
     // pivots. Do not mix Rule 3 events or trend-origin markers into this
@@ -2786,6 +2797,28 @@ private fun StructureLineChart(
                 style = MaterialTheme.typography.labelMedium
             )
             Text("CONNECTED SWING STRUCTURE • HIGH ↔ LOW", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { drawingTool = if (drawingTool == "TREND") "NONE" else "TREND" },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (drawingTool == "TREND") Color(0xFF7A4BC2) else Color(0xFF263548)
+                    )) { Text("Trend Line") }
+                Button(onClick = { drawingTool = if (drawingTool == "HORIZONTAL") "NONE" else "HORIZONTAL" },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (drawingTool == "HORIZONTAL") Color(0xFF287E72) else Color(0xFF263548)
+                    )) { Text("Horizontal Line") }
+                if (manualLines.isNotEmpty()) {
+                    Button(onClick = { manualLines.clear() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF59313A))) {
+                        Text("Clear")
+                    }
+                }
+            }
+            Text(
+                if (drawingTool == "TREND") "Trend Line: chart par ungali daba kar drag karein"
+                else if (drawingTool == "HORIZONTAL") "Horizontal Line: chart par ek baar tap karein"
+                else "Drawing ke liye upar se line tool chunein",
+                color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall
+            )
             if (visibleData.size < 2) {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                     Text("Waiting for price data…", color = Color(0xFF9AA9BF))
@@ -2816,7 +2849,7 @@ private fun StructureLineChart(
                 // Two-finger pinch: horizontal spread changes candle count;
                 // vertical spread changes price scale. Translating fingers pans.
                 Canvas(
-                    Modifier.fillMaxWidth().height(250.dp).pointerInput(data.size) {
+                    Modifier.fillMaxWidth().height(250.dp).pointerInput(data.size, drawingTool) {
                         awaitEachGesture {
                             val firstDown = awaitFirstDown(
                                 requireUnconsumed = false,
@@ -2825,6 +2858,8 @@ private fun StructureLineChart(
                             // Claim the gesture at the chart before LazyColumn's
                             // scroll handler receives it. This keeps the app page still.
                             firstDown.consume()
+                            val drawStart = firstDown.position
+                            var drawEnd = drawStart
                             var previousXDistance = 0f
                             var previousYDistance = 0f
                             var previousCentroid = Offset.Zero
@@ -2865,6 +2900,9 @@ private fun StructureLineChart(
                                     hasPreviousPair = true
                                 } else if (pressed.size == 1) {
                                     val currentPosition = pressed.first().position
+                                    if (drawingTool != "NONE") {
+                                        drawEnd = currentPosition
+                                    }
                                     val previousX = previousSingleX
                                     val previousY = previousSingleY
                                     if (previousX != null) {
@@ -2889,6 +2927,28 @@ private fun StructureLineChart(
                                     hasPreviousPair = false
                                 }
                             } while (event.changes.any { it.pressed })
+                            if (drawingTool != "NONE") {
+                                val leftPx = 8.dp.toPx()
+                                val rightPx = size.width - 8.dp.toPx()
+                                val topPx = 12.dp.toPx()
+                                val bottomPx = size.height - 12.dp.toPx()
+                                val plotWidth = (rightPx - leftPx).coerceAtLeast(1f)
+                                val plotHeight = (bottomPx - topPx).coerceAtLeast(1f)
+                                fun indexAt(position: Offset): Double =
+                                    visibleStart + ((position.x - leftPx - horizontalPanPixels) / plotWidth)
+                                        .coerceIn(0f, 1f) * (visibleData.size - 1).coerceAtLeast(1)
+                                fun priceAt(position: Offset): Double =
+                                    chartLow + ((bottomPx - position.y) / plotHeight).coerceIn(0f, 1f) * range
+                                val firstIndex = indexAt(drawStart)
+                                val firstPrice = priceAt(drawStart)
+                                val secondIndex = indexAt(drawEnd)
+                                val secondPrice = if (drawingTool == "HORIZONTAL") firstPrice else priceAt(drawEnd)
+                                if (drawingTool == "HORIZONTAL" || kotlin.math.abs(secondIndex - firstIndex) >= 0.5) {
+                                    manualLines += ManualStructureLine(
+                                        drawingTool, firstIndex, firstPrice, secondIndex, secondPrice
+                                    )
+                                }
+                            }
                         }
                     }
                 ) {
@@ -2914,8 +2974,35 @@ private fun StructureLineChart(
                             bottom - yFraction * height
                         )
                     }
+                    // User-drawn lines are rendered in price/time coordinates, so they
+                    // stay attached to their chart points while zooming and panning.
+                    fun manualPoint(index: Double, price: Double): Offset {
+                        val xFraction = (index - visibleStart) / (visibleData.size - 1).coerceAtLeast(1)
+                        val yFraction = (price - chartLow) / range
+                        return Offset(
+                            left + xFraction.toFloat() * width + horizontalPanPixels,
+                            bottom - yFraction.toFloat() * height
+                        )
+                    }
+                    manualLines.forEach { line ->
+                        val first = manualPoint(line.firstIndex, line.firstPrice)
+                        val second = if (line.kind == "HORIZONTAL") {
+                            Offset(right + horizontalPanPixels, first.y)
+                        } else {
+                            val dx = line.secondIndex - line.firstIndex
+                            val dy = line.secondPrice - line.firstPrice
+                            val endIndex = visibleEndExclusive - 1.0
+                            val extendedPrice = if (kotlin.math.abs(dx) < 0.000001) line.secondPrice
+                                else line.firstPrice + dy / dx * (endIndex - line.firstIndex)
+                            manualPoint(endIndex, extendedPrice)
+                        }
+                        drawLine(
+                            if (line.kind == "HORIZONTAL") Color(0xFFFFC16B) else Color(0xFFB66BFF),
+                            first, second, 3.dp.toPx()
+                        )
+                    }
                     // Keep the connected confirmed swing structure and live
-                    // price extension visible; no chart-side toggle controls.
+                    // price extension visible; manual drawings remain a separate overlay.
                     visiblePoints.zipWithNext().forEach { (first, second) ->
                         drawLine(structureColor, point(first), point(second), 3.dp.toPx())
                     }
