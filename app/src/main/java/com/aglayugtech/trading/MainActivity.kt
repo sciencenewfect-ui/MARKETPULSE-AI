@@ -3053,7 +3053,12 @@ private fun StructureLineChart(
                                 fun priceAt(position: Offset): Double =
                                     chartLow + ((bottomPx - position.y) / plotHeight)
                                         .coerceIn(0f, 1f).toDouble() * range
-                                if (editingLineIndex < 0) {
+                                if (editingLineIndex >= 0) {
+                                    // A tap on an existing trend line selects it; a drag
+                                    // edits the same line. Keep the selection after release
+                                    // so its handles remain available for the next adjustment.
+                                    selectedManualLine = editingLineIndex
+                                } else {
                                     val firstIndex = indexAt(drawStart)
                                     val firstPrice = priceAt(drawStart)
                                     val secondIndex = indexAt(drawEnd)
