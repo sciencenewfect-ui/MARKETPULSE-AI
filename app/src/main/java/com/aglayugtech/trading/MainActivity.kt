@@ -621,46 +621,43 @@ object MarketPulseStep12Engine {
         )
 
         val breakEvents = mutableListOf<BreakEvent>()
-        // A red candle closing below a previously confirmed Support confirms down.
-        lows.forEach { supportPivot ->
-            val originResistance = highs.lastOrNull { it.index < supportPivot.index }
-                ?: return@forEach
-            candles.forEachIndexed { index, candle ->
-                if (index > supportPivot.index && candle.isClosed &&
-                    candle.close < candle.open && candle.close < supportPivot.price
-                ) {
-                    breakEvents += BreakEvent(
-                        "DOWNTREND", index, supportPivot.price, originResistance
-                    )
+        // Evaluate the newest broken confirmed Support first. This makes the
+        // trend origin roll forward with the latest structure instead of
+        // remaining attached to a much older historical Support/Resistance.
+        val activeDownBreak = if (latestClosedCandle == null) null else {
+            lows.asReversed().firstNotNullOfOrNull { supportPivot ->
+                if (latestClosedCandle.close >= supportPivot.price) return@firstNotNullOfOrNull null
+                val breakIndex = candles.indexOfFirst { candle ->
+                    val index = candles.indexOf(candle)
+                    index > supportPivot.index && candle.isClosed &&
+                        candle.close < candle.open && candle.close < supportPivot.price
                 }
-            }
-        }
-        // A green candle closing above a previously confirmed Resistance confirms up.
-        highs.forEach { resistancePivot ->
-            val originSupport = lows.lastOrNull { it.index < resistancePivot.index }
-                ?: return@forEach
-            candles.forEachIndexed { index, candle ->
-                if (index > resistancePivot.index && candle.isClosed &&
-                    candle.close > candle.open && candle.close > resistancePivot.price
-                ) {
-                    breakEvents += BreakEvent(
-                        "UPTREND", index, resistancePivot.price, originSupport
-                    )
-                }
+                if (breakIndex < 0) return@firstNotNullOfOrNull null
+                val originResistance = highs.lastOrNull { it.index < supportPivot.index }
+                    ?: return@firstNotNullOfOrNull null
+                BreakEvent("DOWNTREND", breakIndex, supportPivot.price, originResistance)
             }
         }
 
-        // Keep the newest valid breakout active while the latest closed price
-        // remains beyond its broken level. A reclaim cancels that trend; the
-        // next opposite-side confirmed breakout can establish the next trend.
-        val activeBreak = breakEvents
-            .filter { event ->
-                latestClosedCandle != null && when (event.direction) {
-                    "DOWNTREND" -> latestClosedCandle.close < event.brokenLevel
-                    "UPTREND" -> latestClosedCandle.close > event.brokenLevel
-                    else -> false
+        // Mirror the same latest-structure selection for an upside breakout.
+        val activeUpBreak = if (latestClosedCandle == null) null else {
+            highs.asReversed().firstNotNullOfOrNull { resistancePivot ->
+                if (latestClosedCandle.close <= resistancePivot.price) return@firstNotNullOfOrNull null
+                val breakIndex = candles.indexOfFirst { candle ->
+                    val index = candles.indexOf(candle)
+                    index > resistancePivot.index && candle.isClosed &&
+                        candle.close > candle.open && candle.close > resistancePivot.price
                 }
+                if (breakIndex < 0) return@firstNotNullOfOrNull null
+                val originSupport = lows.lastOrNull { it.index < resistancePivot.index }
+                    ?: return@firstNotNullOfOrNull null
+                BreakEvent("UPTREND", breakIndex, resistancePivot.price, originSupport)
             }
+        }
+
+        // If both directions remain technically active at different historical
+        // levels, the most recently confirmed breakout wins.
+        val activeBreak = listOfNotNull(activeDownBreak, activeUpBreak)
             .maxByOrNull { it.candleIndex }
 
         val trend = activeBreak?.direction ?: "TREND NOT CONFIRMED"
