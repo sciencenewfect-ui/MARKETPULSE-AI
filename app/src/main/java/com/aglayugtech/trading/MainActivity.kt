@@ -594,314 +594,42 @@ object MarketPulseStep12Engine {
     fun detectDescendingTriangle(candles: List<Candle>): DescendingTriangleResult =
         MarketPulseTriangleEngine.detect(candles, confirmedRawSwings(candles))
 
-    // LOCKED TREND-ORIGIN RULE:
-    // An UPTREND origin is the actual lowest closed-candle wick between the
-    // two confirmed support pivots that complete its structure. A DOWNTREND
-    // origin is the actual highest closed-candle wick between its resistance
-    // pivots. This is assigned only after the structure has been confirmed.
-    private fun confirmedOriginExtreme(
-        candles: List<Candle>,
-        firstIndex: Int,
-        secondIndex: Int,
-        findHigh: Boolean
-    ): Step12Swing? {
-        if (candles.isEmpty()) return null
-        val start = minOf(firstIndex, secondIndex).coerceIn(0, candles.lastIndex)
-        val end = maxOf(firstIndex, secondIndex).coerceIn(start, candles.lastIndex)
-        val index = (start..end)
-            .filter { candles[it].isClosed }
-            .let { closedIndices ->
-                if (findHigh) closedIndices.maxByOrNull { candles[it].high }
-                else closedIndices.minByOrNull { candles[it].low }
-            } ?: return null
-        val candle = candles[index]
-        return if (findHigh) {
-            Step12Swing(index, candle.high, true, "TREND_ORIGIN")
-        } else {
-            Step12Swing(index, candle.low, false, "TREND_ORIGIN")
-        }
-    }
-
     fun analyze(candles: List<Candle>): Step12Analysis {
         if (candles.size < LEFT_BARS + RIGHT_BARS + 5) {
-            return empty("Waiting for enough candles to confirm trend structure")
+            return empty("Waiting for enough candles to confirm Support/Resistance")
         }
 
-        // Keep every confirmed pivot for live S/R. The alternating swing
-        // sequence is a separate structure stream used only by trend logic.
-        val confirmedPivots = confirmedRawSwings(candles)
-        // The raw detector already emits the user's confirmed R/S sequence.
-        // Preserve every confirmed point for trend-shift comparisons; never
-        // collapse a lower high or higher low into an older extreme.
-        val swings = confirmedPivots.sortedBy { it.index }
+        // Trend Detection Engine has been removed. Keep the confirmed S/R
+        // detector and each independent Rule 1 / Rule 2 output unchanged.
+        val confirmedPivots = confirmedRawSwings(candles).sortedBy { it.index }
         val highs = confirmedPivots.filter { it.high }
         val lows = confirmedPivots.filter { !it.high }
-        if (highs.size < 2 || lows.size < 2) {
-            // S/R are independent of trend classification. Keep whichever side
-            // already has a confirmed wick even while HH+HL / LH+LL is pending.
-            return empty("Waiting for two confirmed swing highs and lows").copy(
-                supportLevel = lows.lastOrNull()?.price,
-                resistanceLevel = highs.lastOrNull()?.price,
-                ssl = lows.lastOrNull()?.price,
-                bsl = highs.lastOrNull()?.price,
-                latestConfirmedSwingLevel = confirmedPivots.lastOrNull()?.price,
-                latestConfirmedSwingIsHigh = confirmedPivots.lastOrNull()?.high,
-                latestConfirmedSwingIndex = confirmedPivots.lastOrNull()?.index,
-                rule1SupportLevel = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_1" }?.price,
-                rule1SupportIndex = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_1" }?.index,
-                rule1ResistanceLevel = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_1" }?.price,
-                rule1ResistanceIndex = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_1" }?.index,
-                rule2SupportLevel = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_2" }?.price,
-                rule2SupportIndex = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_2" }?.index,
-                rule2ResistanceLevel = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_2" }?.price,
-                rule2ResistanceIndex = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_2" }?.index
-            )
-        }
+        val support = lows.lastOrNull()?.price
+        val resistance = highs.lastOrNull()?.price
 
-        var direction = ""
-        var originIndex = -1
-        var originPrice: Double? = null
-        val origins = mutableListOf<TrendOrigin>()
-        var referenceHigh: Step12Swing? = null
-        var referenceLow: Step12Swing? = null
-        var candidateHigh: Step12Swing? = null
-        var candidateLow: Step12Swing? = null
-
-        val chronological = swings.sortedBy { it.index }
-        for (position in chronological.indices) {
-            val swing = chronological[position]
-
-            if (direction.isEmpty()) {
-                // Initial structure is confirmed from the two latest highs and
-                // two latest lows independently. Their confirmation order may
-                // differ; requiring all four to be consecutive alternating
-                // pivots can skip a valid LH+LL / HH+HL structure on higher TFs.
-                val history = chronological.subList(0, position + 1)
-                val priorHighs = history.filter { it.high }
-                val priorLows = history.filter { !it.high }
-                if (priorHighs.size < 2 || priorLows.size < 2) continue
-
-                val oldHigh = priorHighs[priorHighs.lastIndex - 1]
-                val newHigh = priorHighs.last()
-                val oldLow = priorLows[priorLows.lastIndex - 1]
-                val newLow = priorLows.last()
-                val previousPairEnd = max(oldHigh.index, oldLow.index)
-
-                // Both new-side pivots must occur after the previous reference
-                // pair. Either LH or LL (or HH or HL) may arrive first.
-                if (newHigh.index <= previousPairEnd || newLow.index <= previousPairEnd) continue
-
-                direction = when {
-                    newHigh.price > oldHigh.price && newLow.price > oldLow.price -> "UPTREND"
-                    newHigh.price < oldHigh.price && newLow.price < oldLow.price -> "DOWNTREND"
-                    else -> ""
-                }
-                if (direction.isNotEmpty()) {
-                    referenceHigh = newHigh
-                    referenceLow = newLow
-                    // For an uptrend, anchor at the actual lowest wick between
-                    // the two confirmed support pivots. For a downtrend, the
-                    // newer Lower High is the origin of the confirmed decline;
-                    // do not jump back to the older, higher reference high.
-                    val origin = if (direction == "UPTREND") {
-                        confirmedOriginExtreme(candles, oldLow.index, newLow.index, findHigh = false)
-                            ?: listOf(oldLow, newLow).minBy { it.price }
-                    } else {
-                        newHigh
-                    }
-                    originIndex = origin.index
-                    originPrice = origin.price
-                    origins += TrendOrigin(direction, origin.index, origin.price)
-                }
-                continue
-            }
-
-            val baseHigh = referenceHigh ?: continue
-            val baseLow = referenceLow ?: continue
-            val lockedPairEnd = max(baseHigh.index, baseLow.index)
-            if (swing.index <= lockedPairEnd) continue
-
-            // Preserve the FIRST confirmed opposite-direction shift on each
-            // side. A later continuation pivot must never erase that pending
-            // LH/LL or HH/HL while we wait for the other side to confirm.
-            if (swing.high) {
-                if (direction == "UPTREND") {
-                    if (swing.price < baseHigh.price && candidateHigh == null) {
-                        candidateHigh = swing // first LH
-                    } else if (candidateHigh == null && swing.price > baseHigh.price) {
-                        referenceHigh = swing // confirmed HH continuation
-                    }
-                } else {
-                    if (swing.price > baseHigh.price && candidateHigh == null) {
-                        candidateHigh = swing // first HH
-                    } else if (candidateHigh == null && swing.price < baseHigh.price) {
-                        referenceHigh = swing // confirmed LH continuation
-                    }
-                }
-            } else {
-                if (direction == "UPTREND") {
-                    if (swing.price < baseLow.price && candidateLow == null) {
-                        candidateLow = swing // first LL
-                    } else if (candidateLow == null && swing.price > baseLow.price) {
-                        referenceLow = swing // confirmed HL continuation
-                    }
-                } else {
-                    if (swing.price > baseLow.price && candidateLow == null) {
-                        candidateLow = swing // first HL
-                    } else if (candidateLow == null && swing.price < baseLow.price) {
-                        referenceLow = swing // confirmed LL continuation
-                    }
-                }
-            }
-
-            // A confirmed opposite-side shift remains pending while the
-            // other side continues the existing trend. For example, after an
-            // HH appears in a downtrend, a fresh LL may update the reference
-            // low; that LL must not erase the already-confirmed HH. The next
-            // HL is then compared with the updated LL and can complete reversal.
-            // The same rule applies symmetrically to HL followed by LH.
-            val nextHigh = candidateHigh
-            val nextLow = candidateLow
-            if (nextHigh == null || nextLow == null) continue
-
-            val nextDirection = if (direction == "UPTREND") "DOWNTREND" else "UPTREND"
-
-            // Both opposite shifts are now confirmed. Only now change trend,
-            // set its origin, and reset the pending candidates.
-            direction = nextDirection
-            val newOrigin = if (direction == "UPTREND") {
-                confirmedOriginExtreme(candles, baseLow.index, nextLow.index, findHigh = false)
-                    ?: listOf(baseLow, nextLow).minBy { it.price }
-            } else {
-                // The newly confirmed Lower High is the start of the new
-                // downtrend. The previous reference high belongs to the
-                // preceding uptrend and must not pull the origin backwards.
-                nextHigh
-            }
-            originIndex = newOrigin.index
-            originPrice = newOrigin.price
-            origins += TrendOrigin(direction, newOrigin.index, newOrigin.price)
-
-            referenceHigh = nextHigh
-            referenceLow = nextLow
-            candidateHigh = null
-            candidateLow = null
-        }
-
-        // IMPORTANT:
-        // Do not independently select the last arbitrary four-swing window as
-        // the active trend. That shortcut can anchor a higher-timeframe trend
-        // to a recent Lower High / Higher Low instead of the actual swing
-        // extreme that preceded the confirmed structure shift.
-        //
-        // The chronological state machine above is the single source of truth:
-        // it confirms HH+HL / LH+LL against the active reference pair and,
-        // on a direction change, anchors the new trend to the launch extreme
-        // from the pair that caused the confirmed reversal.
-
-        val trend = direction.ifEmpty { "TREND NOT CONFIRMED" }
-        val startIndex = if (originIndex >= 0) originIndex else 0
-        val startLevel = originPrice
-        val activeOriginIndex = startIndex.coerceIn(0, candles.lastIndex)
-        val originInvalidated = when (direction) {
-            "UPTREND" -> startLevel != null && candles.withIndex().any { (i, candle) ->
-                i > activeOriginIndex && candle.isClosed && candle.close < startLevel
-            }
-            "DOWNTREND" -> startLevel != null && candles.withIndex().any { (i, candle) ->
-                i > activeOriginIndex && candle.isClosed && candle.close > startLevel
-            }
-            else -> false
-        }
-        val structuralTrendState = when {
-            direction.isEmpty() -> "No confirmed trend • waiting for HH+HL or LH+LL"
-            candidateHigh == null && candidateLow == null ->
-                "Confirmed $direction • waiting for both-level reversal"
-            direction == "UPTREND" -> {
-                val lh = candidateHigh?.let { it.price < (referenceHigh?.price ?: it.price) } == true
-                val ll = candidateLow?.let { it.price < (referenceLow?.price ?: it.price) } == true
-                when {
-                    lh && ll -> "Bearish LH + LL candidates confirmed"
-                    lh -> "Lower High confirmed • waiting for Lower Low (Support Shift)"
-                    ll -> "Lower Low confirmed • waiting for Lower High (Resistance Shift)"
-                    candidateLow?.let { it.price > (referenceLow?.price ?: it.price) } == true ->
-                        "Higher Low confirmed • waiting for Higher High (Resistance Shift)"
-                    candidateHigh?.let { it.price > (referenceHigh?.price ?: it.price) } == true ->
-                        "Higher High confirmed • waiting for Higher Low (Support Shift)"
-                    else -> "UPTREND active • waiting for next confirmed swing"
-                }
-            }
-            else -> {
-                val hh = candidateHigh?.let { it.price > (referenceHigh?.price ?: it.price) } == true
-                val hl = candidateLow?.let { it.price > (referenceLow?.price ?: it.price) } == true
-                val lh = candidateHigh?.let { it.price < (referenceHigh?.price ?: it.price) } == true
-                val ll = candidateLow?.let { it.price < (referenceLow?.price ?: it.price) } == true
-                when {
-                    hh && hl -> "Bullish HL + HH candidates confirmed"
-                    hh -> "Higher High confirmed • waiting for Higher Low (Support Shift)"
-                    hl -> "Higher Low confirmed • waiting for Higher High (Resistance Shift)"
-                    lh -> "Lower High confirmed • waiting for Lower Low (Support Shift)"
-                    ll -> "Lower Low confirmed • waiting for Lower High (Resistance Shift)"
-                    else -> "DOWNTREND active • waiting for next confirmed swing"
-                }
-            }
-        }
-
-        val trendState = if (originInvalidated) {
-            "$direction INVALIDATED • WAITING FOR STRUCTURAL REVERSAL CONFIRMATION (LH + LL / HH + HL)"
-        } else {
-            structuralTrendState
-        }
-
-        // Step 2 must describe ONLY the currently active confirmed trend.
-        // Never keep counting candles from the first historical trend origin.
-        // The active origin index is timeframe-local and advances only when a
-        // new opposite trend is confirmed by the HH+HL / LH+LL structure rule.
-        val pressureStart = startIndex.coerceIn(0, candles.lastIndex)
-        val activeOriginTime = candles[pressureStart].time
-        val pressureCandles = activeClosedCandlesFromOrigin(candles, activeOriginTime)
-        // All pressure views use exactly the same active-trend candle slice.
-        // Green group: calculate BUY and SELL contributions from green candles.
-        // Red group: calculate BUY and SELL contributions from red candles.
-        // Overall: combine the underlying candle activities from BOTH groups;
-        // BUY + SELL therefore equals 100% (apart from display rounding).
-        val totalPressure = calculatePressureAverages(pressureCandles)
+        // Pressure remains a candle-only calculation; it no longer depends on
+        // a trend direction or a trend-origin candle.
+        val pressureCandles = candles.filter { it.isClosed }
+        val pressure = calculatePressureAverages(pressureCandles)
         val greenPressure = calculatePressureAverages(
             pressureCandles.filter { it.close > it.open }
         )
         val redPressure = calculatePressureAverages(
             pressureCandles.filter { it.close < it.open }
         )
-        val pressure = totalPressure
-        val activeTrendPressurePercent = when (direction) {
-            "UPTREND" -> pressure.first
-            "DOWNTREND" -> pressure.second
-            else -> 0.0
-        }
-        val activeTrendPressureName = classifyPressure(activeTrendPressurePercent).displayName()
-        val pressureText = when (direction) {
-            "UPTREND" -> "$activeTrendPressureName BUYING PRESSURE (GREEN CANDLES)"
-            "DOWNTREND" -> "$activeTrendPressureName SELLING PRESSURE (RED CANDLES)"
-            else -> "Not classified"
-        }
-
-        // Primary Support and Resistance are the newest independently
-        // confirmed levels on each side. A lower high / higher low is a real
-        // shift and must replace that side's previous level immediately.
-        val support = lows.lastOrNull()?.price
-        val resistance = highs.lastOrNull()?.price
-
         val dominant = when {
             pressure.first > pressure.second -> "BUYERS"
             pressure.second > pressure.first -> "SELLERS"
             else -> "BALANCED"
         }
+
         return Step12Analysis(
-            trend = trend,
-            trendState = trendState,
-            trendStartIndex = if (originIndex >= 0) originIndex else null,
-            trendStartTime = if (originIndex >= 0) candles[originIndex].time else null,
-            trendStartLevel = startLevel,
-            historicalOrigins = origins.distinctBy { Triple(it.direction, it.candleIndex, it.price) },
+            trend = "TREND DETECTION REMOVED",
+            trendState = "Trend Detection Engine removed; no trend direction is generated",
+            trendStartIndex = null,
+            trendStartTime = null,
+            trendStartLevel = null,
+            historicalOrigins = emptyList(),
             supportLevel = support,
             resistanceLevel = resistance,
             buyingPercent = pressure.first,
@@ -909,35 +637,20 @@ object MarketPulseStep12Engine {
             buyingSignal = classifyPressure(pressure.first).displayName(),
             sellingSignal = classifyPressure(pressure.second).displayName(),
             dominantSide = dominant,
-            pressure = pressureText,
+            pressure = "CANDLE PRESSURE • NOT TREND-CLASSIFIED",
             bsl = resistance,
             ssl = support,
             analyzedCandles = pressure.third,
-            message = "Pressure averages use candles from the confirmed trend origin to the latest selected-timeframe candle. The live candle is provisional until it closes.",
-            debugReferenceHigh = referenceHigh?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
-            debugReferenceLow = referenceLow?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
-            debugCandidateHigh = candidateHigh?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
-            debugCandidateLow = candidateLow?.let { "${String.format(Locale.US, "%.4f", it.price)} • candle ${it.index + 1}" } ?: "—",
-            debugReversalStatus = when {
-                direction.isEmpty() -> "WAITING FOR INITIAL CONFIRMED HH+HL / LH+LL"
-                direction == "UPTREND" -> when {
-                    candidateHigh?.let { referenceHigh != null && it.price < referenceHigh.price } == true &&
-                        candidateLow?.let { referenceLow != null && it.price < referenceLow.price } == true -> "BEARISH LH+LL CONFIRMED"
-                    candidateHigh?.let { referenceHigh != null && it.price < referenceHigh.price } == true -> "WAITING FOR LOWER LOW (SUPPORT SHIFT)"
-                    candidateLow?.let { referenceLow != null && it.price < referenceLow.price } == true -> "WAITING FOR LOWER HIGH (RESISTANCE SHIFT)"
-                    candidateHigh != null || candidateLow != null -> "CANDIDATE PRESENT • NO COMPLETE BEARISH SHIFT"
-                    else -> "UPTREND ACTIVE • NO REVERSAL CANDIDATE"
-                }
-                else -> when {
-                    candidateHigh?.let { referenceHigh != null && it.price > referenceHigh.price } == true &&
-                        candidateLow?.let { referenceLow != null && it.price > referenceLow.price } == true -> "BULLISH HL+HH CONFIRMED"
-                    candidateHigh?.let { referenceHigh != null && it.price > referenceHigh.price } == true -> "WAITING FOR HIGHER LOW (SUPPORT SHIFT)"
-                    candidateLow?.let { referenceLow != null && it.price > referenceLow.price } == true -> "WAITING FOR HIGHER HIGH (RESISTANCE SHIFT)"
-                    candidateHigh != null || candidateLow != null -> "CANDIDATE PRESENT • NO COMPLETE BULLISH SHIFT"
-                    else -> "DOWNTREND ACTIVE • NO REVERSAL CANDIDATE"
-                }
-            },
-            activeSwingIndices = if (originIndex >= 0) swings.filter { it.index >= originIndex }.map { it.index } else emptyList(),
+            message = "Support/Resistance use the existing confirmed pivot detector. Pressure uses all fully closed candles.",
+            activeSwingIndices = confirmedPivots.map { it.index },
+            latestConfirmedSwingLevel = confirmedPivots.lastOrNull()?.price,
+            latestConfirmedSwingIsHigh = confirmedPivots.lastOrNull()?.high,
+            latestConfirmedSwingIndex = confirmedPivots.lastOrNull()?.index,
+            trendInvalidated = false,
+            greenBuyingPercent = greenPressure.first,
+            greenSellingPercent = greenPressure.second,
+            redBuyingPercent = redPressure.first,
+            redSellingPercent = redPressure.second,
             rule1SupportLevel = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_1" }?.price,
             rule1SupportIndex = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_1" }?.index,
             rule1ResistanceLevel = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_1" }?.price,
@@ -945,15 +658,7 @@ object MarketPulseStep12Engine {
             rule2SupportLevel = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_2" }?.price,
             rule2SupportIndex = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_2" }?.index,
             rule2ResistanceLevel = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_2" }?.price,
-            rule2ResistanceIndex = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_2" }?.index,
-            latestConfirmedSwingLevel = swings.lastOrNull()?.price,
-            latestConfirmedSwingIsHigh = swings.lastOrNull()?.high,
-            latestConfirmedSwingIndex = swings.lastOrNull()?.index,
-            trendInvalidated = originInvalidated,
-            greenBuyingPercent = greenPressure.first,
-            greenSellingPercent = greenPressure.second,
-            redBuyingPercent = redPressure.first,
-            redSellingPercent = redPressure.second
+            rule2ResistanceIndex = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_2" }?.index
         )
     }
 
