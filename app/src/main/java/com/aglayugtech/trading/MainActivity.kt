@@ -746,24 +746,15 @@ object MarketPulseStep12Engine {
                 }
             }
 
-            // A continuation pivot can move either reference forward.
-            // Any pending opposite-shift candidate that occurred before the
-            // updated reference pair is stale and cannot complete a reversal.
-            val currentPairEnd = max(
-                referenceHigh?.index ?: lockedPairEnd,
-                referenceLow?.index ?: lockedPairEnd
-            )
-            if (candidateHigh?.index?.let { it <= currentPairEnd } == true) {
-                candidateHigh = null
-            }
-            if (candidateLow?.index?.let { it <= currentPairEnd } == true) {
-                candidateLow = null
-            }
-
+            // A confirmed opposite-side shift remains pending while the
+            // other side continues the existing trend. For example, after an
+            // HH appears in a downtrend, a fresh LL may update the reference
+            // low; that LL must not erase the already-confirmed HH. The next
+            // HL is then compared with the updated LL and can complete reversal.
+            // The same rule applies symmetrically to HL followed by LH.
             val nextHigh = candidateHigh
             val nextLow = candidateLow
             if (nextHigh == null || nextLow == null) continue
-            if (nextHigh.index <= currentPairEnd || nextLow.index <= currentPairEnd) continue
 
             val nextDirection = if (direction == "UPTREND") "DOWNTREND" else "UPTREND"
 
