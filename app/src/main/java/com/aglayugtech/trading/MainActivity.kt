@@ -993,10 +993,13 @@ object MarketPulseTradeSetupEngine {
 
         // The baseline belongs to this timeframe's active trend and ends
         // immediately before the detected pattern. It is not a fixed 20-bar average.
-        val trendCandles = closed
+        if (match.start < trend.trendStartIndex) {
+            return waiting("The latest reversal pattern formed before the current trend origin; waiting for a fresh pattern")
+        }
+        val activeTrendCandles = closed
             .filter { it.first >= trend.trendStartIndex && it.first < match.start }
             .map { it.second }
-            .filter { it.volume > 0.0 }
+        val trendCandles = activeTrendCandles.filter { it.volume > 0.0 }
         if (trendCandles.size < 2) {
             return waiting("Not enough active-trend candles for a volume baseline")
         }
@@ -1007,6 +1010,26 @@ object MarketPulseTradeSetupEngine {
         val patternVolume = patternCandles.maxOfOrNull { it.volume } ?: 0.0
         val volumeConfirmed = baseline.isFinite() && baseline > 0.0 &&
             patternVolume > baseline
+        val activeTrendPressure = pressureFor(activeTrendCandles)
+        val priorBuyingPressure = activeTrendPressure.first
+        val priorSellingPressure = activeTrendPressure.second
+
+        val patternCandlesForExtreme = closed.filter { it.first in match.start..match.end }.map { it.second }
+        val priorTrendCandles = closed.filter {
+            it.first >= trend.trendStartIndex && it.first < match.start
+        }.map { it.second }
+        val atRequiredExtreme = when {
+            trend.trend == "UPTREND" && match.direction == "BEARISH" &&
+                priorTrendCandles.isNotEmpty() && patternCandlesForExtreme.isNotEmpty() ->
+                patternCandlesForExtreme.maxOf { it.high } >= priorTrendCandles.maxOf { it.high }
+            trend.trend == "DOWNTREND" && match.direction == "BULLISH" &&
+                priorTrendCandles.isNotEmpty() && patternCandlesForExtreme.isNotEmpty() ->
+                patternCandlesForExtreme.minOf { it.low } <= priorTrendCandles.minOf { it.low }
+            else -> false
+        }
+        if (!atRequiredExtreme) {
+            return waiting("Reversal pattern is not at the active trend's confirmed extreme")
+        }
 
         // BREAKOUT / BREAKDOWN RULE:
         // A confirmed bullish pattern closing through the currently confirmed
@@ -1035,12 +1058,12 @@ object MarketPulseTradeSetupEngine {
             // SELL after UPTREND checks that trend's BUYING pressure.
             val priorTrendPressureEligible = when {
                 bullishBreakout && trend.trend == "DOWNTREND" ->
-                    trend.sellingPercent < 80.0
+                    priorSellingPressure < 80.0
                 bearishBreakdown && trend.trend == "UPTREND" ->
-                    trend.buyingPercent < 80.0
+                    priorBuyingPressure < 80.0
                 else -> false
             }
-            val priorPressure = if (bullishBreakout) trend.sellingPercent else trend.buyingPercent
+            val priorPressure = if (bullishBreakout) priorSellingPressure else priorBuyingPressure
             val pressureClass = classifyPressure(priorPressure)
             val setupRisk = when (pressureClass) {
                 PressureStrength.WEAK -> "WEAK pressure (0–54%)"
@@ -1067,23 +1090,11 @@ object MarketPulseTradeSetupEngine {
             )
         }
 
-        // Ordinary reversal entry at the trend extreme is allowed when the
-        // relevant pressure in the preceding trend is WEAK or MEDIUM (<80%).
-        // STRONG pressure (>80%) always produces WAIT, never a reversal trade.
-        val contextStart = max(0, last - 5)
-        val localContext = closed.subList(contextStart, last + 1).map { it.second }
-        val atRequiredExtreme = when (match.direction) {
-            "BEARISH" -> current.high >= (localContext.maxOfOrNull { it.high } ?: current.high)
-            "BULLISH" -> current.low <= (localContext.minOfOrNull { it.low } ?: current.low)
-            else -> false
-        }
-        if (!atRequiredExtreme) {
-            return waiting("Pattern is neither a confirmed level breakout nor at the recent top/bottom zone")
-        }
-
-        val pressureConfirmed = when (match.direction) {
-            "BEARISH" -> trend.buyingPercent < 80.0
-            "BULLISH" -> trend.sellingPercent < 80.0
+        // Reversal direction must oppose the confirmed trend. Pressure is
+        // calculated only from the active trend origin to the pattern.
+        val pressureConfirmed = when {
+            trend.trend == "UPTREND" && match.direction == "BEARISH" -> priorBuyingPressure < 80.0
+            trend.trend == "DOWNTREND" && match.direction == "BULLISH" -> priorSellingPressure < 80.0
             else -> false
         }
         val signal = when {
@@ -1092,7 +1103,7 @@ object MarketPulseTradeSetupEngine {
             match.direction == "BULLISH" -> "BUY SETUP"
             else -> "WAIT"
         }
-        val relevantPriorPressure = if (match.direction == "BEARISH") trend.buyingPercent else trend.sellingPercent
+        val relevantPriorPressure = if (match.direction == "BEARISH") priorBuyingPressure else priorSellingPressure
         val pressureClass = classifyPressure(relevantPriorPressure)
         val setupRisk = when (pressureClass) {
             PressureStrength.WEAK -> "WEAK pressure (0–54%)"
@@ -1100,10 +1111,8 @@ object MarketPulseTradeSetupEngine {
             PressureStrength.STRONG -> "STRONG pressure (80–100%); WAIT"
         }
         val reason = when {
-            !pressureConfirmed && match.direction == "BEARISH" ->
-                "SELL WAIT: prior uptrend buying pressure is STRONG (>=80%); reversal trade blocked"
-            !pressureConfirmed && match.direction == "BULLISH" ->
-                "BUY WAIT: prior downtrend selling pressure is STRONG (>=80%); reversal trade blocked"
+            !pressureConfirmed ->
+                "Reversal WAIT: direction does not oppose the prior trend or its relevant prior-trend pressure is STRONG (>=80%)"
             !volumeConfirmed ->
                 "$setupRisk: pattern volume is not greater than the active trend's average candle volume"
             match.direction == "BEARISH" ->
