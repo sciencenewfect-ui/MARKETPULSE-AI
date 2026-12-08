@@ -2805,14 +2805,12 @@ private fun StructureLineChart(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = {
                     drawingTool = if (drawingTool == "TREND") "NONE" else "TREND"
-                    pendingTrendPoint = null
                 },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (drawingTool == "TREND") Color(0xFF7A4BC2) else Color(0xFF263548)
                     )) { Text("Trend Line") }
                 Button(onClick = {
                     drawingTool = if (drawingTool == "HORIZONTAL") "NONE" else "HORIZONTAL"
-                    pendingTrendPoint = null
                 },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (drawingTool == "HORIZONTAL") Color(0xFF287E72) else Color(0xFF263548)
