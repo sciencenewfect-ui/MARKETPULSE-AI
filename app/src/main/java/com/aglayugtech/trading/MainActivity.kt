@@ -2747,6 +2747,7 @@ private fun StructureLineChart(
     // Manual drawings are independent for each timeframe and never feed the trading engine.
     var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
     var selectedManualLine by remember(timeframe) { mutableIntStateOf(-1) }
+    var previewTrendStart by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
     var previewTrendPoint by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
     val manualLines = remember(timeframe) { mutableStateListOf<ManualStructureLine>() }
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
@@ -2871,6 +2872,18 @@ private fun StructureLineChart(
                             firstDown.consume()
                             val drawStart = firstDown.position
                             var drawEnd = drawStart
+                            if (drawingTool == "TREND") {
+                                val l0 = 8.dp.toPx()
+                                val b0 = size.height - 12.dp.toPx()
+                                val w0 = (size.width - 16.dp.toPx()).coerceAtLeast(1f)
+                                val h0 = (size.height - 24.dp.toPx()).coerceAtLeast(1f)
+                                previewTrendStart = ManualStructurePoint(
+                                    visibleStart.toDouble() +
+                                        ((drawStart.x - l0 - horizontalPanPixels) / w0).coerceIn(0f,1f).toDouble() *
+                                        (visibleData.size - 1).coerceAtLeast(1).toDouble(),
+                                    chartLow + ((b0-drawStart.y)/h0).coerceIn(0f,1f).toDouble()*range
+                                )
+                            }
                             var editingLineIndex = -1
                             var editingFirstEndpoint = false
                             var editingWholeLine = false
@@ -3054,6 +3067,7 @@ private fun StructureLineChart(
                                     }
                                 }
                                 previewTrendPoint = null
+                                previewTrendStart = null
                             }
                         }
                     }
@@ -3090,13 +3104,14 @@ private fun StructureLineChart(
                             bottom - yFraction.toFloat() * height
                         )
                     }
-                    if (drawingTool == "TREND" && previewTrendPoint != null) {
-                        val start = Offset(
-                            left + ((drawPreviewIndex - visibleStart) / (visibleData.size - 1).coerceAtLeast(1)).toFloat() * width + horizontalPanPixels,
-                            bottom - ((previewTrendPoint!!.price - chartLow) / range).toFloat() * height
-                        )
-                        drawCircle(Color.White, 7.dp.toPx(), start)
-                        drawCircle(Color(0xFFB66BFF), 4.dp.toPx(), start)
+                    if (drawingTool == "TREND" && previewTrendStart != null && previewTrendPoint != null) {
+                        val p1 = manualPoint(previewTrendStart!!.index, previewTrendStart!!.price)
+                        val p2 = manualPoint(previewTrendPoint!!.index, previewTrendPoint!!.price)
+                        drawLine(Color(0xFFB66BFF), p1, p2, 2.dp.toPx())
+                        drawCircle(Color.White, 7.dp.toPx(), p1)
+                        drawCircle(Color(0xFFB66BFF), 4.dp.toPx(), p1)
+                        drawCircle(Color.White, 7.dp.toPx(), p2)
+                        drawCircle(Color(0xFFB66BFF), 4.dp.toPx(), p2)
                     }
                     manualLines.forEachIndexed { lineIndex, line ->
                         val first = manualPoint(line.firstIndex, line.firstPrice)
