@@ -1304,8 +1304,8 @@ object MarketPulseCompleteStructureShiftEngine {
         // DOWNTREND -> UPTREND: (HL then HH) OR (HL then trade above old resistance).
         // A single side shift is only pending; the second required event confirms.
         val oppositeOldLevelBroken = when {
-            downShift && newResistanceShifted && baselineSupport != null -> latest.low < baselineSupport
-            !downShift && newSupportShifted && baselineResistance != null -> latest.high > baselineResistance
+            downShift && newResistanceShifted && baselineSupport != null -> latest.close < baselineSupport
+            !downShift && newSupportShifted && baselineResistance != null -> latest.close > baselineResistance
             else -> false
         }
         val bothStructuralShifts = newSupportShifted && newResistanceShifted
@@ -1314,12 +1314,13 @@ object MarketPulseCompleteStructureShiftEngine {
 
         // Save the actual pattern candle's extreme, not the later S/R-shift candle.
         val expectedPatternDirection = if (downShift) "BEARISH" else "BULLISH"
-        // The wick used for SL must belong to the shift-causing pattern,
-        // not a later high-volume confirmation candle.
+        // The reversal pattern must occur after the locked trend origin.
         val firstShiftCutoff = state.firstShiftTime ?: if (firstShiftNow) latest.time else null
         val selectedPattern = firstShiftCutoff?.let { cutoff ->
-            detectMostRecentPattern(closed.filter { it.time <= cutoff })
-                ?.takeIf { it.direction == expectedPatternDirection }
+            val originTime = state.originalTrendOriginTime
+            detectMostRecentPattern(closed.filter { candle ->
+                (originTime == null || candle.time >= originTime) && candle.time <= cutoff
+            })?.takeIf { it.direction == expectedPatternDirection }
         }
         if (selectedPattern != null && (state.patternHigh == null || firstShiftNow)) {
             state = state.copy(
@@ -1346,11 +1347,25 @@ object MarketPulseCompleteStructureShiftEngine {
                 "$side shifted first; waiting for $waitingFor. Original ${state.originalTrend} and origin retained")
         }
 
-        // User specified volume AFTER the second required structural event.
-        // Therefore the volume-confirmation candle must be later than that event.
-        val baselineCandles = closed.filter { c ->
-            val originTime = state.originalTrendOriginTime
-            originTime != null && c.time >= originTime && c.time < latest.time && c.volume > 0.0
+        // Structure-shift reversals obey the same pressure lock as ordinary
+        // reversals. Measure only the original trend, ending at structure confirmation.
+        val originTimeForPressure = state.originalTrendOriginTime
+        val structureTimeForPressure = state.structureConfirmedTime
+        val priorTrendCandles = closed.filter { candle ->
+            originTimeForPressure != null && structureTimeForPressure != null &&
+                candle.time >= originTimeForPressure && candle.time <= structureTimeForPressure
+        }
+        val priorPressure = calculateTrendPressure(priorTrendCandles)
+        val relevantPriorPressure = if (downShift) priorPressure.second else priorPressure.first
+        if (relevantPriorPressure >= 80.0) {
+            return result(state, "STRUCTURE_SHIFT_CONFIRMED", "WAIT", false,
+                "Structural reversal confirmed, but prior trend's opposing pressure is STRONG (>=80%); reversal signal blocked")
+        }
+
+        // Volume confirmation must occur after the second required structural event.
+        val baselineCandles = closed.filter { candle ->
+            originTimeForPressure != null && candle.time >= originTimeForPressure &&
+                candle.time < latest.time && candle.volume > 0.0
         }
         val averageVolume = baselineCandles.map { it.volume }.average()
         val highVolume = state.structureConfirmedTime != null && latest.time > state.structureConfirmedTime!! &&
@@ -1414,6 +1429,24 @@ object MarketPulseCompleteStructureShiftEngine {
 
         }
         return null
+    }
+
+    private fun calculateTrendPressure(candles: List<Candle>): Pair<Double, Double> {
+        var buying = 0.0
+        var selling = 0.0
+        var count = 0
+        candles.filter { it.isClosed }.forEach { candle ->
+            val range = (candle.high - candle.low).coerceAtLeast(0.0)
+            if (range <= 0.0) return@forEach
+            val body = abs(candle.close - candle.open)
+            val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
+            val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
+            val green = candle.close >= candle.open
+            buying += ((if (green) body + lowerWick else lowerWick) / range) * 100.0
+            selling += ((if (green) upperWick else body + upperWick) / range) * 100.0
+            count++
+        }
+        return if (count == 0) 0.0 to 0.0 else buying / count to selling / count
     }
 
     private fun stage(s: CompleteStructureShiftState): String = when {
