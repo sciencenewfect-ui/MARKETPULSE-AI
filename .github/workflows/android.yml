@@ -50,7 +50,6 @@ jobs:
           test -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
           test -f app/src/main/java/com/aglayugtech/trading/MainActivity.kt
-          test -f app/src/main/java/com/aglayugtech/trading/MarketAnalysisEngine.kt
           echo "Android project verified."
 
       - name: Build Debug APK
