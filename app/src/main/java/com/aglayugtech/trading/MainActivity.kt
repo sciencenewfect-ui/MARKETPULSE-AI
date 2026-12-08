@@ -244,14 +244,6 @@ data class TrendOrigin(
     val price: Double
 )
 
-// Immutable points exported by the trend engine for its two S/R rails.
-// Time + price are stable across candle-list refreshes and chart panning.
-data class TrendRailPoint(
-    val candleTime: Long,
-    val price: Double,
-    val high: Boolean
-)
-
 data class Step12Analysis(
     val trend: String,
     val trendState: String,
@@ -309,11 +301,6 @@ data class Step12Analysis(
     val rule3SupportIndex: Int? = null,
     val rule3ResistanceLevel: Double? = null,
     val rule3ResistanceIndex: Int? = null,
-    // Exact S/R pivots used for this confirmed trend's frozen channel rails.
-    val trendRailSupportStart: TrendRailPoint? = null,
-    val trendRailSupportEnd: TrendRailPoint? = null,
-    val trendRailResistanceStart: TrendRailPoint? = null,
-    val trendRailResistanceEnd: TrendRailPoint? = null
 ) {
     // Structure/trade engines use the newest confirmed level across the three
     // separately retained rule streams, never an untracked legacy pivot value.
@@ -631,12 +618,7 @@ object MarketPulseStep12Engine {
             val direction: String,
             val confirmationIndex: Int,
             val brokenLevel: Double,
-            val originPivot: Step12Swing,
-            val supportRailStart: Step12Swing?,
-            val supportRailEnd: Step12Swing?,
-            val resistanceRailStart: Step12Swing?,
-            val resistanceRailEnd: Step12Swing?
-        )
+            val originPivot: Step12Swing        )
 
         val confirmedTrendEvents = mutableListOf<ConfirmedTrendEvent>()
 
@@ -658,23 +640,11 @@ object MarketPulseStep12Engine {
                 index > r2.index && candle.isClosed && candle.close < priorSupport.price
             } ?: continue
 
-            // For this downtrend, the resistance rail is exactly R1 -> R2.
-            // The support rail is the first confirmed Support after R1 -> the
-            // next confirmed Support after it. Use the same engine S/R stream.
-            val supportRailStart = lows.firstOrNull { it.index > r1.index }
-            val supportRailEnd = supportRailStart?.let { first ->
-                lows.firstOrNull { it.index > first.index }
-            }
             confirmedTrendEvents += ConfirmedTrendEvent(
                 direction = "DOWNTREND",
                 confirmationIndex = confirmation.index,
                 brokenLevel = priorSupport.price,
-                originPivot = r1,
-                supportRailStart = supportRailStart,
-                supportRailEnd = supportRailEnd,
-                resistanceRailStart = r1,
-                resistanceRailEnd = r2
-            )
+                originPivot = r1            )
         }
 
         // NEW UPTREND RULE — exact inverse:
@@ -695,23 +665,11 @@ object MarketPulseStep12Engine {
                 index > s2.index && candle.isClosed && candle.close > priorResistance.price
             } ?: continue
 
-            // For this uptrend, the support rail is exactly S1 -> S2.
-            // The resistance rail is the first confirmed Resistance after S1
-            // -> the next confirmed Resistance after it.
-            val resistanceRailStart = highs.firstOrNull { it.index > s1.index }
-            val resistanceRailEnd = resistanceRailStart?.let { first ->
-                highs.firstOrNull { it.index > first.index }
-            }
             confirmedTrendEvents += ConfirmedTrendEvent(
                 direction = "UPTREND",
                 confirmationIndex = confirmation.index,
                 brokenLevel = priorResistance.price,
-                originPivot = s1,
-                supportRailStart = s1,
-                supportRailEnd = s2,
-                resistanceRailStart = resistanceRailStart,
-                resistanceRailEnd = resistanceRailEnd
-            )
+                originPivot = s1            )
         }
 
         // The newest fully confirmed structure event owns the current trend.
@@ -782,18 +740,6 @@ object MarketPulseStep12Engine {
             rule2SupportIndex = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_2" }?.index,
             rule2ResistanceLevel = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_2" }?.price,
             rule2ResistanceIndex = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_2" }?.index,
-            trendRailSupportStart = activeBreak?.supportRailStart?.let {
-                TrendRailPoint(candles[it.index].time, it.price, false)
-            },
-            trendRailSupportEnd = activeBreak?.supportRailEnd?.let {
-                TrendRailPoint(candles[it.index].time, it.price, false)
-            },
-            trendRailResistanceStart = activeBreak?.resistanceRailStart?.let {
-                TrendRailPoint(candles[it.index].time, it.price, true)
-            },
-            trendRailResistanceEnd = activeBreak?.resistanceRailEnd?.let {
-                TrendRailPoint(candles[it.index].time, it.price, true)
-            }
         )
     }
 
@@ -2744,20 +2690,6 @@ private fun StructureLineChart(
     var horizontalPanPixels by remember(timeframe) { mutableStateOf(0f) }
     var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
     data class SwingPoint(val index: Int, val price: Double, val high: Boolean)
-    // Rail anchors use candle timestamps, never list indices or screen pixels.
-    // Candle indices can shift when the live history window is refreshed.
-    data class TrendRailSnapshot(
-        val trendId: String,
-        val supportStart: TrendRailPoint,
-        val supportEnd: TrendRailPoint,
-        val resistanceStart: TrendRailPoint,
-        val resistanceEnd: TrendRailPoint
-    )
-    // Keep the current and immediately previous confirmed trend rails for
-    // this timeframe only. A new trend replaces the oldest snapshot.
-    var railSnapshots by remember(timeframe) { mutableStateOf(emptyList<TrendRailSnapshot>()) }
-    var lastRailTrendId by remember(timeframe) { mutableStateOf<String?>(null) }
-
     // The structure chart uses one canonical source of confirmed candle
     // pivots. Do not mix Rule 3 events or trend-origin markers into this
     // sequence: those are separate signals and can create duplicate or
@@ -2794,39 +2726,6 @@ private fun StructureLineChart(
     val visiblePoints = alternatingPivots
         .filter { it.index in visibleStart until visibleEndExclusive }
         .map { SwingPoint(it.index, it.price, it.high) }
-
-    val activeTrendDirection = analysis.trend.uppercase(Locale.US)
-        .takeIf { it == "UPTREND" || it == "DOWNTREND" }
-    val trendOriginIndex = analysis.trendStartIndex
-    val trendOriginTime = analysis.trendStartTime
-        ?: trendOriginIndex?.let { data.getOrNull(it)?.time }
-    val activeTrendId = if (activeTrendDirection != null && trendOriginTime != null) {
-        "$activeTrendDirection:$trendOriginTime"
-    } else null
-
-    // Rail anchors come directly from the same confirmed S/R pivots used
-    // by Step12 trend detection. Do not derive them from chart-only wick pivots.
-    // Capture once per confirmed trend and retain the immutable time/price pair.
-    if (activeTrendId != null && activeTrendId != lastRailTrendId) {
-        val supportStart = analysis.trendRailSupportStart
-        val supportEnd = analysis.trendRailSupportEnd
-        val resistanceStart = analysis.trendRailResistanceStart
-        val resistanceEnd = analysis.trendRailResistanceEnd
-        if (supportStart != null && supportEnd != null &&
-            resistanceStart != null && resistanceEnd != null
-        ) {
-            val snapshot = TrendRailSnapshot(
-                activeTrendId,
-                supportStart,
-                supportEnd,
-                resistanceStart,
-                resistanceEnd
-            )
-            railSnapshots = (railSnapshots.filterNot { it.trendId == activeTrendId } + snapshot).takeLast(2)
-            lastRailTrendId = activeTrendId
-        }
-    }
-
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2973,48 +2872,6 @@ private fun StructureLineChart(
                             bottom - yFraction * height
                         )
                     }
-                    // Keep the two confirmed pivot anchors fixed, then project
-                    // each rail forward with the same slope to the chart's right edge.
-                    // The rail remains visible while its trend is active and does
-                    // not reconnect to later pivots.
-                    fun drawForwardRail(first: TrendRailPoint, second: TrendRailPoint, color: Color) {
-                        // Resolve immutable candle timestamps back to the exact same
-                        // candle-index X axis used by the purple confirmed swing path.
-                        // Mixing timestamp-scaled rail X values with index-scaled
-                        // swing X values made rails drift away from their pivot dots.
-                        val firstIndex = data.indexOfFirst { it.time == first.candleTime }
-                        val secondIndex = data.indexOfFirst { it.time == second.candleTime }
-                        if (firstIndex < 0 || secondIndex <= firstIndex) return
-
-                        fun xForIndex(index: Int): Float {
-                            val fraction = (index - visibleStart).toFloat() /
-                                (visibleData.size - 1).coerceAtLeast(1)
-                            return left + fraction * width + horizontalPanPixels
-                        }
-
-                        val firstX = xForIndex(firstIndex)
-                        val secondX = xForIndex(secondIndex)
-                        val firstY = bottom - ((first.price - chartLow) / range).toFloat() * height
-                        val secondY = bottom - ((second.price - chartLow) / range).toFloat() * height
-                        val deltaX = secondX - firstX
-                        if (deltaX <= 0f) return
-
-                        // Continue the exact line through the two confirmed pivots
-                        // to the chart's right edge; later pivots never alter slope.
-                        val slopePixels = (secondY - firstY) / deltaX
-                        val projectedY = secondY + slopePixels * (right - secondX)
-                        drawLine(
-                            color,
-                            Offset(firstX, firstY),
-                            Offset(right + horizontalPanPixels, projectedY),
-                            1.5.dp.toPx()
-                        )
-                    }
-                    railSnapshots.forEach { snapshot ->
-                        drawForwardRail(snapshot.supportStart, snapshot.supportEnd, supportColor)
-                        drawForwardRail(snapshot.resistanceStart, snapshot.resistanceEnd, resistanceColor)
-                    }
-
                     // Keep the connected confirmed swing structure and live
                     // price extension visible; no chart-side toggle controls.
                     visiblePoints.zipWithNext().forEach { (first, second) ->
@@ -3035,15 +2892,11 @@ private fun StructureLineChart(
                         )
                     }
                     visiblePoints.forEach { swing ->
-                        val swingTime = data.getOrNull(swing.index)?.time
-                        val isTrendStartPivot = railSnapshots.any { snapshot ->
-                            swingTime != null && (
-                                (if (swing.high) snapshot.resistanceStart else snapshot.supportStart).candleTime == swingTime
-                            )
-                        }
+                        val isTrendOrigin = swing.index == analysis.trendStartIndex &&
+                            swing.high == (analysis.trend == "DOWNTREND")
                         drawCircle(
                             if (swing.high) resistanceColor else supportColor,
-                            radius = if (isTrendStartPivot) 5.dp.toPx() else 3.dp.toPx(),
+                            radius = if (isTrendOrigin) 5.dp.toPx() else 3.dp.toPx(),
                             center = point(swing)
                         )
                     }
