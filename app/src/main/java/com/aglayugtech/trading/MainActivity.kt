@@ -2719,17 +2719,22 @@ private fun StructureLineChart(
         .filter { it.index in visibleStart until data.size }
         .map { SwingPoint(it.index, it.price, it.high) }
 
-    val activeTrendId = if (analysis.trend.uppercase(Locale.US) in listOf("UPTREND", "DOWNTREND")) {
-        "${analysis.trend}:${analysis.trendStartTime ?: analysis.trendStartIndex}"
-    } else null
-    if (activeTrendId != null && activeTrendId != lastRailTrendId) {
-        val allSupports = alternatingPivots.filter { !it.high }
-        val allResistances = alternatingPivots.filter { it.high }
+    val activeTrendDirection = analysis.trend.uppercase(Locale.US)
+        .takeIf { it == "UPTREND" || it == "DOWNTREND" }
+
+    // A trend's rails are captured once when that trend first becomes active.
+    // Do not use trendStartTime as the key: the engine can refine its reported
+    // origin while the same trend remains active, which must never move rails.
+    if (activeTrendDirection == null) {
+        lastRailTrendId = null
+    } else if (activeTrendDirection != lastRailTrendId) {
+        val allSupports = rawPivots.filter { !it.high }
+        val allResistances = rawPivots.filter { it.high }
         val supportPair = allSupports.takeLast(2)
         val resistancePair = allResistances.takeLast(2)
         if (supportPair.size == 2 && resistancePair.size == 2) {
             val snapshot = TrendRailSnapshot(
-                activeTrendId,
+                "$activeTrendDirection:${analysis.trendStartTime ?: analysis.trendStartIndex}",
                 SwingPoint(supportPair[0].index, supportPair[0].price, false),
                 SwingPoint(supportPair[1].index, supportPair[1].price, false),
                 SwingPoint(resistancePair[0].index, resistancePair[0].price, true),
@@ -2737,7 +2742,7 @@ private fun StructureLineChart(
             )
             railSnapshots = (railSnapshots + snapshot).takeLast(2)
         }
-        lastRailTrendId = activeTrendId
+        lastRailTrendId = activeTrendDirection
     }
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
