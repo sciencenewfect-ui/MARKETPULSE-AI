@@ -2306,11 +2306,13 @@ fun CandlestickChart(
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
                             do {
-                                val event = awaitPointerEvent()
-                                // Consume chart drags so the parent vertically scrolling
-                                // screen cannot steal the one-finger gesture.
+                                // Handle input in the Initial pass so the parent page's
+                                // vertical scroll never gets first chance to consume a drag.
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
                                 event.changes.forEach { change ->
-                                    if (change.pressed) change.consume()
+                                    if (change.pressed && change.position != change.previousPosition) {
+                                        change.consume()
+                                    }
                                 }
                                 val pressed = event.changes.filter { it.pressed }
 
