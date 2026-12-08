@@ -226,9 +226,9 @@ enum class PressureStrength {
 }
 
 private fun classifyPressure(value: Double): PressureStrength = when {
-    value >= 90.0 -> PressureStrength.STRONG      // 90–100%
-    value >= 70.0 -> PressureStrength.MEDIUM      // 70–89%
-    else -> PressureStrength.WEAK                 // 0–69%
+    value >= 80.0 -> PressureStrength.STRONG      // 80–100%
+    value >= 55.0 -> PressureStrength.MEDIUM      // 55–79%
+    else -> PressureStrength.WEAK                 // 0–54%
 }
 
 private fun PressureStrength.displayName(): String = when (this) {
@@ -876,7 +876,7 @@ object MarketPulseStep12Engine {
             "DOWNTREND" -> pressure.second
             else -> 0.0
         }
-        val activeTrendPressureName = if (activeTrendPressurePercent <= 69.0) "WEAK" else classifyPressure(activeTrendPressurePercent).displayName()
+        val activeTrendPressureName = classifyPressure(activeTrendPressurePercent).displayName()
         val pressureText = when (direction) {
             "UPTREND" -> "$activeTrendPressureName BUYING PRESSURE (GREEN CANDLES)"
             "DOWNTREND" -> "$activeTrendPressureName SELLING PRESSURE (RED CANDLES)"
@@ -1252,23 +1252,23 @@ object MarketPulseTradeSetupEngine {
 
             // REVERSAL PRESSURE LOCK:
             // Reversal trades are permitted only when the preceding trend's
-            // relevant pressure is WEAK or MEDIUM (<=80%). STRONG (>80%)
+            // relevant pressure is WEAK or MEDIUM (<80%). STRONG (>=80%)
             // pressure is not a reversal entry: keep the engine in WAIT mode.
             // BUY after DOWNTREND checks that trend's SELLING pressure.
             // SELL after UPTREND checks that trend's BUYING pressure.
             val priorTrendPressureEligible = when {
                 bullishBreakout && trend.trend == "DOWNTREND" ->
-                    trend.sellingPercent < 90.0
+                    trend.sellingPercent < 80.0
                 bearishBreakdown && trend.trend == "UPTREND" ->
-                    trend.buyingPercent < 90.0
+                    trend.buyingPercent < 80.0
                 else -> false
             }
             val priorPressure = if (bullishBreakout) trend.sellingPercent else trend.buyingPercent
             val pressureClass = classifyPressure(priorPressure)
             val setupRisk = when (pressureClass) {
-                PressureStrength.WEAK -> "WEAK pressure (0–69%)"
-                PressureStrength.MEDIUM -> "MEDIUM pressure (70–89%); use caution"
-                PressureStrength.STRONG -> "STRONG pressure (90–100%); WAIT"
+                PressureStrength.WEAK -> "WEAK pressure (0–54%)"
+                PressureStrength.MEDIUM -> "MEDIUM pressure (55–79%); use caution"
+                PressureStrength.STRONG -> "STRONG pressure (80–100%); WAIT"
             }
             val reason = when {
                 !priorTrendPressureEligible ->
@@ -1291,7 +1291,7 @@ object MarketPulseTradeSetupEngine {
         }
 
         // Ordinary reversal entry at the trend extreme is allowed when the
-        // relevant pressure in the preceding trend is WEAK or MEDIUM (<=80%).
+        // relevant pressure in the preceding trend is WEAK or MEDIUM (<80%).
         // STRONG pressure (>80%) always produces WAIT, never a reversal trade.
         val contextStart = max(0, last - 5)
         val localContext = closed.subList(contextStart, last + 1).map { it.second }
@@ -1305,8 +1305,8 @@ object MarketPulseTradeSetupEngine {
         }
 
         val pressureConfirmed = when (match.direction) {
-            "BEARISH" -> trend.buyingPercent < 90.0
-            "BULLISH" -> trend.sellingPercent < 90.0
+            "BEARISH" -> trend.buyingPercent < 80.0
+            "BULLISH" -> trend.sellingPercent < 80.0
             else -> false
         }
         val signal = when {
@@ -1318,15 +1318,15 @@ object MarketPulseTradeSetupEngine {
         val relevantPriorPressure = if (match.direction == "BEARISH") trend.buyingPercent else trend.sellingPercent
         val pressureClass = classifyPressure(relevantPriorPressure)
         val setupRisk = when (pressureClass) {
-            PressureStrength.WEAK -> "WEAK pressure (0–69%)"
-            PressureStrength.MEDIUM -> "MEDIUM pressure (70–89%); use caution"
-            PressureStrength.STRONG -> "STRONG pressure (90–100%); WAIT"
+            PressureStrength.WEAK -> "WEAK pressure (0–54%)"
+            PressureStrength.MEDIUM -> "MEDIUM pressure (55–79%); use caution"
+            PressureStrength.STRONG -> "STRONG pressure (80–100%); WAIT"
         }
         val reason = when {
             !pressureConfirmed && match.direction == "BEARISH" ->
-                "SELL WAIT: prior uptrend buying pressure is STRONG (>80%); reversal trade blocked"
+                "SELL WAIT: prior uptrend buying pressure is STRONG (>=80%); reversal trade blocked"
             !pressureConfirmed && match.direction == "BULLISH" ->
-                "BUY WAIT: prior downtrend selling pressure is STRONG (>80%); reversal trade blocked"
+                "BUY WAIT: prior downtrend selling pressure is STRONG (>=80%); reversal trade blocked"
             !volumeConfirmed ->
                 "$setupRisk: pattern volume is not greater than the active trend's average candle volume"
             match.direction == "BEARISH" ->
