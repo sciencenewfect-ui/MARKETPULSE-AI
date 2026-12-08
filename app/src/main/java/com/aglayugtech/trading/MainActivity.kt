@@ -679,7 +679,7 @@ object MarketPulseStep12Engine {
         val activeBreak = confirmedTrendEvents.maxByOrNull { it.confirmationIndex }
 
         val trend = activeBreak?.direction ?: "TREND NOT CONFIRMED"
-        val origin = activeBreak?.origin
+        val origin = activeBreak?.originPivot
         val trendStartIndex = origin?.index
         val trendStartTime = trendStartIndex?.let { candles.getOrNull(it)?.time }
         val trendStartLevel = origin?.price
