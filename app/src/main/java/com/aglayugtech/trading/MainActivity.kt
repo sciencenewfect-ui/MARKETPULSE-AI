@@ -2717,10 +2717,12 @@ fun CandlestickChart(
                         val originX = xFor(localOriginIndex)
                         val originY = yFor(originPrice)
                         val trendColor = if (activeTrend == "UPTREND") up else down
+                        // Mark the trend origin with a horizontal price level,
+                        // not a full-height vertical line.
                         drawLine(
                             trendColor.copy(alpha = 0.9f),
-                            Offset(originX, top),
-                            Offset(originX, bottom),
+                            Offset(left, originY),
+                            Offset(right, originY),
                             1.8.dp.toPx()
                         )
                         drawCircle(trendColor, radius = 6.dp.toPx(), center = Offset(originX, originY))
