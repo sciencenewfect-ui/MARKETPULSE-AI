@@ -2917,9 +2917,12 @@ private fun StructureLineChart(
                         val xFraction = (swing.index - visibleStart).toFloat() /
                             (visibleData.size - 1).coerceAtLeast(1)
                         val yFraction = ((swing.price - chartLow) / range).toFloat()
+                        // Do not clamp off-screen prices to the chart border.
+                        // Clamping makes every pivot outside the viewport pile up
+                        // along the top/bottom edge during vertical panning.
                         return Offset(
                             left + xFraction * width + horizontalPanPixels,
-                            bottom - yFraction.coerceIn(0f, 1f) * height
+                            bottom - yFraction * height
                         )
                     }
                     // Keep the two confirmed pivot anchors fixed, then project
