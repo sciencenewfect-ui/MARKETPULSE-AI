@@ -2813,10 +2813,10 @@ private fun StructureLineChart(
                         val resistanceEnd = snapshot.resistanceEnd
                         if (supportStart.index in visibleStart until data.size &&
                             supportEnd.index in visibleStart until data.size
-                        ) drawLine(supportColor, point(supportStart), point(supportEnd), 3.dp.toPx())
+                        ) drawLine(supportColor, point(supportStart), point(supportEnd), 1.5.dp.toPx())
                         if (resistanceStart.index in visibleStart until data.size &&
                             resistanceEnd.index in visibleStart until data.size
-                        ) drawLine(resistanceColor, point(resistanceStart), point(resistanceEnd), 3.dp.toPx())
+                        ) drawLine(resistanceColor, point(resistanceStart), point(resistanceEnd), 1.5.dp.toPx())
                     }
 
                     // Keep the connected confirmed swing structure and live
@@ -2844,7 +2844,6 @@ private fun StructureLineChart(
                             radius = 3.dp.toPx(),
                             center = point(swing)
                         )
-                    }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
