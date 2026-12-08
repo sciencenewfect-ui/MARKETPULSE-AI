@@ -2307,6 +2307,11 @@ fun CandlestickChart(
                             awaitFirstDown(requireUnconsumed = false)
                             do {
                                 val event = awaitPointerEvent()
+                                // Consume chart drags so the parent vertically scrolling
+                                // screen cannot steal the one-finger gesture.
+                                event.changes.forEach { change ->
+                                    if (change.pressed) change.consume()
+                                }
                                 val pressed = event.changes.filter { it.pressed }
 
                                 if (pressed.size >= 2) {
@@ -2888,8 +2893,8 @@ private fun StructureLineChart(
                                         // Vertical one-finger drag moves all plotted prices
                                         // up/down with the finger without changing scale.
                                         verticalPanFraction = (verticalPanFraction +
-                                            (currentPosition.y - previousY) / size.height * 1.5f)
-                                            .coerceIn(-2f, 2f)
+                                            (currentPosition.y - previousY) / size.height)
+                                            .coerceIn(-1.5f, 1.5f)
                                     }
                                     previousSingleX = currentPosition.x
                                     previousSingleY = currentPosition.y
