@@ -2977,7 +2977,7 @@ private fun StructureLineChart(
                     // each rail forward with the same slope to the chart's right edge.
                     // The rail remains visible while its trend is active and does
                     // not reconnect to later pivots.
-                    fun drawForwardRail(first: RailAnchor, second: RailAnchor, color: Color) {
+                    fun drawForwardRail(first: TrendRailPoint, second: TrendRailPoint, color: Color) {
                         if (second.candleTime <= first.candleTime) return
                         val firstX = left + (
                             (first.candleTime - visibleData.first().time).toDouble() /
