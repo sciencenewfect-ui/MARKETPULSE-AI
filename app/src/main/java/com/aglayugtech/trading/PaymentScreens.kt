@@ -57,7 +57,6 @@ private data class MembershipPlan(
 )
 
 private val membershipPlans = listOf(
-    MembershipPlan("monthly", "MONTHLY", 1499, "1 Month"),
     MembershipPlan("quarterly", "QUARTERLY", 3999, "3 Months"),
     MembershipPlan("yearly", "YEARLY", 11999, "1 Year"),
     MembershipPlan("lifetime", "LIFETIME", 24999, "Lifetime")
