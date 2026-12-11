@@ -3429,11 +3429,18 @@ private fun TrendPressurePanel(
                         trackColor = Color(0xFF263548)
                     )
                     Text(
-                        "BUY + SELL = ${(report.buyingPercent + report.sellingPercent).roundToInt()}% • ${report.dominantSide}",
+                        "BUY + SELL = ${(liveOverallPressure.first + liveOverallPressure.second).roundToInt()}% • " +
+                            (if (liveOverallPressure.first > liveOverallPressure.second) "BUYERS"
+                            else if (liveOverallPressure.second > liveOverallPressure.first) "SELLERS" else "BALANCED"),
                         color = Color.White,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("Overall strength: ${report.buyingSignal} BUY / ${report.sellingSignal} SELL", color = muted, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Live strength: ${classifyPressure(liveOverallPressure.first).displayName()} BUY / " +
+                            "${classifyPressure(liveOverallPressure.second).displayName()} SELL",
+                        color = muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
 
