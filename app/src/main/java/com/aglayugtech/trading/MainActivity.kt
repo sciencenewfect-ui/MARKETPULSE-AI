@@ -3203,8 +3203,7 @@ private fun TrendPressurePanel(
     val muted = Color(0xFF9FB0C8)
     val panel = Color(0xFF111827)
 
-    // Count candles strictly from the currently confirmed trend-origin candle.
-    // Only closed candles are included so a changing live candle cannot distort counts.
+    // Closed-candle counts remain confirmed historical counts.
     val activeTrendCandles = remember(report.trendStartTime, candles) {
         activeClosedCandlesFromOrigin(candles, report.trendStartTime)
     }
@@ -3212,6 +3211,41 @@ private fun TrendPressurePanel(
     val greenCandles = activeTrendCandles.count { it.close > it.open }
     val redCandles = activeTrendCandles.count { it.close < it.open }
     val dojiCandles = activeTrendCandles.count { it.close == it.open }
+
+    // Pressure display includes the currently forming candle as well as all
+    // closed candles from the active trend origin. Binance kline updates refresh
+    // its OHLC values while the candle is live, so these cards update intrabar.
+    val liveTrendCandles = remember(report.trendStartTime, candles) {
+        if (report.trendStartTime == null) emptyList()
+        else candles.filter { it.time >= report.trendStartTime }
+            .distinctBy { it.time }
+            .sortedBy { it.time }
+    }
+    fun pressureFor(group: List<Candle>): Pair<Double, Double> {
+        var buy = 0.0
+        var sell = 0.0
+        var count = 0
+        group.forEach { candle ->
+            val range = (candle.high - candle.low).coerceAtLeast(0.0)
+            if (range <= 0.0 || candle.close == candle.open) return@forEach
+            val body = abs(candle.close - candle.open)
+            val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
+            val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
+            val green = candle.close > candle.open
+            val buyers = if (green) body + lowerWick else lowerWick
+            val sellers = if (green) upperWick else body + upperWick
+            buy += buyers / range * 100.0
+            sell += sellers / range * 100.0
+            count++
+        }
+        return if (count == 0) 0.0 to 0.0 else (buy / count) to (sell / count)
+    }
+    val liveGreenCandles = liveTrendCandles.filter { it.close > it.open }
+    val liveRedCandles = liveTrendCandles.filter { it.close < it.open }
+    val liveGreenPressure = pressureFor(liveGreenCandles)
+    val liveRedPressure = pressureFor(liveRedCandles)
+    val liveOverallPressure = pressureFor(liveTrendCandles.filter { it.close != it.open })
+    val liveCandleInProgress = liveTrendCandles.lastOrNull()?.takeIf { !it.isClosed }
 
     val tradeSetup = remember(report, candles) {
         MarketPulseTradeSetupEngine.evaluate(candles, report)
@@ -3322,6 +3356,7 @@ private fun TrendPressurePanel(
             fun PressurePair(title: String, buying: Double, selling: Double, titleColor: Color) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = panel),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, titleColor.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -3355,28 +3390,40 @@ private fun TrendPressurePanel(
                 }
             }
 
-            PressurePair("GREEN CANDLES • BUY / SELL", report.greenBuyingPercent, report.greenSellingPercent, accent)
-            PressurePair("RED CANDLES • BUY / SELL", report.redBuyingPercent, report.redSellingPercent, Color(0xFFFF7185))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("LIVE CANDLE PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (liveCandleInProgress != null) "● LIVE" else "● CLOSED",
+                    color = if (liveCandleInProgress != null) accent else muted,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            PressurePair("GREEN CANDLES • BUY / SELL", liveGreenPressure.first, liveGreenPressure.second, accent)
+            PressurePair("RED CANDLES • BUY / SELL", liveRedPressure.first, liveRedPressure.second, Color(0xFFFF7185))
 
             Text("OVERALL PRESSURE • GREEN + RED", color = accent, style = MaterialTheme.typography.titleSmall)
-            Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = panel),
+                border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Total Buying Pressure", color = accent)
-                        Text(pct(report.buyingPercent), color = Color.White)
+                        Text(pct(liveOverallPressure.first), color = Color.White)
                     }
                     LinearProgressIndicator(
-                        progress = { (report.buyingPercent / 100.0).toFloat().coerceIn(0f, 1f) },
+                        progress = { (liveOverallPressure.first / 100.0).toFloat().coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                         color = accent,
                         trackColor = Color(0xFF263548)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Total Selling Pressure", color = Color(0xFFFF7185))
-                        Text(pct(report.sellingPercent), color = Color.White)
+                        Text(pct(liveOverallPressure.second), color = Color.White)
                     }
                     LinearProgressIndicator(
-                        progress = { (report.sellingPercent / 100.0).toFloat().coerceIn(0f, 1f) },
+                        progress = { (liveOverallPressure.second / 100.0).toFloat().coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                         color = Color(0xFFFF7185),
                         trackColor = Color(0xFF263548)
