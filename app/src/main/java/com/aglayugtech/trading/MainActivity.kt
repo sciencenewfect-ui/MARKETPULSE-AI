@@ -2310,22 +2310,39 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
     val buyScore = ((50.0 + normalizedNet * 50.0).roundToInt()).coerceIn(0, 100)
     val sellScore = 100 - buyScore
     val directionalEdge = kotlin.math.abs(buyScore - sellScore)
+    // Signal strength alone never authorizes an entry. Require directional
+    // agreement from trend, pressure, momentum, volume and confirmed structure.
     val rawSignal = when {
-        closed.size < 10 || availableCount < 5 -> "WAIT"
-        directionalEdge < 20 -> "WAIT"
-        buyScore > sellScore -> "BUY"
-        sellScore > buyScore -> "SELL"
+        closed.size < 20 || availableCount < 6 -> "WAIT"
+        directionalEdge < 30 -> "WAIT"
+        buyScore >= 65 -> "BUY"
+        sellScore >= 65 -> "SELL"
         else -> "WAIT"
     }
+    val higherTimeframeRequired = higherTimeframeName != null
     val higherTimeframeConflict = higherTimeframeReport != null &&
         ((rawSignal == "BUY" && higherTrendScore < 0.0) ||
             (rawSignal == "SELL" && higherTrendScore > 0.0))
-    val finalSignal = if (higherTimeframeConflict) "WAIT" else rawSignal
+    val higherTimeframeUnconfirmed = higherTimeframeRequired && higherTimeframeReport == null
     val entryPrice = latest?.close
-    val stopLoss = when (finalSignal) {
+    val stopLoss = when (rawSignal) {
         "BUY" -> support?.takeIf { entryPrice != null && it < entryPrice }
         "SELL" -> resistance?.takeIf { entryPrice != null && it > entryPrice }
         else -> null
+    }
+    val directionChecksPass = when (rawSignal) {
+        "BUY" -> trendScore > 0.0 && pressureScore >= 0.10 &&
+            momentumScore > 0.0 && volumeDirection > 0.0 && structureScore > 0.0
+        "SELL" -> trendScore < 0.0 && pressureScore <= -0.10 &&
+            momentumScore < 0.0 && volumeDirection < 0.0 && structureScore < 0.0
+        else -> false
+    }
+    val finalSignal = when {
+        rawSignal == "WAIT" -> "WAIT"
+        higherTimeframeConflict || higherTimeframeUnconfirmed -> "WAIT"
+        !directionChecksPass -> "WAIT"
+        stopLoss == null -> "WAIT"
+        else -> rawSignal
     }
     val riskDistance = if (entryPrice != null && stopLoss != null) abs(entryPrice - stopLoss) else null
     val target1 = if (riskDistance != null && entryPrice != null) {
@@ -2386,8 +2403,11 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
                         Box(Modifier.weight(buyScore.coerceAtLeast(1).toFloat()).fillMaxHeight().background(Color(0xFF20C997)))
                         Box(Modifier.weight(sellScore.coerceAtLeast(1).toFloat()).fillMaxHeight().background(Color(0xFFFF6677)))
                     }
-                    Text("BUY + SELL = 100% • Normalized directional strength, not win probability.", style = MaterialTheme.typography.bodySmall)
-                    Text("Signal: $rawSignal • Final: $finalSignal • Factors available: $availableCount/8", style = MaterialTheme.typography.bodySmall, color = signalColor)
+                    Text("BUY + SELL = 100% • Directional strength score, not win probability.", style = MaterialTheme.typography.bodySmall)
+                    Text("Raw: $rawSignal • Final: $finalSignal • Factors available: $availableCount/8", style = MaterialTheme.typography.bodySmall, color = signalColor)
+                    if (finalSignal == "WAIT") {
+                        Text("No entry: wait for strong score and full factor confirmation.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFC16B))
+                    }
                     Text("BUY / SELL execution is not automatic. WAIT means confirmation or data is insufficient.")
                     Text("Price: ${price?.let { String.format(Locale.US, "%,.2f USDT", it) } ?: "—"}  •  $feedStatus", style = MaterialTheme.typography.bodySmall)
                 }
@@ -2406,7 +2426,15 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             FactorRow("Entry", if (finalSignal != "WAIT" && stopLoss != null) entryPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—" else "WAIT", "Only when confirmed structure provides a valid stop")
             FactorRow("Stop Loss", stopLoss?.let { String.format(Locale.US, "%.2f", it) } ?: "—", "BUY below confirmed Support • SELL above confirmed Resistance")
             FactorRow("Targets", if (target1 != null && target2 != null && target3 != null) listOf(target1, target2, target3).joinToString(" / ") { String.format(Locale.US, "%.2f", it) } else "—", "T1 = 1R • T2 = 2R • T3 = 3R")
-            FactorRow("Higher-timeframe filter", if (higherTimeframeConflict) "CONFLICT • WAIT" else "PASS / NOT AVAILABLE", "Opposite higher-timeframe direction blocks entry")
+            FactorRow("Trade confirmation gate", when {
+                rawSignal == "WAIT" -> "WEAK / INSUFFICIENT • WAIT"
+                higherTimeframeConflict -> "HIGHER TIMEFRAME CONFLICT • WAIT"
+                higherTimeframeUnconfirmed -> "HIGHER TIMEFRAME NOT CONFIRMED • WAIT"
+                !directionChecksPass -> "FACTORS NOT ALIGNED • WAIT"
+                stopLoss == null -> "CONFIRMED STOP NOT AVAILABLE • WAIT"
+                else -> "ALL CHECKS PASSED"
+            }, "Trend + pressure + momentum + relative volume + confirmed S/R + higher timeframe")
+            FactorRow("Higher-timeframe filter", higherTimeframeReport?.trend ?: if (higherTimeframeRequired) "NOT CONFIRMED" else "NOT REQUIRED", "Opposite or unavailable higher timeframe blocks entry when a higher timeframe exists")
             HorizontalDivider()
             Text("EXTERNAL DATA — NOT CONNECTED", style = MaterialTheme.typography.titleMedium, color = Color(0xFFFFC16B))
             FactorRow("Aggressive buy/sell (trade delta)", "DATA UNAVAILABLE", "Aggressor-side trade feed required")
