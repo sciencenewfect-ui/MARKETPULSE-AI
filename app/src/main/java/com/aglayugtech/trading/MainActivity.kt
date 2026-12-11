@@ -2233,12 +2233,16 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
     val availableCount = listOf(true, true, momentum != null, volumeRatio != null).count { it }
     val net = (trendScore * 0.30 + pressureScore * 0.35 +
         momentumScore * 0.20 + volumeDirection * 0.15)
-    val confidence = (kotlin.math.abs(net) * 100.0).toInt().coerceIn(0, 100)
+    // Complementary directional scores: BUY + SELL always equals 100%.
+    // These are model scores, not measured win probabilities.
+    val buyScore = ((50.0 + net * 50.0).toInt()).coerceIn(0, 100)
+    val sellScore = 100 - buyScore
+    val directionalEdge = kotlin.math.abs(buyScore - sellScore)
     val finalSignal = when {
         closed.size < 10 || availableCount < 3 -> "WAIT"
-        confidence < 15 -> "WAIT"
-        net > 0 -> "BUY"
-        net < 0 -> "SELL"
+        directionalEdge < 15 -> "WAIT"
+        buyScore > sellScore -> "BUY"
+        sellScore > buyScore -> "SELL"
         else -> "WAIT"
     }
     val signalColor = when (finalSignal) {
@@ -2282,7 +2286,15 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("FINAL CONSOLIDATED SIGNAL", color = Color(0xFF9AAAC2))
                     Text(finalSignal, style = MaterialTheme.typography.headlineLarge, color = signalColor)
-                    Text("Signal Confidence Score: $confidence%", color = signalColor)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("BUY: $buyScore%", color = Color(0xFF20C997), style = MaterialTheme.typography.titleMedium)
+                        Text("SELL: $sellScore%", color = Color(0xFFFF6677), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Row(Modifier.fillMaxWidth().height(10.dp)) {
+                        Box(Modifier.weight(buyScore.coerceAtLeast(1).toFloat()).fillMaxHeight().background(Color(0xFF20C997)))
+                        Box(Modifier.weight(sellScore.coerceAtLeast(1).toFloat()).fillMaxHeight().background(Color(0xFFFF6677)))
+                    }
+                    Text("BUY + SELL = 100% • Directional analysis scores, not win probabilities.", style = MaterialTheme.typography.bodySmall)
                     Text("BUY / SELL execution is not automatic. WAIT means confirmation or data is insufficient.")
                     Text("Price: ${price?.let { String.format(Locale.US, "%,.2f USDT", it) } ?: "—"}  •  $feedStatus", style = MaterialTheme.typography.bodySmall)
                 }
@@ -2300,7 +2312,7 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             FactorRow("Liquidations / short covering", "DATA UNAVAILABLE", "Liquidation and position data required")
             FactorRow("News / macro events / hedging", "DATA UNAVAILABLE", "Verified news and derivatives feeds required")
             Text(
-                "Scoring note: current score is a directional analysis score from available candle-based factors, not a statistically proven win probability. Unavailable external factors are excluded, never estimated. This page does not change existing trend, support/resistance, or trading-engine rules.",
+                "Scoring note: BUY and SELL scores are complementary directional analysis scores from available candle-based factors, not statistically proven win probabilities. Unavailable external factors are excluded, never estimated. This page does not change existing trend, support/resistance, or trading-engine rules.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFF9AAAC2)
             )
