@@ -2252,9 +2252,16 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             primary = Color(0xFF55D6BE),
             background = Color(0xFF0B1220),
             surface = Color(0xFF111C2E),
-            onSurface = Color(0xFFE8EEF8)
+            onBackground = Color(0xFFE8EEF8),
+            onSurface = Color(0xFFE8EEF8),
+            onPrimary = Color(0xFF0B1220)
         )
     ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFF0B1220),
+            contentColor = Color(0xFFE8EEF8)
+        ) {
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -2297,6 +2304,7 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFF9AAAC2)
             )
+        }
         }
     }
 }
