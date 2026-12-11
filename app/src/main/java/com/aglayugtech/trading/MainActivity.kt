@@ -2174,6 +2174,8 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
     var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
     val pageCandleCache = remember { mutableStateMapOf<String, List<Candle>>() }
     var feedStatus by remember { mutableStateOf("Connecting…") }
+    var higherTimeframeReport by remember { mutableStateOf<Step12Analysis?>(null) }
+    var higherTimeframeName by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(symbol, timeframe) {
         val feedKey = "$symbol|$timeframe"
@@ -2194,6 +2196,13 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
     LaunchedEffect(symbol, timeframe) {
         val feedKey = "$symbol|$timeframe"
         candles = pageCandleCache[feedKey].orEmpty()
+        higherTimeframeReport = null
+        higherTimeframeName = when (timeframe) {
+            "1m" -> "5m"
+            "5m" -> "15m"
+            "15m" -> "1h"
+            else -> null
+        }
         runCatching { feed.candles(symbol, timeframe) }
             .onSuccess { history ->
                 val merged = mergeCandleLists(history, pageCandleCache[feedKey].orEmpty())
@@ -2201,6 +2210,16 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
                 candles = merged
             }
             .onFailure { feedStatus = "History unavailable: ${it.message ?: "error"}" }
+        val higherTf = higherTimeframeName
+        if (higherTf != null) {
+            runCatching { feed.candles(symbol, higherTf) }
+                .onSuccess { history ->
+                    val higherClosed = history.filter { it.isClosed }
+                    if (higherClosed.size >= 10) {
+                        higherTimeframeReport = MarketPulseStep12Engine.analyze(higherClosed)
+                    }
+                }
+        }
     }
 
     val closed = candles.filter { it.isClosed }
@@ -2216,36 +2235,108 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
         if (first > 0.0) ((last - first) / first) * 100.0 else null
     } else null
 
+    // Eight-factor directional model. Locked trend/S-R engines are read-only here.
     val trendScore = when {
-        report.trend.contains("UP", ignoreCase = true) -> 1.0
-        report.trend.contains("DOWN", ignoreCase = true) -> -1.0
+        report.trend == "UPTREND" -> 1.0
+        report.trend == "DOWNTREND" -> -1.0
         else -> 0.0
     }
     val pressureScore = ((report.buyingPercent - report.sellingPercent) / 100.0)
         .coerceIn(-1.0, 1.0)
     val momentumScore = ((momentum ?: 0.0) / 1.0).coerceIn(-1.0, 1.0)
     val volumeDirection = when {
-        volumeRatio == null || volumeRatio < 1.15 -> 0.0
-        latest == null -> 0.0
-        latest.close > latest.open -> 0.5
-        latest.close < latest.open -> -0.5
+        volumeRatio == null || volumeRatio < 1.15 || latest == null -> 0.0
+        latest.close > latest.open -> 1.0
+        latest.close < latest.open -> -1.0
         else -> 0.0
     }
-    val availableCount = listOf(true, true, momentum != null, volumeRatio != null).count { it }
-    val net = (trendScore * 0.30 + pressureScore * 0.35 +
-        momentumScore * 0.20 + volumeDirection * 0.15)
-    // Complementary directional scores: BUY + SELL always equals 100%.
-    // These are model scores, not measured win probabilities.
-    val buyScore = ((50.0 + net * 50.0).toInt()).coerceIn(0, 100)
+    val support = report.confirmedSupportForStructure
+    val resistance = report.confirmedResistanceForStructure
+    val structureScore = when {
+        report.trend == "UPTREND" && support != null && latest != null && latest.close > support -> 1.0
+        report.trend == "DOWNTREND" && resistance != null && latest != null && latest.close < resistance -> -1.0
+        else -> 0.0
+    }
+    val higherTrendScore = when (higherTimeframeReport?.trend) {
+        "UPTREND" -> 1.0
+        "DOWNTREND" -> -1.0
+        else -> 0.0
+    }
+    val alignmentScore = when {
+        higherTimeframeReport == null -> 0.0
+        trendScore != 0.0 && higherTrendScore == trendScore -> trendScore
+        trendScore != 0.0 && higherTrendScore == -trendScore -> -trendScore
+        else -> 0.0
+    }
+    val sweepWindow = closed.dropLast(1).takeLast(10)
+    val priorHigh = sweepWindow.maxOfOrNull { it.high }
+    val priorLow = sweepWindow.minOfOrNull { it.low }
+    val liquiditySweep = when {
+        latest != null && priorLow != null && latest.low < priorLow && latest.close > priorLow -> 1.0
+        latest != null && priorHigh != null && latest.high > priorHigh && latest.close < priorHigh -> -1.0
+        else -> 0.0
+    }
+    val atrValues = closed.zipWithNext().takeLast(14).map { (previous, current) ->
+        max(current.high - current.low, max(abs(current.high - previous.close), abs(current.low - previous.close)))
+    }
+    val atr = atrValues.average().takeIf { it.isFinite() && it > 0.0 }
+    val atrPercent = if (atr != null && latest != null && latest.close > 0.0) atr / latest.close * 100.0 else null
+    // ATR measures tradability/volatility, not BUY or SELL direction.
+    val volatilityScore = if (atrPercent != null && atrPercent >= 0.05) 0.0 else 0.0
+
+    val weightedNet = trendScore * 0.20 +
+        pressureScore * 0.25 +
+        momentumScore * 0.15 +
+        volumeDirection * 0.10 +
+        structureScore * 0.15 +
+        alignmentScore * 0.05 +
+        liquiditySweep * 0.05 +
+        volatilityScore * 0.05
+    val availableCount = listOf(
+        closed.size >= 10, closed.size >= 10, momentum != null, volumeRatio != null,
+        support != null || resistance != null, higherTimeframeReport != null,
+        sweepWindow.size >= 10, atrPercent != null
+    ).count { it }
+    // The displayed score is normalized to the weights of factors with real data.
+    val availableWeight = (if (closed.size >= 10) 0.20 else 0.0) +
+        (if (closed.size >= 10) 0.25 else 0.0) +
+        (if (momentum != null) 0.15 else 0.0) +
+        (if (volumeRatio != null) 0.10 else 0.0) +
+        (if (support != null || resistance != null) 0.15 else 0.0) +
+        (if (higherTimeframeReport != null) 0.05 else 0.0) +
+        (if (sweepWindow.size >= 10) 0.05 else 0.0) +
+        (if (atrPercent != null) 0.05 else 0.0)
+    val normalizedNet = if (availableWeight > 0.0) (weightedNet / availableWeight).coerceIn(-1.0, 1.0) else 0.0
+    val buyScore = ((50.0 + normalizedNet * 50.0).roundToInt()).coerceIn(0, 100)
     val sellScore = 100 - buyScore
     val directionalEdge = kotlin.math.abs(buyScore - sellScore)
-    val finalSignal = when {
-        closed.size < 10 || availableCount < 3 -> "WAIT"
-        directionalEdge < 15 -> "WAIT"
+    val rawSignal = when {
+        closed.size < 10 || availableCount < 5 -> "WAIT"
+        directionalEdge < 20 -> "WAIT"
         buyScore > sellScore -> "BUY"
         sellScore > buyScore -> "SELL"
         else -> "WAIT"
     }
+    val higherTimeframeConflict = higherTimeframeReport != null &&
+        ((rawSignal == "BUY" && higherTrendScore < 0.0) ||
+            (rawSignal == "SELL" && higherTrendScore > 0.0))
+    val finalSignal = if (higherTimeframeConflict) "WAIT" else rawSignal
+    val entryPrice = latest?.close
+    val stopLoss = when (finalSignal) {
+        "BUY" -> support?.takeIf { entryPrice != null && it < entryPrice }
+        "SELL" -> resistance?.takeIf { entryPrice != null && it > entryPrice }
+        else -> null
+    }
+    val riskDistance = if (entryPrice != null && stopLoss != null) abs(entryPrice - stopLoss) else null
+    val target1 = if (riskDistance != null && entryPrice != null) {
+        if (finalSignal == "BUY") entryPrice + riskDistance else entryPrice - riskDistance
+    } else null
+    val target2 = if (riskDistance != null && entryPrice != null) {
+        if (finalSignal == "BUY") entryPrice + riskDistance * 2 else entryPrice - riskDistance * 2
+    } else null
+    val target3 = if (riskDistance != null && entryPrice != null) {
+        if (finalSignal == "BUY") entryPrice + riskDistance * 3 else entryPrice - riskDistance * 3
+    } else null
     val signalColor = when (finalSignal) {
         "BUY" -> Color(0xFF20C997)
         "SELL" -> Color(0xFFFF6677)
@@ -2295,7 +2386,8 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
                         Box(Modifier.weight(buyScore.coerceAtLeast(1).toFloat()).fillMaxHeight().background(Color(0xFF20C997)))
                         Box(Modifier.weight(sellScore.coerceAtLeast(1).toFloat()).fillMaxHeight().background(Color(0xFFFF6677)))
                     }
-                    Text("BUY + SELL = 100% • Directional analysis scores, not win probabilities.", style = MaterialTheme.typography.bodySmall)
+                    Text("BUY + SELL = 100% • Normalized directional strength, not win probability.", style = MaterialTheme.typography.bodySmall)
+                    Text("Signal: $rawSignal • Final: $finalSignal • Factors available: $availableCount/8", style = MaterialTheme.typography.bodySmall, color = signalColor)
                     Text("BUY / SELL execution is not automatic. WAIT means confirmation or data is insufficient.")
                     Text("Price: ${price?.let { String.format(Locale.US, "%,.2f USDT", it) } ?: "—"}  •  $feedStatus", style = MaterialTheme.typography.bodySmall)
                 }
@@ -2305,6 +2397,16 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             FactorRow("Candle buying pressure", "${report.buyingPercent.toInt()}%", "Selling: ${report.sellingPercent.toInt()}%")
             FactorRow("Recent price momentum", momentum?.let { String.format(Locale.US, "%.3f%%", it) } ?: "DATA UNAVAILABLE", "Last 6 closed candles")
             FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
+            FactorRow("Support / Resistance structure", report.trend, "Confirmed Support: ${support?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} • Resistance: ${resistance?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
+            FactorRow("Multi-timeframe alignment", higherTimeframeReport?.trend ?: "DATA UNAVAILABLE", higherTimeframeName?.let { "Higher timeframe: $it" } ?: "No higher timeframe filter")
+            FactorRow("Liquidity sweep", when (liquiditySweep) { 1.0 -> "BUY-SIDE REVERSAL" ; -1.0 -> "SELL-SIDE REVERSAL"; else -> "NO CONFIRMED SWEEP" }, "Last closed candle vs previous 10-candle high/low")
+            FactorRow("Volatility / ATR", atrPercent?.let { String.format(Locale.US, "%.3f%% ATR", it) } ?: "DATA UNAVAILABLE", "14-period average true range • tradeability filter")
+            HorizontalDivider()
+            Text("TRADE PLAN", style = MaterialTheme.typography.titleMedium, color = Color(0xFF55D6BE))
+            FactorRow("Entry", if (finalSignal != "WAIT" && stopLoss != null) entryPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—" else "WAIT", "Only when confirmed structure provides a valid stop")
+            FactorRow("Stop Loss", stopLoss?.let { String.format(Locale.US, "%.2f", it) } ?: "—", "BUY below confirmed Support • SELL above confirmed Resistance")
+            FactorRow("Targets", if (target1 != null && target2 != null && target3 != null) listOf(target1, target2, target3).joinToString(" / ") { String.format(Locale.US, "%.2f", it) } else "—", "T1 = 1R • T2 = 2R • T3 = 3R")
+            FactorRow("Higher-timeframe filter", if (higherTimeframeConflict) "CONFLICT • WAIT" else "PASS / NOT AVAILABLE", "Opposite higher-timeframe direction blocks entry")
             HorizontalDivider()
             Text("EXTERNAL DATA — NOT CONNECTED", style = MaterialTheme.typography.titleMedium, color = Color(0xFFFFC16B))
             FactorRow("Aggressive buy/sell (trade delta)", "DATA UNAVAILABLE", "Aggressor-side trade feed required")
@@ -2313,7 +2415,7 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             FactorRow("Liquidations / short covering", "DATA UNAVAILABLE", "Liquidation and position data required")
             FactorRow("News / macro events / hedging", "DATA UNAVAILABLE", "Verified news and derivatives feeds required")
             Text(
-                "Scoring note: BUY and SELL scores are complementary directional analysis scores from available candle-based factors, not statistically proven win probabilities. Unavailable external factors are excluded, never estimated. This page does not change existing trend, support/resistance, or trading-engine rules.",
+                "Scoring note: Eight weighted factors are used: Trend 20%, Pressure 25%, Momentum 15%, Relative Volume 10%, S/R Structure 15%, Multi-Timeframe 5%, Liquidity Sweep 5%, ATR 5%. Scores are normalized over available data and are not win probabilities. ATR is a volatility filter, not a directional predictor. Missing external data is never invented. Existing trend/S-R engines are unchanged.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFF9AAAC2)
             )
