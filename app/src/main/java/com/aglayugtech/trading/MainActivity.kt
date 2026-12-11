@@ -2448,7 +2448,7 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             }
             Text("AVAILABLE MARKET FACTORS", style = MaterialTheme.typography.titleMedium)
             FactorRow("Market trend", report.trend, if (trendScore > 0) "BUY bias" else if (trendScore < 0) "SELL bias" else "Neutral / unclear")
-            FactorRow("Candle buying pressure", "${report.buyingPercent.toInt()}%", "Selling: ${report.sellingPercent.toInt()}%")
+            FactorRow("Candle buying pressure", String.format(Locale.US, "%.1f%%", report.buyingPercent), String.format(Locale.US, "Selling: %.1f%%", report.sellingPercent))
             FactorRow("Recent price momentum", momentum?.let { String.format(Locale.US, "%.3f%%", it) } ?: "DATA UNAVAILABLE", "Last 6 closed candles")
             FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
             FactorRow("Support / Resistance structure", report.trend, "Confirmed Support: ${support?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} • Resistance: ${resistance?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
