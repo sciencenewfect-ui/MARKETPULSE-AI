@@ -687,15 +687,22 @@ object MarketPulseStep12Engine {
             else -> "WAITING: lower Resistance + Support break for DOWN, or higher Support + Resistance break for UP"
         }
 
-        // Pressure remains a candle-only calculation and is unchanged.
-        val pressureCandles = candles.filter { it.isClosed }
-        val pressure = calculatePressureAverages(pressureCandles)
-        val greenPressure = calculatePressureAverages(
-            pressureCandles.filter { it.close > it.open }
-        )
-        val redPressure = calculatePressureAverages(
-            pressureCandles.filter { it.close < it.open }
-        )
+        // Pressure is calculated only from fully closed candles in the active
+        // confirmed trend, beginning at that trend's actual origin candle.
+        // The overall GREEN + RED result is weighted by the number of candles
+        // in each colour group; it is not the simple average of the two group
+        // percentages. Doji candles are excluded from this colour-pressure panel.
+        val activeTrendPressureCandles =
+            activeClosedCandlesFromOrigin(candles, trendStartTime)
+                .filter { it.close != it.open }
+        val greenCandlesForPressure =
+            activeTrendPressureCandles.filter { it.close > it.open }
+        val redCandlesForPressure =
+            activeTrendPressureCandles.filter { it.close < it.open }
+
+        val greenPressure = calculatePressureAverages(greenCandlesForPressure)
+        val redPressure = calculatePressureAverages(redCandlesForPressure)
+        val pressure = calculatePressureAverages(activeTrendPressureCandles)
         val dominant = when {
             pressure.first > pressure.second -> "BUYERS"
             pressure.second > pressure.first -> "SELLERS"
