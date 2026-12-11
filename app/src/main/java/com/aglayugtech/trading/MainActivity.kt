@@ -2325,17 +2325,51 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             (rawSignal == "SELL" && higherTrendScore > 0.0))
     val higherTimeframeUnconfirmed = higherTimeframeRequired && higherTimeframeReport == null
     val entryPrice = latest?.close
-    val stopLoss = when (rawSignal) {
-        "BUY" -> support?.takeIf { entryPrice != null && it < entryPrice }
-        "SELL" -> resistance?.takeIf { entryPrice != null && it > entryPrice }
-        else -> null
-    }
-    val directionChecksPass = when (rawSignal) {
+
+    // Reversal confirmation is delegated to the existing, separate trade-setup
+    // engine. It requires a closed multi-candle reversal pattern, a confirmed
+    // S/R breakout or breakdown, eligible prior-trend pressure, and above-baseline
+    // pattern volume. The locked Trend and S/R engines remain read-only here.
+    val reversalSetup = MarketPulseTradeSetupEngine.evaluate(closed, report)
+    val reversalBuyConfirmed = reversalSetup.signal == "BUY SETUP"
+    val reversalSellConfirmed = reversalSetup.signal == "SELL SETUP"
+
+    // Continuation trades use the current trend's matching pressure.
+    val continuationChecksPass = when (rawSignal) {
         "BUY" -> trendScore > 0.0 && pressureScore >= 0.10 &&
             momentumScore > 0.0 && volumeDirection > 0.0 && structureScore > 0.0
         "SELL" -> trendScore < 0.0 && pressureScore <= -0.10 &&
             momentumScore < 0.0 && volumeDirection < 0.0 && structureScore < 0.0
         else -> false
+    }
+
+    // Reversal trades may oppose the still-active prior trend only when the
+    // dedicated engine confirms the opposite closed-candle S/R break. The
+    // existing reversal engine independently blocks strong prior pressure.
+    // Momentum and relative volume must confirm the reversal direction too.
+    val reversalChecksPass = when (rawSignal) {
+        "BUY" -> reversalBuyConfirmed && trendScore < 0.0 &&
+            momentumScore > 0.0 && volumeDirection > 0.0 &&
+            resistance != null && entryPrice != null && entryPrice > resistance
+        "SELL" -> reversalSellConfirmed && trendScore > 0.0 &&
+            momentumScore < 0.0 && volumeDirection < 0.0 &&
+            support != null && entryPrice != null && entryPrice < support
+        else -> false
+    }
+    val directionChecksPass = continuationChecksPass || reversalChecksPass
+
+    // For a breakout reversal, the broken confirmed S/R level becomes the
+    // protective stop; continuation entries keep using the trend-side level.
+    val stopLoss = when {
+        rawSignal == "BUY" && reversalBuyConfirmed ->
+            resistance?.takeIf { entryPrice != null && it < entryPrice }
+        rawSignal == "SELL" && reversalSellConfirmed ->
+            support?.takeIf { entryPrice != null && it > entryPrice }
+        rawSignal == "BUY" ->
+            support?.takeIf { entryPrice != null && it < entryPrice }
+        rawSignal == "SELL" ->
+            resistance?.takeIf { entryPrice != null && it > entryPrice }
+        else -> null
     }
     val finalSignal = when {
         rawSignal == "WAIT" -> "WAIT"
@@ -2426,14 +2460,21 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             FactorRow("Entry", if (finalSignal != "WAIT" && stopLoss != null) entryPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—" else "WAIT", "Only when confirmed structure provides a valid stop")
             FactorRow("Stop Loss", stopLoss?.let { String.format(Locale.US, "%.2f", it) } ?: "—", "BUY below confirmed Support • SELL above confirmed Resistance")
             FactorRow("Targets", if (target1 != null && target2 != null && target3 != null) listOf(target1, target2, target3).joinToString(" / ") { String.format(Locale.US, "%.2f", it) } else "—", "T1 = 1R • T2 = 2R • T3 = 3R")
+            FactorRow("Entry mode", when {
+                finalSignal == "WAIT" -> "WAIT"
+                reversalChecksPass -> "REVERSAL ENTRY"
+                continuationChecksPass -> "TREND CONTINUATION"
+                else -> "WAIT"
+            }, "Continuation follows trend pressure; reversal requires confirmed S/R break + eligible prior pressure")
+            FactorRow("Reversal setup", reversalSetup.signal, reversalSetup.reason)
             FactorRow("Trade confirmation gate", when {
                 rawSignal == "WAIT" -> "WEAK / INSUFFICIENT • WAIT"
                 higherTimeframeConflict -> "HIGHER TIMEFRAME CONFLICT • WAIT"
                 higherTimeframeUnconfirmed -> "HIGHER TIMEFRAME NOT CONFIRMED • WAIT"
-                !directionChecksPass -> "FACTORS NOT ALIGNED • WAIT"
+                !directionChecksPass -> "FACTORS NOT ALIGNED / REVERSAL NOT CONFIRMED • WAIT"
                 stopLoss == null -> "CONFIRMED STOP NOT AVAILABLE • WAIT"
                 else -> "ALL CHECKS PASSED"
-            }, "Trend + pressure + momentum + relative volume + confirmed S/R + higher timeframe")
+            }, "65%+ score + trend/pressure mode + momentum + relative volume + confirmed S/R + higher timeframe")
             FactorRow("Higher-timeframe filter", higherTimeframeReport?.trend ?: if (higherTimeframeRequired) "NOT CONFIRMED" else "NOT REQUIRED", "Opposite or unavailable higher timeframe blocks entry when a higher timeframe exists")
             HorizontalDivider()
             Text("EXTERNAL DATA — NOT CONNECTED", style = MaterialTheme.typography.titleMedium, color = Color(0xFFFFC16B))
@@ -2443,7 +2484,7 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             FactorRow("Liquidations / short covering", "DATA UNAVAILABLE", "Liquidation and position data required")
             FactorRow("News / macro events / hedging", "DATA UNAVAILABLE", "Verified news and derivatives feeds required")
             Text(
-                "Scoring note: Eight weighted factors are used: Trend 20%, Pressure 25%, Momentum 15%, Relative Volume 10%, S/R Structure 15%, Multi-Timeframe 5%, Liquidity Sweep 5%, ATR 5%. Scores are normalized over available data and are not win probabilities. ATR is a volatility filter, not a directional predictor. Missing external data is never invented. Existing trend/S-R engines are unchanged.",
+                "Scoring note: Eight weighted factors are used: Trend 20%, Pressure 25%, Momentum 15%, Relative Volume 10%, S/R Structure 15%, Multi-Timeframe 5%, Liquidity Sweep 5%, ATR 5%. Scores are normalized over available data and are not win probabilities. ATR is a volatility filter, not a directional predictor. Reversal entries additionally require the existing closed-candle reversal setup, confirmed S/R breakout/breakdown, eligible prior-trend pressure, pattern volume confirmation, directional momentum/relative volume, higher-timeframe agreement, and a valid stop at the broken confirmed level. Missing external data is never invented. Existing trend/S-R engines are unchanged.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFF9AAAC2)
             )
