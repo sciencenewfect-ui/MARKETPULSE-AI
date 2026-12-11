@@ -592,7 +592,7 @@ object MarketPulseTriangleEngine {
 
 object MarketPulseStep12Engine {
     private const val LEFT_BARS = 1
-    private const val RIGHT_BARS = 1
+    private const val RIGHT_BARS = 0
 
     fun detectDescendingTriangle(candles: List<Candle>): DescendingTriangleResult =
         MarketPulseTriangleEngine.detect(candles, confirmedRawSwings(candles))
@@ -625,10 +625,10 @@ object MarketPulseStep12Engine {
         val confirmedTrendEvents = mutableListOf<ConfirmedTrendEvent>()
 
         // NEW DOWNTREND RULE:
-        // R1 = first confirmed Resistance. R2 = the next confirmed Resistance
-        // and it must be lower than R1. The Support between R1 and R2 is the
-        // prior Support reference. A fully closed candle must close below it
-        // AFTER R2. Signal confirmation is at that candle, but origin is R1 HIGH.
+        // R1 = first confirmed Resistance; R2 = the next lower confirmed Resistance.
+        // The Support between them is the prior Support reference. A fully closed
+        // candle must close below it AFTER R2. Once confirmed, the new downtrend
+        // starts at R2 HIGH (the reversal-confirming lower high).
         for (i in 0 until (highs.size - 1).coerceAtLeast(0)) {
             val r1 = highs[i]
             val r2 = highs[i + 1]
@@ -646,14 +646,14 @@ object MarketPulseStep12Engine {
                 direction = "DOWNTREND",
                 confirmationIndex = confirmation.index,
                 brokenLevel = priorSupport.price,
-                originPivot = r1            )
+                originPivot = r2            )
         }
 
         // NEW UPTREND RULE — exact inverse:
         // S1 = first confirmed Support. S2 = the next confirmed Support
         // and it must be higher than S1. The Resistance between S1 and S2 is
         // the prior Resistance reference. A fully closed candle must close
-        // above it AFTER S2. Origin is S1 LOW.
+        // above it AFTER S2. The new uptrend starts at S2 LOW (the confirming higher low).
         for (i in 0 until (lows.size - 1).coerceAtLeast(0)) {
             val s1 = lows[i]
             val s2 = lows[i + 1]
@@ -671,7 +671,7 @@ object MarketPulseStep12Engine {
                 direction = "UPTREND",
                 confirmationIndex = confirmation.index,
                 brokenLevel = priorResistance.price,
-                originPivot = s1            )
+                originPivot = s2            )
         }
 
         // The newest fully confirmed structure event owns the current trend.
@@ -684,8 +684,8 @@ object MarketPulseStep12Engine {
         val trendStartTime = trendStartIndex?.let { candles.getOrNull(it)?.time }
         val trendStartLevel = origin?.price
         val trendState = when (trend) {
-            "DOWNTREND" -> "DOWNTREND: R1 high is origin; next lower R2 confirmed; fully closed candle closed below the Support between R1 and R2"
-            "UPTREND" -> "UPTREND: S1 low is origin; next higher S2 confirmed; fully closed candle closed above the Resistance between S1 and S2"
+            "DOWNTREND" -> "DOWNTREND: R2 lower-high is origin; fully closed candle closed below the Support between R1 and R2"
+            "UPTREND" -> "UPTREND: S2 higher-low is origin; fully closed candle closed above the Resistance between S1 and S2"
             else -> "WAITING: lower Resistance + Support break for DOWN, or higher Support + Resistance break for UP"
         }
 
@@ -731,7 +731,7 @@ object MarketPulseStep12Engine {
             bsl = resistance,
             ssl = support,
             analyzedCandles = pressure.third,
-            message = "Trend starts from R1 high or S1 low only after the next lower/higher same-side pivot and a fully closed candle breaks the intervening prior S/R level.",
+            message = "After reversal confirmation, the new trend origin is the confirming R2 lower-high or S2 higher-low; candle count and pressure start from that candle.",
             activeSwingIndices = confirmedPivots.map { it.index },
             latestConfirmedSwingLevel = confirmedPivots.lastOrNull()?.price,
             latestConfirmedSwingIsHigh = confirmedPivots.lastOrNull()?.high,
@@ -775,9 +775,9 @@ object MarketPulseStep12Engine {
         return Triple(buyingAverage, sellingAverage, count)
     }
 
-    // Chart-only swing markers: show every locally confirmed wick high/low.
-    // A pivot is visible only after RIGHT_BARS fully closed candles exist to
-    // its right. This does not change the trading trend/S/R confirmation engine.
+    // Chart-only swing markers: show locally confirmed wick highs/lows without
+    // waiting for candles to the right. A closed candle is eligible as soon as
+    // its left-side comparison is available. Trading S/R rules remain separate.
     internal fun confirmedSwingsForChart(candles: List<Candle>): List<Step12Swing> {
         if (candles.size < LEFT_BARS + RIGHT_BARS + 1) return emptyList()
         val result = mutableListOf<Step12Swing>()
