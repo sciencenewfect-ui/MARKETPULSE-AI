@@ -1862,16 +1862,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App() {
     var showCoinSwitch by remember { mutableStateOf(false) }
+    var showMultiFactor by remember { mutableStateOf(false) }
 
-    if (showCoinSwitch) {
-        CoinSwitchScreen(onBack = { showCoinSwitch = false })
-    } else {
-        TradingDashboard(onOpenCoinSwitch = { showCoinSwitch = true })
+    when {
+        showCoinSwitch -> CoinSwitchScreen(onBack = { showCoinSwitch = false })
+        showMultiFactor -> MultiFactorAnalysisPage(
+            onBack = { showMultiFactor = false }
+        )
+        else -> TradingDashboard(
+            onOpenCoinSwitch = { showCoinSwitch = true },
+            onOpenMultiFactor = { showMultiFactor = true }
+        )
     }
 }
 
 @Composable
-fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
+fun TradingDashboard(
+    onOpenCoinSwitch: () -> Unit,
+    onOpenMultiFactor: () -> Unit
+) {
     val feed = remember { PublicMarketFeed() }
 
     var symbol by remember { mutableStateOf("BTCUSDT") }
@@ -2028,6 +2037,13 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                     ) {
                         Text("Open CoinSwitch Affiliate")
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = onOpenMultiFactor,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("OPEN MULTI-FACTOR AI SIGNAL")
+                    }
                 }
 
                 item {
@@ -2140,6 +2156,147 @@ fun TradingDashboard(onOpenCoinSwitch: () -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+fun MultiFactorAnalysisPage(onBack: () -> Unit) {
+    // This page is intentionally isolated from the locked trend/S-R engines.
+    // It reads the same public market feed but does not place or execute orders.
+    val feed = remember { PublicMarketFeed() }
+    var symbol by remember { mutableStateOf("BTCUSDT") }
+    var timeframe by remember { mutableStateOf("1m") }
+    var price by remember { mutableStateOf<Double?>(null) }
+    var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
+    var feedStatus by remember { mutableStateOf("Connecting…") }
+
+    DisposableEffect(symbol, timeframe) {
+        feed.connect(
+            symbol = symbol,
+            timeframe = timeframe,
+            onPrice = { price = it },
+            onCandle = { incoming ->
+                candles = mergeCandleLists(candles, listOf(incoming))
+            },
+            onStatus = { feedStatus = it },
+            onLiveCandlePrice = { _, _, _, _, _ -> }
+        )
+        onDispose { feed.close() }
+    }
+    LaunchedEffect(symbol, timeframe) {
+        runCatching { feed.candles(symbol, timeframe) }
+            .onSuccess { history -> candles = mergeCandleLists(history, candles) }
+            .onFailure { feedStatus = "History unavailable: ${it.message ?: "error"}" }
+    }
+
+    val closed = candles.filter { it.isClosed }
+    val report = remember(closed) { MarketPulseStep12Engine.analyze(closed) }
+    val recent = closed.takeLast(20)
+    val prior = closed.dropLast(1).takeLast(19)
+    val avgVolume = prior.map { it.volume }.average().takeIf { it.isFinite() && it > 0.0 }
+    val latest = closed.lastOrNull()
+    val volumeRatio = if (latest != null && avgVolume != null) latest.volume / avgVolume else null
+    val momentum = if (closed.size >= 6) {
+        val first = closed[closed.lastIndex - 5].close
+        val last = closed.last().close
+        if (first > 0.0) ((last - first) / first) * 100.0 else null
+    } else null
+
+    val trendScore = when {
+        report.trend.contains("UP", ignoreCase = true) -> 1.0
+        report.trend.contains("DOWN", ignoreCase = true) -> -1.0
+        else -> 0.0
+    }
+    val pressureScore = ((report.buyingPercent - report.sellingPercent) / 100.0)
+        .coerceIn(-1.0, 1.0)
+    val momentumScore = ((momentum ?: 0.0) / 1.0).coerceIn(-1.0, 1.0)
+    val volumeDirection = when {
+        volumeRatio == null || volumeRatio < 1.15 -> 0.0
+        latest == null -> 0.0
+        latest.close > latest.open -> 0.5
+        latest.close < latest.open -> -0.5
+        else -> 0.0
+    }
+    val availableCount = listOf(true, true, momentum != null, volumeRatio != null).count { it }
+    val net = (trendScore * 0.30 + pressureScore * 0.35 +
+        momentumScore * 0.20 + volumeDirection * 0.15)
+    val confidence = (kotlin.math.abs(net) * 100.0).toInt().coerceIn(0, 100)
+    val finalSignal = when {
+        closed.size < 10 || availableCount < 3 -> "WAIT"
+        confidence < 15 -> "WAIT"
+        net > 0 -> "BUY"
+        net < 0 -> "SELL"
+        else -> "WAIT"
+    }
+    val signalColor = when (finalSignal) {
+        "BUY" -> Color(0xFF20C997)
+        "SELL" -> Color(0xFFFF6677)
+        else -> Color(0xFFFFC16B)
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF55D6BE),
+            background = Color(0xFF0B1220),
+            surface = Color(0xFF111C2E),
+            onSurface = Color(0xFFE8EEF8)
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            TextButton(onClick = onBack) { Text("← Back to Dashboard") }
+            Text("MULTI-FACTOR AI ANALYSIS", style = MaterialTheme.typography.titleLarge, color = Color(0xFF55D6BE))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { item ->
+                    FilterChip(selected = symbol == item, onClick = { symbol = item; candles = emptyList(); price = null }, label = { Text(item.removeSuffix("USDT")) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("1m", "5m", "15m", "1h").forEach { item ->
+                    FilterChip(selected = timeframe == item, onClick = { timeframe = item; candles = emptyList() }, label = { Text(item) })
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A))) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("FINAL CONSOLIDATED SIGNAL", color = Color(0xFF9AAAC2))
+                    Text(finalSignal, style = MaterialTheme.typography.headlineLarge, color = signalColor)
+                    Text("Signal Confidence Score: $confidence%", color = signalColor)
+                    Text("BUY / SELL execution is not automatic. WAIT means confirmation or data is insufficient.")
+                    Text("Price: ${price?.let { String.format(Locale.US, "%,.2f USDT", it) } ?: "—"}  •  $feedStatus", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text("AVAILABLE MARKET FACTORS", style = MaterialTheme.typography.titleMedium)
+            FactorRow("Market trend", report.trend, if (trendScore > 0) "BUY bias" else if (trendScore < 0) "SELL bias" else "Neutral / unclear")
+            FactorRow("Candle buying pressure", "${report.buyingPercent.toInt()}%", "Selling: ${report.sellingPercent.toInt()}%")
+            FactorRow("Recent price momentum", momentum?.let { String.format(Locale.US, "%.3f%%", it) } ?: "DATA UNAVAILABLE", "Last 6 closed candles")
+            FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
+            HorizontalDivider()
+            Text("EXTERNAL DATA — NOT CONNECTED", style = MaterialTheme.typography.titleMedium, color = Color(0xFFFFC16B))
+            FactorRow("Aggressive buy/sell (trade delta)", "DATA UNAVAILABLE", "Aggressor-side trade feed required")
+            FactorRow("Absorption / footprint", "DATA UNAVAILABLE", "Footprint or order-flow feed required")
+            FactorRow("Order-book liquidity / depth", "DATA UNAVAILABLE", "Live depth feed required")
+            FactorRow("Liquidations / short covering", "DATA UNAVAILABLE", "Liquidation and position data required")
+            FactorRow("News / macro events / hedging", "DATA UNAVAILABLE", "Verified news and derivatives feeds required")
+            Text(
+                "Scoring note: current score is a directional analysis score from available candle-based factors, not a statistically proven win probability. Unavailable external factors are excluded, never estimated. This page does not change existing trend, support/resistance, or trading-engine rules.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF9AAAC2)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FactorRow(title: String, value: String, detail: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111C2E))) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Color(0xFFE8EEF8))
+            Text(value, color = Color(0xFF55D6BE))
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFF9AAAC2))
         }
     }
 }
