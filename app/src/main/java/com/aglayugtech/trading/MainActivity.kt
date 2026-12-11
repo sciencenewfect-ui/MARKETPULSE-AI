@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -2170,15 +2171,19 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
     var timeframe by remember { mutableStateOf("1m") }
     var price by remember { mutableStateOf<Double?>(null) }
     var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
+    val pageCandleCache = remember { mutableStateMapOf<String, List<Candle>>() }
     var feedStatus by remember { mutableStateOf("Connecting…") }
 
     DisposableEffect(symbol, timeframe) {
+        val feedKey = "$symbol|$timeframe"
         feed.connect(
             symbol = symbol,
             timeframe = timeframe,
             onPrice = { price = it },
             onCandle = { incoming ->
-                candles = mergeCandleLists(candles, listOf(incoming))
+                val updated = mergeCandleLists(pageCandleCache[feedKey].orEmpty(), listOf(incoming))
+                pageCandleCache[feedKey] = updated
+                candles = updated
             },
             onStatus = { feedStatus = it },
             onLiveCandlePrice = { _, _, _, _, _ -> }
@@ -2186,8 +2191,14 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
         onDispose { feed.close() }
     }
     LaunchedEffect(symbol, timeframe) {
+        val feedKey = "$symbol|$timeframe"
+        candles = pageCandleCache[feedKey].orEmpty()
         runCatching { feed.candles(symbol, timeframe) }
-            .onSuccess { history -> candles = mergeCandleLists(history, candles) }
+            .onSuccess { history ->
+                val merged = mergeCandleLists(history, pageCandleCache[feedKey].orEmpty())
+                pageCandleCache[feedKey] = merged
+                candles = merged
+            }
             .onFailure { feedStatus = "History unavailable: ${it.message ?: "error"}" }
     }
 
@@ -2245,7 +2256,7 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
         )
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TextButton(onClick = onBack) { Text("← Back to Dashboard") }
