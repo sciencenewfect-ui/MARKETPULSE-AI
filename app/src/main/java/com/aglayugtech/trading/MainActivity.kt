@@ -638,8 +638,15 @@ object MarketPulseStep12Engine {
                 it.index > r1.index && it.index < r2.index
             } ?: continue
 
-            val confirmation = candles.withIndex().firstOrNull { (index, candle) ->
-                index > r2.index && candle.isClosed && candle.close < priorSupport.price
+            // Cancel this downtrend candidate if any fully closed candle
+            // after R2 makes a higher high above R1 before the Support break.
+            // The first qualifying event decides: invalidation or confirmation.
+            val firstDownEvent = candles.withIndex().firstOrNull { (index, candle) ->
+                index > r2.index && candle.isClosed &&
+                    (candle.high > r1.price || candle.close < priorSupport.price)
+            } ?: continue
+            val confirmation = firstDownEvent.takeIf { (_, candle) ->
+                candle.high <= r1.price && candle.close < priorSupport.price
             } ?: continue
 
             confirmedTrendEvents += ConfirmedTrendEvent(
@@ -663,8 +670,15 @@ object MarketPulseStep12Engine {
                 it.index > s1.index && it.index < s2.index
             } ?: continue
 
-            val confirmation = candles.withIndex().firstOrNull { (index, candle) ->
-                index > s2.index && candle.isClosed && candle.close > priorResistance.price
+            // Cancel this uptrend candidate if any fully closed candle
+            // after S2 makes a lower low below S1 before the Resistance break.
+            // The first qualifying event decides: invalidation or confirmation.
+            val firstUpEvent = candles.withIndex().firstOrNull { (index, candle) ->
+                index > s2.index && candle.isClosed &&
+                    (candle.low < s1.price || candle.close > priorResistance.price)
+            } ?: continue
+            val confirmation = firstUpEvent.takeIf { (_, candle) ->
+                candle.low >= s1.price && candle.close > priorResistance.price
             } ?: continue
 
             confirmedTrendEvents += ConfirmedTrendEvent(
