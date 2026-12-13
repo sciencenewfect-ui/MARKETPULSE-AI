@@ -1038,11 +1038,42 @@ object MarketPulseTradeSetupEngine {
             .filter { it.first in (match.start - 1)..match.end }
             .map { it.second }
         val patternVolume = patternCandles.maxOfOrNull { it.volume } ?: 0.0
-        val volumeConfirmed = baseline.isFinite() && baseline > 0.0 &&
+        val previousClosedVolume = closed.getOrNull(match.start - 1)?.second?.volume
+        val volumeAboveTrendAverage = baseline.isFinite() && baseline > 0.0 &&
             patternVolume > baseline
-        val activeTrendPressure = pressureFor(activeTrendCandles)
+        val volumeAbovePrevious = previousClosedVolume != null &&
+            previousClosedVolume > 0.0 && patternVolume > previousClosedVolume
+        val volumeConfirmed = volumeAboveTrendAverage && volumeAbovePrevious
+
+        // Evaluate only candles matching the active trend colour:
+        // UPTREND -> green candles; DOWNTREND -> red candles.
+        val pressureCandles = activeTrendCandles.filter { candle ->
+            when (trend.trend) {
+                "UPTREND" -> candle.close > candle.open
+                "DOWNTREND" -> candle.close < candle.open
+                else -> false
+            }
+        }
+        val activeTrendPressure = pressureFor(pressureCandles)
         val priorBuyingPressure = activeTrendPressure.first
         val priorSellingPressure = activeTrendPressure.second
+
+        // ATR contraction: latest 14-period ATR must be below the average
+        // of the preceding 14 ATR readings. It is a setup filter, not direction.
+        val trueRanges = activeTrendCandles.zipWithNext().map { (previous, candle) ->
+            max(candle.high - candle.low,
+                max(abs(candle.high - previous.close), abs(candle.low - previous.close)))
+        }
+        val atrReadings = if (trueRanges.size >= 27) {
+            (14 until trueRanges.size).map { end ->
+                trueRanges.subList(end - 13, end + 1).average()
+            }
+        } else emptyList()
+        val currentAtr = atrReadings.lastOrNull()
+        val priorAtrAverage = atrReadings.dropLast(1).takeLast(14)
+            .takeIf { it.size == 14 }?.average()
+        val atrContractionConfirmed = currentAtr != null && priorAtrAverage != null &&
+            priorAtrAverage > 0.0 && currentAtr < priorAtrAverage
 
         val patternCandlesForExtreme = closed.filter { it.first in match.start..match.end }.map { it.second }
         val priorTrendCandles = closed.filter {
@@ -1088,11 +1119,11 @@ object MarketPulseTradeSetupEngine {
             // SELL after UPTREND checks that trend's BUYING pressure.
             val priorTrendPressureEligible = when {
                 bullishBreakout && trend.trend == "DOWNTREND" ->
-                    priorSellingPressure < 80.0
+                    priorSellingPressure < 60.0
                 bearishBreakdown && trend.trend == "UPTREND" ->
-                    priorBuyingPressure < 80.0
+                    priorBuyingPressure < 60.0
                 else -> false
-            }
+            } && atrContractionConfirmed
             val priorPressure = if (bullishBreakout) priorSellingPressure else priorBuyingPressure
             val pressureClass = classifyPressure(priorPressure)
             val setupRisk = when (pressureClass) {
@@ -1123,10 +1154,10 @@ object MarketPulseTradeSetupEngine {
         // Reversal direction must oppose the confirmed trend. Pressure is
         // calculated only from the active trend origin to the pattern.
         val pressureConfirmed = when {
-            trend.trend == "UPTREND" && match.direction == "BEARISH" -> priorBuyingPressure < 80.0
-            trend.trend == "DOWNTREND" && match.direction == "BULLISH" -> priorSellingPressure < 80.0
+            trend.trend == "UPTREND" && match.direction == "BEARISH" -> priorBuyingPressure < 60.0
+            trend.trend == "DOWNTREND" && match.direction == "BULLISH" -> priorSellingPressure < 60.0
             else -> false
-        }
+        } && atrContractionConfirmed
         val signal = when {
             !pressureConfirmed || !volumeConfirmed -> "WAIT"
             match.direction == "BEARISH" -> "SELL SETUP"
