@@ -2147,11 +2147,11 @@ private fun TradingDashboard(
                     Spacer(Modifier.height(12.dp))
                     // Text-only ticker on the app's existing dark background; no separate box.
                     val tickerText =
-                        "DISCLAIMER: Educational tool only, not investment advice. Trading involves risk; profits are not guaranteed.     •     " +
-                        "STEP 1 - TREND: Identify the trend on your selected timeframe. Avoid trading against the trend without confirmation.     •     " +
-                        "STEP 2 - PRESSURE: Check buying and selling pressure separately using green and red candles.     •     " +
-                        "STEP 3 - SUPPORT / RESISTANCE: Identify important confirmed price levels and watch how price reacts.     •     " +
-                        "STEP 4 - TRADE SETUP: Combine trend, pressure and price levels to assess entry, stop-loss and target.     •     "
+                        "DISCLAIMER: For educational purposes only. Not investment advice. Trading involves risk; profits are not guaranteed.     •     " +
+                        "STEP 1 - TREND: Identify the market trend on your selected timeframe.     •     " +
+                        "STEP 2 - PRESSURE: Check buying and selling pressure using candle bodies and wicks.     •     " +
+                        "STEP 3 - SUPPORT / RESISTANCE: Identify confirmed support and resistance levels.     •     " +
+                        "STEP 4 - TRADE SETUP: Combine trend, pressure and confirmed levels before considering an entry, stop-loss and target.     •     "
                     var tickerSegmentWidthPx by remember { mutableIntStateOf(0) }
                     val tickerSegmentWidthDp = with(LocalDensity.current) {
                         tickerSegmentWidthPx.toDp().value
@@ -2219,16 +2219,16 @@ private fun TradingDashboard(
                     val affiliateOffset = remember { androidx.compose.animation.core.Animatable(0f) }
                     LaunchedEffect(affiliateSegmentWidthPx) {
                         if (affiliateSegmentWidthPx > 0) {
-                            affiliateOffset.snapTo(0f)
+                            affiliateOffset.snapTo(-affiliateSegmentWidthPx.toFloat())
                             while (true) {
                                 affiliateOffset.animateTo(
-                                    targetValue = -affiliateSegmentWidthPx.toFloat(),
+                                    targetValue = 0f,
                                     animationSpec = tween(
                                         durationMillis = (affiliateSegmentWidthPx * 9).coerceAtLeast(7000),
                                         easing = LinearEasing
                                     )
                                 )
-                                affiliateOffset.snapTo(0f)
+                                affiliateOffset.snapTo(-affiliateSegmentWidthPx.toFloat())
                             }
                         }
                     }
