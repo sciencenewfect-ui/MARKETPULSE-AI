@@ -3716,7 +3716,7 @@ private fun StructureLineChart(
                     val upTrend = analysis.trend.equals("UPTREND", true)
                     val downTrend = analysis.trend.equals("DOWNTREND", true)
                     val afterAnchor = remember(data, anchorIndex) {
-                        data.drop((anchorIndex + 1).coerceAtMost(data.size)).filter { it.isClosed }
+                        data.drop(anchorIndex.coerceIn(0, data.size)).filter { it.isClosed }
                     }
                     val pressureCandles = remember(afterAnchor, upTrend, downTrend) {
                         when {
@@ -3750,9 +3750,9 @@ private fun StructureLineChart(
                     Text("PIVOT-BASED ANALYSIS • $timeframe", color = Color(0xFF35C7F3), style = MaterialTheme.typography.titleSmall)
                     Text("Connected: $anchorType • Price: ${String.format(Locale.US, "%.8f", level)}", color = Color.White)
                     Text("Direction: $directionLabel", color = Color(0xFFB8C7D9))
-                    Text("Total closed candles after pivot: ${afterAnchor.size} • Pressure candles: ${pressureCandles.size}", color = Color.White)
+                    Text("Total closed candles from pivot candle: ${afterAnchor.size} • Trend-colour pressure candles: ${pressureCandles.size}", color = Color.White)
                     Text("Buying Pressure: ${String.format(Locale.US, "%.1f", pressure.first)}%    Selling Pressure: ${String.format(Locale.US, "%.1f", pressure.second)}%", color = Color(0xFFB8C7D9))
-                    Text("Count starts from the candle immediately after the selected confirmed pivot. Pressure uses only green candles in an uptrend or red candles in a downtrend.",
+                    Text("The selected Support/Resistance pivot candle is INCLUDED. Pressure uses only green candles in an uptrend or red candles in a downtrend.",
                         color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                 } else {
                     Text("SET LEVEL चुनें और चार्ट पर किसी CONFIRMED SUPPORT (LOW) या RESISTANCE (HIGH) बिंदु को टैप करें। Arrow उसी Pivot से Analysis शुरू करेगा.",
