@@ -2316,6 +2316,24 @@ fun MultiFactorAnalysisPage(
     val pivotStartIndex = selectedPivot?.index?.coerceIn(0, allClosed.size)
     val closed = if (pivotStartIndex != null) allClosed.drop(pivotStartIndex) else emptyList()
     val report = remember(closed) { MarketPulseStep12Engine.analyze(closed) }
+    fun pivotPressure(group: List<Candle>): Pair<Double, Double> {
+        var buy = 0.0
+        var sell = 0.0
+        var count = 0
+        group.forEach { candle ->
+            val range = (candle.high - candle.low).coerceAtLeast(0.0)
+            if (range <= 0.0 || candle.close == candle.open) return@forEach
+            val body = abs(candle.close - candle.open)
+            val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
+            val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
+            val green = candle.close > candle.open
+            buy += (if (green) body + lowerWick else lowerWick) / range * 100.0
+            sell += (if (green) upperWick else body + upperWick) / range * 100.0
+            count++
+        }
+        return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
+    }
+    val pivotOverallPressure = remember(closed) { pivotPressure(closed) }
     val recent = closed.takeLast(20)
     val prior = closed.dropLast(1).takeLast(19)
     val avgVolume = prior.map { it.volume }.average().takeIf { it.isFinite() && it > 0.0 }
@@ -2338,7 +2356,7 @@ fun MultiFactorAnalysisPage(
         "DOWNTREND" -> -1.0
         else -> 0.0
     }
-    val pressureScore = ((report.buyingPercent - report.sellingPercent) / 100.0)
+    val pressureScore = ((pivotOverallPressure.first - pivotOverallPressure.second) / 100.0)
         .coerceIn(-1.0, 1.0)
     val momentumScore = ((momentum ?: 0.0) / 1.0).coerceIn(-1.0, 1.0)
     val volumeDirection = when {
@@ -2526,12 +2544,12 @@ fun MultiFactorAnalysisPage(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { item ->
-                    FilterChip(selected = symbol == item, onClick = { symbol = item; candles = emptyList(); price = null }, label = { Text(item.removeSuffix("USDT")) })
+                    FilterChip(selected = symbol == item, onClick = {}, enabled = false, label = { Text(item.removeSuffix("USDT")) })
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("1m", "5m", "15m", "1h").forEach { item ->
-                    FilterChip(selected = timeframe == item, onClick = { timeframe = item; candles = emptyList() }, label = { Text(item) })
+                    FilterChip(selected = timeframe == item, onClick = {}, enabled = false, label = { Text(item) })
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A))) {
@@ -2557,7 +2575,7 @@ fun MultiFactorAnalysisPage(
             }
             Text("AVAILABLE MARKET FACTORS", style = MaterialTheme.typography.titleMedium)
             FactorRow("Market trend", selectedDirection, if (trendScore > 0) "BUY bias • selected Support pivot" else if (trendScore < 0) "SELL bias • selected Resistance pivot" else "Select a confirmed chart pivot")
-            FactorRow("Candle buying pressure", String.format(Locale.US, "%.1f%%", report.buyingPercent), String.format(Locale.US, "Selling: %.1f%%", report.sellingPercent))
+            FactorRow("Candle buying pressure", String.format(Locale.US, "%.1f%%", pivotOverallPressure.first), String.format(Locale.US, "Selling: %.1f%% • from selected pivot", pivotOverallPressure.second))
             FactorRow("Recent price momentum", momentum?.let { String.format(Locale.US, "%.3f%%", it) } ?: "DATA UNAVAILABLE", "Last 6 closed candles")
             FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
             FactorRow("Support / Resistance structure", if (selectedPivot == null) "PIVOT NOT SELECTED" else if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW", "Selected trade anchor: ${selectedPivot?.price?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
