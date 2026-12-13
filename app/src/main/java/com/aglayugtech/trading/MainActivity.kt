@@ -1928,15 +1928,26 @@ class MainActivity : ComponentActivity() {
 fun App() {
     var showCoinSwitch by remember { mutableStateOf(false) }
     var showMultiFactor by remember { mutableStateOf(false) }
+    var selectedTradeSymbol by remember { mutableStateOf("BTCUSDT") }
+    var selectedTradeTimeframe by remember { mutableStateOf("1m") }
+    var selectedTradePivot by remember { mutableStateOf<ManualPivotSelection?>(null) }
 
     when {
         showCoinSwitch -> CoinSwitchScreen(onBack = { showCoinSwitch = false })
         showMultiFactor -> MultiFactorAnalysisPage(
-            onBack = { showMultiFactor = false }
+            onBack = { showMultiFactor = false },
+            initialSymbol = selectedTradeSymbol,
+            initialTimeframe = selectedTradeTimeframe,
+            selectedPivot = selectedTradePivot
         )
         else -> TradingDashboard(
             onOpenCoinSwitch = { showCoinSwitch = true },
-            onOpenMultiFactor = { showMultiFactor = true }
+            onOpenMultiFactor = { symbol, timeframe, pivot ->
+                selectedTradeSymbol = symbol
+                selectedTradeTimeframe = timeframe
+                selectedTradePivot = pivot
+                showMultiFactor = true
+            }
         )
     }
 }
@@ -1944,7 +1955,7 @@ fun App() {
 @Composable
 fun TradingDashboard(
     onOpenCoinSwitch: () -> Unit,
-    onOpenMultiFactor: () -> Unit
+    onOpenMultiFactor: (String, String, ManualPivotSelection?) -> Unit
 ) {
     val feed = remember { PublicMarketFeed() }
 
@@ -2106,7 +2117,7 @@ fun TradingDashboard(
                     }
                     Spacer(Modifier.height(6.dp))
                     Button(
-                        onClick = onOpenMultiFactor,
+                        onClick = { onOpenMultiFactor(symbol, tf, manualPivotSelections[tf]) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("OPEN MULTI-FACTOR AI SIGNAL")
@@ -2235,12 +2246,17 @@ fun TradingDashboard(
 
 
 @Composable
-fun MultiFactorAnalysisPage(onBack: () -> Unit) {
+fun MultiFactorAnalysisPage(
+    onBack: () -> Unit,
+    initialSymbol: String,
+    initialTimeframe: String,
+    selectedPivot: ManualPivotSelection?
+) {
     // This page is intentionally isolated from the locked trend/S-R engines.
     // It reads the same public market feed but does not place or execute orders.
     val feed = remember { PublicMarketFeed() }
-    var symbol by remember { mutableStateOf("BTCUSDT") }
-    var timeframe by remember { mutableStateOf("1m") }
+    var symbol by remember { mutableStateOf(initialSymbol) }
+    var timeframe by remember { mutableStateOf(initialTimeframe) }
     var price by remember { mutableStateOf<Double?>(null) }
     var candles by remember { mutableStateOf<List<Candle>>(emptyList()) }
     val pageCandleCache = remember { mutableStateMapOf<String, List<Candle>>() }
