@@ -2161,10 +2161,13 @@ private fun TradingDashboard(
                     val tickerDensity = LocalDensity.current
                     LaunchedEffect(tickerIndex, tickerTextWidthPx, tickerContainerWidthPx) {
                         if (tickerTextWidthPx > 0 && tickerContainerWidthPx > 0) {
-                            tickerOffset.snapTo(-tickerTextWidthPx.toFloat())
+                            // Begin at the left edge so the first word appears immediately.
+                            // Move the complete measured message beyond the right edge, then
+                            // restart the next message at the left edge without a blank interval.
+                            tickerOffset.snapTo(0f)
                             val travelPx = tickerTextWidthPx + tickerContainerWidthPx
                             tickerOffset.animateTo(
-                                targetValue = tickerContainerWidthPx.toFloat(),
+                                targetValue = travelPx.toFloat(),
                                 animationSpec = tween(
                                     durationMillis = (travelPx * 14).coerceAtLeast(5000),
                                     easing = LinearEasing
