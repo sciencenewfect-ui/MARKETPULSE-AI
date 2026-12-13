@@ -230,8 +230,8 @@ enum class PressureStrength {
 
 private fun classifyPressure(value: Double): PressureStrength = when {
     value >= 80.0 -> PressureStrength.STRONG      // 80–100%
-    value >= 55.0 -> PressureStrength.MEDIUM      // 55–79%
-    else -> PressureStrength.WEAK                 // 0–54%
+    value >= 60.0 -> PressureStrength.MEDIUM      // 60–79%
+    else -> PressureStrength.WEAK                 // 0–59%
 }
 
 private fun PressureStrength.displayName(): String = when (this) {
@@ -703,11 +703,9 @@ object MarketPulseStep12Engine {
             else -> "WAITING: lower Resistance + Support break for DOWN, or higher Support + Resistance break for UP"
         }
 
-        // Pressure is calculated only from fully closed candles in the active
-        // confirmed trend, beginning at that trend's actual origin candle.
-        // The overall GREEN + RED result is weighted by the number of candles
-        // in each colour group; it is not the simple average of the two group
-        // percentages. Doji candles are excluded from this colour-pressure panel.
+        // Trend-direction pressure uses only candles matching the confirmed trend:
+        // UPTREND = green candles only; DOWNTREND = red candles only.
+        // Opposite-colour candles and dojis cannot dilute the active trend pressure.
         val activeTrendPressureCandles =
             activeClosedCandlesFromOrigin(candles, trendStartTime)
                 .filter { it.close != it.open }
@@ -718,7 +716,12 @@ object MarketPulseStep12Engine {
 
         val greenPressure = calculatePressureAverages(greenCandlesForPressure)
         val redPressure = calculatePressureAverages(redCandlesForPressure)
-        val pressure = calculatePressureAverages(activeTrendPressureCandles)
+        val trendPressureCandles = when (trend) {
+            "UPTREND" -> greenCandlesForPressure
+            "DOWNTREND" -> redCandlesForPressure
+            else -> activeTrendPressureCandles
+        }
+        val pressure = calculatePressureAverages(trendPressureCandles)
         val dominant = when {
             pressure.first > pressure.second -> "BUYERS"
             pressure.second > pressure.first -> "SELLERS"
@@ -1382,21 +1385,20 @@ object MarketPulseCompleteStructureShiftEngine {
             originTimeForPressure != null && structureTimeForPressure != null &&
                 candle.time >= originTimeForPressure && candle.time <= structureTimeForPressure
         }
-        val priorPressure = calculateTrendPressure(priorTrendCandles)
+        val priorPressure = calculateTrendPressure(priorTrendCandles, state.originalTrend)
         val relevantPriorPressure = if (downShift) priorPressure.second else priorPressure.first
-        if (relevantPriorPressure >= 80.0) {
+        if (relevantPriorPressure >= 60.0) {
             return result(state, "STRUCTURE_SHIFT_CONFIRMED", "WAIT", false,
-                "Structural reversal confirmed, but prior trend's opposing pressure is STRONG (>=80%); reversal signal blocked")
+                "Structural reversal confirmed, but prior trend's relevant pressure is not WEAK (<60%); reversal signal blocked")
         }
 
-        // Volume confirmation must occur after the second required structural event.
-        val baselineCandles = closed.filter { candle ->
-            originTimeForPressure != null && candle.time >= originTimeForPressure &&
-                candle.time < latest.time && candle.volume > 0.0
-        }
-        val averageVolume = baselineCandles.map { it.volume }.average()
-        val highVolume = state.structureConfirmedTime != null && latest.time > state.structureConfirmedTime!! &&
-            averageVolume.isFinite() && averageVolume > 0.0 && latest.volume > averageVolume
+        // Volume confirmation must occur after the structural confirmation and
+        // exceed the immediately preceding fully closed candle's volume.
+        val previousClosed = closed.dropLast(1).lastOrNull()
+        val highVolume = state.structureConfirmedTime != null &&
+            latest.time > state.structureConfirmedTime!! &&
+            previousClosed != null && previousClosed.volume > 0.0 &&
+            latest.volume > previousClosed.volume
         if (!highVolume) {
             return result(state, "STRUCTURE_SHIFT_CONFIRMED", "WAIT", false,
                 "Structural reversal confirmed; waiting for a later fully closed candle with volume above the original trend average")
@@ -1458,11 +1460,17 @@ object MarketPulseCompleteStructureShiftEngine {
         return null
     }
 
-    private fun calculateTrendPressure(candles: List<Candle>): Pair<Double, Double> {
+    private fun calculateTrendPressure(candles: List<Candle>, trend: String): Pair<Double, Double> {
         var buying = 0.0
         var selling = 0.0
         var count = 0
-        candles.filter { it.isClosed }.forEach { candle ->
+        candles.filter { candle ->
+            candle.isClosed && when (trend) {
+                "UPTREND" -> candle.close > candle.open
+                "DOWNTREND" -> candle.close < candle.open
+                else -> false
+            }
+        }.forEach { candle ->
             val range = (candle.high - candle.low).coerceAtLeast(0.0)
             if (range <= 0.0) return@forEach
             val body = abs(candle.close - candle.open)
