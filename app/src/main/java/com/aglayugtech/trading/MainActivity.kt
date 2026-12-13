@@ -1953,7 +1953,7 @@ fun App() {
 }
 
 @Composable
-fun TradingDashboard(
+private fun TradingDashboard(
     onOpenCoinSwitch: () -> Unit,
     onOpenMultiFactor: (String, String, ManualPivotSelection?) -> Unit
 ) {
@@ -2247,7 +2247,7 @@ fun TradingDashboard(
 
 
 @Composable
-fun MultiFactorAnalysisPage(
+private fun MultiFactorAnalysisPage(
     onBack: () -> Unit,
     initialSymbol: String,
     initialTimeframe: String,
