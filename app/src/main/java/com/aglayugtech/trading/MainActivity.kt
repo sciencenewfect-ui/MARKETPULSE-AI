@@ -2216,7 +2216,7 @@ private fun TradingDashboard(
                     // Seamless affiliate disclosure marquee: duplicate the complete line,
                     // move both copies to the right together, and clip strictly to the viewport.
                     val affiliateDisclosure =
-                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.   •   "
+                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.     "
                     var affiliateSegmentWidthPx by remember { mutableIntStateOf(0) }
                     val affiliateOffset = remember { androidx.compose.animation.core.Animatable(0f) }
                     LaunchedEffect(affiliateSegmentWidthPx) {
