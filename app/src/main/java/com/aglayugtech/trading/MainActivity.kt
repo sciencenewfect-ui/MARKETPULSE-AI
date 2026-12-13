@@ -3323,7 +3323,7 @@ private fun StructureLineChart(
             Text(
                 if (drawingTool == "TREND") "Ek ungali se line ko drag karke banayein; end handles se angle/length aur beech se poori line adjust karein"
                 else if (drawingTool == "HORIZONTAL") "Horizontal Line: jis price par line chahiye, chart par tap karein"
-                else if (drawingTool == "LEVEL") "SET LEVEL: chart par apne pasand ke price par tap karein"
+                else if (drawingTool == "LEVEL") "SET LEVEL: chart par tap karein; circle ka center exact price anchor hai. UPSIDE/DOWNSIDE se arrow direction chunein"
                 else "Drawing ke liye upar se line tool chunein",
                 color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall
             )
@@ -3622,7 +3622,25 @@ private fun StructureLineChart(
                     }
                     manualLevelPrice?.let { level ->
                         val y = bottom - ((level - chartLow) / range).toFloat() * height
-                        drawLine(Color(0xFF35C7F3), Offset(left, y), Offset(right + horizontalPanPixels, y), 2.5.dp.toPx())
+                        val markerColor = if (manualLevelDirection == "UPSIDE") Color(0xFF18C98B) else Color(0xFFFF5364)
+                        // The circle is the explicit anchor: its center is the selected price level.
+                        drawLine(markerColor, Offset(left, y), Offset(right + horizontalPanPixels, y), 2.5.dp.toPx())
+                        val markerCenter = Offset(left + 16.dp.toPx(), y)
+                        drawCircle(Color.White, 11.dp.toPx(), markerCenter)
+                        drawCircle(markerColor, 8.dp.toPx(), markerCenter)
+                        // Direction arrow inside the anchor circle: up = UPSIDE, down = DOWNSIDE.
+                        val arrowTop = if (manualLevelDirection == "UPSIDE") -4.dp.toPx() else 4.dp.toPx()
+                        val arrowBottom = -arrowTop
+                        val arrowStroke = 2.dp.toPx()
+                        drawLine(Color.White, Offset(markerCenter.x, markerCenter.y + arrowTop),
+                            Offset(markerCenter.x, markerCenter.y + arrowBottom), arrowStroke)
+                        val wing = 3.dp.toPx()
+                        val arrowTipY = markerCenter.y + arrowTop
+                        val arrowWingY = if (manualLevelDirection == "UPSIDE") arrowTipY + wing else arrowTipY - wing
+                        drawLine(Color.White, Offset(markerCenter.x, arrowTipY),
+                            Offset(markerCenter.x - wing, arrowWingY), arrowStroke)
+                        drawLine(Color.White, Offset(markerCenter.x, arrowTipY),
+                            Offset(markerCenter.x + wing, arrowWingY), arrowStroke)
                     }
                     manualLines.forEachIndexed { lineIndex, line ->
                         val first = manualPoint(line.firstIndex, line.firstPrice)
