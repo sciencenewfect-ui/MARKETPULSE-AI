@@ -1974,6 +1974,7 @@ fun TradingDashboard(
     val positionStates = remember { mutableStateMapOf<String, PositionEngineState>() }
     // A separate confirmed Support/Resistance selection is retained per timeframe.
     val manualPivotSelections = remember { mutableStateMapOf<String, ManualPivotSelection>() }
+    val activePivotKey = "$symbol|$tf"
     var error by remember { mutableStateOf<String?>(null) }
     // Every selected symbol/timeframe has its own feed key. Late callbacks from
     // a previously selected timeframe are ignored.
@@ -2117,7 +2118,7 @@ fun TradingDashboard(
                     }
                     Spacer(Modifier.height(6.dp))
                     Button(
-                        onClick = { onOpenMultiFactor(symbol, tf, manualPivotSelections[tf]) },
+                        onClick = { onOpenMultiFactor(symbol, tf, manualPivotSelections[activePivotKey]) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("OPEN MULTI-FACTOR AI SIGNAL")
@@ -2211,7 +2212,7 @@ fun TradingDashboard(
                         rule3Swings = rule3Swings,
                         selectedPivot = manualPivotSelections[tf],
                         onPivotSelected = { selection ->
-                            if (selection == null) manualPivotSelections.remove(tf)
+                            if (selection == null) manualPivotSelections.remove(activePivotKey)
                             else manualPivotSelections[tf] = selection
                         }
                     )
