@@ -2080,15 +2080,53 @@ private fun TradingDashboard(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
-                    Text(
-                        "MARKETPULSE AI",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = dark.primary
-                    )
-                    Text(
-                        "Live Market Intelligence • by AGLAYUG TECH",
-                        color = dark.secondary
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF55D6BE), Color(0xFF3B82F6))
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "MP",
+                                color = Color(0xFF081321),
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-1).sp
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                "MARKETPULSE",
+                                color = dark.primary,
+                                fontSize = 27.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.4.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                "AI",
+                                color = Color(0xFF55D6BE),
+                                fontSize = 27.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
                     val tickerShift by tickerTransition.animateFloat(
