@@ -3252,7 +3252,7 @@ private fun StructureLineChart(
                 style = MaterialTheme.typography.labelMedium
             )
             Text("CONNECTED SWING STRUCTURE + SEPARATE HIGH/HIGH & LOW/LOW LINES", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = {
                     drawingTool = if (drawingTool == "TREND") "NONE" else "TREND"
                 },
