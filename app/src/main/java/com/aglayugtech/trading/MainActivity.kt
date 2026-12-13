@@ -3268,10 +3268,24 @@ private fun StructureLineChart(
                         contentColor = Color.White
                     )) { Text("Horizontal Line", color = Color.White) }
                 Button(onClick = { drawingTool = if (drawingTool == "LEVEL") "NONE" else "LEVEL" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF174B62))) { Text("Set Level", color = Color.White) }
-                if (manualLines.isNotEmpty() || manualLevelPrice != null) {
-                    Button(onClick = { manualLines.clear(); manualLevelPrice = null; selectedManualLine = -1; previewTrendPoint = null },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF59313A))) {
-                        Text("Clear")
+            }
+            if (manualLines.isNotEmpty() || manualLevelPrice != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        if (manualLines.isNotEmpty()) manualLines.removeAt(manualLines.lastIndex)
+                        else manualLevelPrice = null
+                        selectedManualLine = -1
+                    }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8A5A28))) {
+                        Text("Delete Last")
+                    }
+                    Button(onClick = {
+                        manualLines.clear()
+                        manualLevelPrice = null
+                        selectedManualLine = -1
+                        previewTrendPoint = null
+                        previewTrendStart = null
+                    }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF59313A))) {
+                        Text("Clear All")
                     }
                 }
             }
@@ -3296,7 +3310,10 @@ private fun StructureLineChart(
                 // every candle wick in the entire loaded history. Otherwise one
                 // distant historical extreme compresses all recent pivots into
                 // a thin horizontal strip. Include live price for the moving tip.
+                // Include every visible candle wick in the vertical price scale.
+                // Pivot-only scaling distorted the price mapped from a manual tap.
                 val structurePrices = visiblePoints.map { it.price } +
+                    visibleData.flatMap { listOf(it.high, it.low) } +
                     listOfNotNull(currentMarketPrice) +
                     listOfNotNull(analysis.trendStartLevel)
                 val low = structurePrices.minOrNull() ?: visibleData.minOf { it.low }
