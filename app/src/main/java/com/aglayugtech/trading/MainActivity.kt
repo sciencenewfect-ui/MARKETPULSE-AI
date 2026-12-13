@@ -2688,12 +2688,13 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "भारत में Crypto Platform क्यों चुनें?",
+                "भारत में Crypto शुरू करना चाहते हैं?",
                 style = MaterialTheme.typography.titleLarge,
-                color = Color.White
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
-                "CoinSwitch को Bitcipher Labs LLP चलाती है। इसकी प्रकाशित KYC-AML Policy के अनुसार, यह Prevention of Money Laundering Act (PMLA) के तहत Financial Intelligence Unit–India (FIU-IND) में Reporting Entity के रूप में registered है। आसान भाषा में, platform को पैसों से जुड़े और Money Laundering रोकने वाले लागू नियमों का पालन करना होता है।",
+                "CoinSwitch एक India-focused Crypto platform है। इसकी operator Bitcipher Labs LLP, FIU-IND में PMLA के तहत Reporting Entity के रूप में registered है। यहाँ KYC और लेन-देन की निगरानी से जुड़े नियम लागू होते हैं।",
                 color = Color(0xFFD5DFEC)
             )
             Card(
@@ -2701,19 +2702,29 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("ISKA MATLAB KYA HAI? • WHAT THIS MEANS", color = Color(0xFF55D6BE), fontWeight = FontWeight.Bold)
-                    Text("• KYC यानी आपकी पहचान और customer details की जाँच होती है।", color = Color(0xFFD5DFEC))
-                    Text("• AML यानी Money Laundering रोकने के लिए transactions पर नज़र रखना, records संभालना और ज़रूरत पड़ने पर reports देना।", color = Color(0xFFD5DFEC))
-                    Text("• हमेशा अपने नाम का account इस्तेमाल करें। पैसे कहाँ से आए और transactions के records संभालकर रखें।", color = Color(0xFFD5DFEC))
+                    Text("COINSWITCH के फायदे", color = Color(0xFF55D6BE), fontWeight = FontWeight.Bold)
+                    Text("• भारतीय ग्राहकों के लिए Crypto platform और INR से जुड़ी सुविधाएँ।", color = Color(0xFFD5DFEC))
+                    Text("• FIU-IND Reporting Entity registration और KYC/AML compliance framework।", color = Color(0xFFD5DFEC))
+                    Text("• Crypto खरीदने-बेचने के लिए एक ही platform पर शुरुआत करने का विकल्प।", color = Color(0xFFD5DFEC))
+                }
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF18263A)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("CFD / FOREX BROKERS से अंतर", color = Color(0xFFFFC16B), fontWeight = FontWeight.Bold)
+                    Text("Exness या XM जैसे platforms पर Forex/CFD products हो सकते हैं; CoinSwitch पर Crypto products मिलते हैं। दोनों एक जैसे नहीं हैं। भारत में Forex केवल RBI के नियमों के अनुसार authorised persons/ETPs या recognised exchanges के माध्यम से करें। किसी broker की स्थिति RBI की latest list में जाँचें।", color = Color(0xFFD5DFEC))
+                    Text("अगर आपका उद्देश्य भारत में Crypto खरीदना-बेचना है, तो CoinSwitch एक विचार करने योग्य विकल्प है—Forex/CFD का विकल्प नहीं।", color = Color(0xFF55D6BE), fontWeight = FontWeight.SemiBold)
                 }
             }
             Text(
-                "ज़रूरी सूचना: FIU-IND registration का मतलब यह नहीं है कि आपका bank account कभी freeze नहीं होगा, कोई जाँच नहीं हो सकती या हर transaction 100% risk-free है। कानून के अनुसार bank या authorities ज़रूरी कार्रवाई कर सकते हैं। यह registration AML/CFT नियमों के पालन से जुड़ा है; यह किसी तरह की guarantee नहीं है।",
+                "जोखिम और नुकसान भी समझें: Crypto की कीमत बहुत तेजी से ऊपर-नीचे हो सकती है और आपका पूरा लगाया हुआ पैसा भी डूब सकता है। Trading fees और लागू tax भी देखें। FIU-IND registration का मतलब profit, zero risk या bank account कभी freeze न होने की guarantee नहीं है।",
                 color = Color(0xFFFFC16B),
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
-                "अगर आप Exness या XM इस्तेमाल करते हैं, तो ध्यान दें कि वहाँ Forex/CFD जैसे अलग products हो सकते हैं। CoinSwitch यहाँ India-focused Crypto platform के रूप में बताया गया है; यह Forex/CFD broker का विकल्प नहीं है। Account खोलने से पहले fees, risks और सभी terms ध्यान से compare करें।",
+                "हमारी सलाह: पहले platform की fees, terms और risks पढ़ें। केवल उतना ही पैसा लगाएँ जिसका नुकसान आप सह सकते हैं।",
                 color = Color(0xFFD5DFEC)
             )
             Button(
