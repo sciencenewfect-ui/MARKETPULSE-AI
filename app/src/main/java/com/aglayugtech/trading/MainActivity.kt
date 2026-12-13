@@ -2536,13 +2536,6 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
                 else -> "ALL CHECKS PASSED"
             }, "65%+ score + trend/pressure mode + momentum + relative volume + confirmed S/R + higher timeframe")
             FactorRow("Higher-timeframe filter", higherTimeframeReport?.trend ?: if (higherTimeframeRequired) "NOT CONFIRMED" else "NOT REQUIRED", "Opposite or unavailable higher timeframe blocks entry when a higher timeframe exists")
-            HorizontalDivider()
-            Text("EXTERNAL DATA — NOT CONNECTED", style = MaterialTheme.typography.titleMedium, color = Color(0xFFFFC16B))
-            FactorRow("Aggressive buy/sell (trade delta)", "DATA UNAVAILABLE", "Aggressor-side trade feed required")
-            FactorRow("Absorption / footprint", "DATA UNAVAILABLE", "Footprint or order-flow feed required")
-            FactorRow("Order-book liquidity / depth", "DATA UNAVAILABLE", "Live depth feed required")
-            FactorRow("Liquidations / short covering", "DATA UNAVAILABLE", "Liquidation and position data required")
-            FactorRow("News / macro events / hedging", "DATA UNAVAILABLE", "Verified news and derivatives feeds required")
             Text(
                 "Scoring note: Eight weighted factors are used: Trend 20%, Pressure 25%, Momentum 15%, Relative Volume 10%, S/R Structure 15%, Multi-Timeframe 5%, Liquidity Sweep 5%, ATR 5%. Scores are normalized over available data and are not win probabilities. ATR is a volatility filter, not a directional predictor. Reversal entries additionally require the existing closed-candle reversal setup, confirmed S/R breakout/breakdown, eligible prior-trend pressure, pattern volume confirmation, directional momentum/relative volume, higher-timeframe agreement, and a valid stop at the broken confirmed level. Missing external data is never invented. Existing trend/S-R engines are unchanged.",
                 style = MaterialTheme.typography.bodySmall,
