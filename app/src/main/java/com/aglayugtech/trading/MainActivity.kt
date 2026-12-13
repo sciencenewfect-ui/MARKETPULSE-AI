@@ -2213,59 +2213,15 @@ private fun TradingDashboard(
                             Text("FIU-IND registered platform • Learn more", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    // Seamless affiliate disclosure marquee: duplicate the complete line,
-                    // move both copies to the right together, and clip strictly to the viewport.
-                    val affiliateDisclosure =
-                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit. "
-                    var affiliateSegmentWidthPx by remember { mutableIntStateOf(0) }
-                    val affiliateOffset = remember { androidx.compose.animation.core.Animatable(0f) }
-                    LaunchedEffect(affiliateSegmentWidthPx) {
-                        if (affiliateSegmentWidthPx > 0) {
-                            affiliateOffset.snapTo(-affiliateSegmentWidthPx.toFloat())
-                            while (true) {
-                                affiliateOffset.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = tween(
-                                        durationMillis = (affiliateSegmentWidthPx * 5).coerceAtLeast(4000),
-                                        easing = LinearEasing
-                                    )
-                                )
-                                // The second copy occupies the first copy's position at the loop seam.
-                                affiliateOffset.snapTo(-affiliateSegmentWidthPx.toFloat())
-                            }
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(20.dp)
-                            .clipToBounds(),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .wrapContentWidth(unbounded = true)
-                                .offset {
-                                    androidx.compose.ui.unit.IntOffset(affiliateOffset.value.roundToInt(), 0)
-                                },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            repeat(2) { copy ->
-                                Text(
-                                    affiliateDisclosure,
-                                    modifier = Modifier
-                                        .wrapContentWidth(unbounded = true)
-                                        .then(if (copy == 0) Modifier.onSizeChanged {
-                                            affiliateSegmentWidthPx = it.width
-                                        } else Modifier),
-                                    color = Color(0xFF9AAAC2),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
+                    // Fixed affiliate disclosure: keep it stationary and wrap onto multiple lines.
+                    Text(
+                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF9AAAC2),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        softWrap = true
+                    )
                 }
 
                 item {
