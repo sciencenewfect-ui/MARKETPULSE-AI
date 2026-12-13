@@ -3567,7 +3567,7 @@ private fun StructureLineChart(
                                     val secondPrice = priceAt(drawEnd)
                                     if (drawingTool == "LEVEL") {
                                         manualLevelPrice = firstPrice
-                                        manualLevelXFraction = (drawStart.x / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                        manualLevelXFraction = (drawStart.x / size.width.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                                         selectedManualLine = -1
                                     } else if (drawingTool == "HORIZONTAL") {
                                         manualLines += ManualStructureLine("HORIZONTAL", firstIndex, firstPrice, firstIndex, firstPrice)
