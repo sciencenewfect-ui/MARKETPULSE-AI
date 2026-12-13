@@ -1386,7 +1386,7 @@ object MarketPulseCompleteStructureShiftEngine {
                 candle.time >= originTimeForPressure && candle.time <= structureTimeForPressure
         }
         val priorPressure = calculateTrendPressure(priorTrendCandles, state.originalTrend)
-        val relevantPriorPressure = if (downShift) priorPressure.second else priorPressure.first
+        val relevantPriorPressure = if (downShift) priorPressure.first else priorPressure.second
         if (relevantPriorPressure >= 60.0) {
             return result(state, "STRUCTURE_SHIFT_CONFIRMED", "WAIT", false,
                 "Structural reversal confirmed, but prior trend's relevant pressure is not WEAK (<60%); reversal signal blocked")
