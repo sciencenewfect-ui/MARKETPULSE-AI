@@ -3758,7 +3758,6 @@ private fun StructureLineChart(
                     Text("SET LEVEL चुनें और चार्ट पर किसी CONFIRMED SUPPORT (LOW) या RESISTANCE (HIGH) बिंदु को टैप करें। Arrow उसी Pivot से Analysis शुरू करेगा.",
                         color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                 }
-                }
             }
         }
     }
