@@ -2145,56 +2145,51 @@ private fun TradingDashboard(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    // Text-only ticker on the app's existing dark background; no separate box.
-                    val tickerText =
-                        "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only. It does not provide financial, investment or trading advice. All analysis, indicators and signals are for information purposes only and may be inaccurate or delayed. They do not guarantee profits or future results. Cryptocurrency and derivatives trading involve substantial risk, including the possible loss of your capital. Always do your own research and make independent trading decisions. AGLAYUG TECH is not responsible for losses arising from trading decisions.     •     " +
-                        "STEP 1 - TREND: Identify the market trend on your selected timeframe.     •     " +
-                        "STEP 2 - PRESSURE: Check buying and selling pressure using candle bodies and wicks.     •     " +
-                        "STEP 3 - SUPPORT / RESISTANCE: Identify confirmed support and resistance levels.     •     " +
-                        "STEP 4 - TRADE SETUP: Combine trend, pressure and confirmed levels before considering an entry, stop-loss and target.     •     "
-                    var tickerSegmentWidthPx by remember { mutableIntStateOf(0) }
-                    val tickerSegmentWidthDp = with(LocalDensity.current) {
-                        tickerSegmentWidthPx.toDp().value
+                    // Show the disclaimer and each setup step one at a time, fully scrolling left-to-right.
+                    val tickerMessages = listOf(
+                        "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only. It does not provide financial, investment or trading advice. All analysis, indicators and signals are for information purposes only and may be inaccurate or delayed. They do not guarantee profits or future results. Cryptocurrency and derivatives trading involve substantial risk, including the possible loss of your capital. Always do your own research and make independent trading decisions. AGLAYUG TECH is not responsible for losses arising from trading decisions.",
+                        "STEP 1 - TREND: Identify the market trend on your selected timeframe.",
+                        "STEP 2 - PRESSURE: Check buying and selling pressure using candle bodies and wicks.",
+                        "STEP 3 - SUPPORT / RESISTANCE: Identify confirmed support and resistance levels.",
+                        "STEP 4 - TRADE SETUP: Combine trend, pressure and confirmed levels before considering an entry, stop-loss and target."
+                    )
+                    var tickerIndex by remember { mutableIntStateOf(0) }
+                    var tickerTextWidthPx by remember { mutableIntStateOf(0) }
+                    var tickerContainerWidthPx by remember { mutableIntStateOf(0) }
+                    val tickerOffset = remember { androidx.compose.animation.core.Animatable(0f) }
+                    val tickerDensity = LocalDensity.current
+                    LaunchedEffect(tickerIndex, tickerTextWidthPx, tickerContainerWidthPx) {
+                        if (tickerTextWidthPx > 0 && tickerContainerWidthPx > 0) {
+                            tickerOffset.snapTo(-tickerTextWidthPx.toFloat())
+                            val travelPx = tickerTextWidthPx + tickerContainerWidthPx
+                            tickerOffset.animateTo(
+                                targetValue = tickerContainerWidthPx.toFloat(),
+                                animationSpec = tween(
+                                    durationMillis = (travelPx * 14).coerceAtLeast(5000),
+                                    easing = LinearEasing
+                                )
+                            )
+                            tickerIndex = (tickerIndex + 1) % tickerMessages.size
+                        }
                     }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(28.dp),
+                            .height(28.dp)
+                            .onSizeChanged { tickerContainerWidthPx = it.width },
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
-                        val tickerOffset by tickerTransition.animateFloat(
-                            initialValue = -tickerSegmentWidthDp,
-                            targetValue = 0f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(
-                                    durationMillis = (tickerSegmentWidthDp * 18).toInt().coerceAtLeast(9000),
-                                    easing = LinearEasing
-                                ),
-                                repeatMode = RepeatMode.Restart
-                            ),
-                            label = "tickerOffset"
+                        Text(
+                            tickerMessages[tickerIndex],
+                            modifier = Modifier
+                                .offset(x = with(tickerDensity) { tickerOffset.value.toDp() })
+                                .onSizeChanged { tickerTextWidthPx = it.width },
+                            color = Color(0xFF55D6BE),
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
                         )
-                        Row(
-                            modifier = Modifier.offset(x = tickerOffset.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            repeat(2) { index ->
-                                Text(
-                                    tickerText,
-                                    modifier = Modifier
-                                        .padding(horizontal = 14.dp)
-                                        .then(if (index == 0) Modifier.onSizeChanged {
-                                            tickerSegmentWidthPx = it.width
-                                        } else Modifier),
-                                    color = Color(0xFF55D6BE),
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Button(
