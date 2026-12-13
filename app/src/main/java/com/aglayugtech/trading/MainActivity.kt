@@ -2212,23 +2212,23 @@ private fun TradingDashboard(
                             Text("FIU-IND registered platform • Learn more", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    // Affiliate disclosure ticker, same small font with seamless repeated segments.
+                    // Affiliate disclosure continuously enters from the right and exits to the left.
                     val affiliateDisclosure =
                         "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.     •     "
                     var affiliateSegmentWidthPx by remember { mutableIntStateOf(0) }
                     val affiliateOffset = remember { androidx.compose.animation.core.Animatable(0f) }
                     LaunchedEffect(affiliateSegmentWidthPx) {
                         if (affiliateSegmentWidthPx > 0) {
-                            affiliateOffset.snapTo(-affiliateSegmentWidthPx.toFloat())
+                            affiliateOffset.snapTo(0f)
                             while (true) {
                                 affiliateOffset.animateTo(
-                                    targetValue = 0f,
+                                    targetValue = -affiliateSegmentWidthPx.toFloat(),
                                     animationSpec = tween(
                                         durationMillis = (affiliateSegmentWidthPx * 9).coerceAtLeast(7000),
                                         easing = LinearEasing
                                     )
                                 )
-                                affiliateOffset.snapTo(-affiliateSegmentWidthPx.toFloat())
+                                affiliateOffset.snapTo(0f)
                             }
                         }
                     }
