@@ -1096,8 +1096,8 @@ object MarketPulseTradeSetupEngine {
             val priorPressure = if (bullishBreakout) priorSellingPressure else priorBuyingPressure
             val pressureClass = classifyPressure(priorPressure)
             val setupRisk = when (pressureClass) {
-                PressureStrength.WEAK -> "WEAK pressure (0–54%)"
-                PressureStrength.MEDIUM -> "MEDIUM pressure (55–79%); use caution"
+                PressureStrength.WEAK -> "WEAK pressure (0–59%)"
+                PressureStrength.MEDIUM -> "MEDIUM pressure (60–79%); use caution"
                 PressureStrength.STRONG -> "STRONG pressure (80–100%); WAIT"
             }
             val reason = when {
@@ -1136,8 +1136,8 @@ object MarketPulseTradeSetupEngine {
         val relevantPriorPressure = if (match.direction == "BEARISH") priorBuyingPressure else priorSellingPressure
         val pressureClass = classifyPressure(relevantPriorPressure)
         val setupRisk = when (pressureClass) {
-            PressureStrength.WEAK -> "WEAK pressure (0–54%)"
-            PressureStrength.MEDIUM -> "MEDIUM pressure (55–79%); use caution"
+            PressureStrength.WEAK -> "WEAK pressure (0–59%)"
+            PressureStrength.MEDIUM -> "MEDIUM pressure (60–79%); use caution"
             PressureStrength.STRONG -> "STRONG pressure (80–100%); WAIT"
         }
         val reason = when {
@@ -3899,7 +3899,7 @@ private fun TrendPressurePanel(
                 style = MaterialTheme.typography.labelSmall
             )
             Text(
-                "Pressure: 0–54% Weak • 55–79% Medium • 80–100% Strong",
+                "Pressure: 0–59% Weak • 60–79% Medium • 80–100% Strong",
                 color = muted,
                 style = MaterialTheme.typography.labelSmall
             )
