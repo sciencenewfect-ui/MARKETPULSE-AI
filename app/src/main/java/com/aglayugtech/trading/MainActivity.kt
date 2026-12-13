@@ -755,10 +755,14 @@ object MarketPulseStep12Engine {
             greenSellingPercent = greenPressure.second,
             redBuyingPercent = redPressure.first,
             redSellingPercent = redPressure.second,
-            rule1SupportLevel = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_1" }?.price,
-            rule1SupportIndex = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_1" }?.index,
-            rule1ResistanceLevel = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_1" }?.price,
-            rule1ResistanceIndex = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_1" }?.index,
+            // confirmedRawSwings() emits the alternating, fully confirmed
+            // S/R pivots as SEQUENTIAL. Feed those actual latest pivots into
+            // the structure slots; filtering only RULE_1/RULE_2 made both levels
+            // permanently null on the Multi-Factor page.
+            rule1SupportLevel = lastSupport?.price,
+            rule1SupportIndex = lastSupport?.index,
+            rule1ResistanceLevel = lastResistance?.price,
+            rule1ResistanceIndex = lastResistance?.index,
             rule2SupportLevel = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_2" }?.price,
             rule2SupportIndex = confirmedPivots.lastOrNull { !it.high && it.sourceRule == "RULE_2" }?.index,
             rule2ResistanceLevel = confirmedPivots.lastOrNull { it.high && it.sourceRule == "RULE_2" }?.price,
@@ -2308,7 +2312,8 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
         volatilityScore * 0.05
     val availableCount = listOf(
         closed.size >= 10, closed.size >= 10, momentum != null, volumeRatio != null,
-        support != null || resistance != null, higherTimeframeReport != null,
+        support != null || resistance != null,
+        higherTimeframeName == null || higherTimeframeReport != null,
         sweepWindow.size >= 10, atrPercent != null
     ).count { it }
     // The displayed score is normalized to the weights of factors with real data.
@@ -2466,7 +2471,7 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             FactorRow("Recent price momentum", momentum?.let { String.format(Locale.US, "%.3f%%", it) } ?: "DATA UNAVAILABLE", "Last 6 closed candles")
             FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
             FactorRow("Support / Resistance structure", report.trend, "Confirmed Support: ${support?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} • Resistance: ${resistance?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
-            FactorRow("Multi-timeframe alignment", higherTimeframeReport?.trend ?: "DATA UNAVAILABLE", higherTimeframeName?.let { "Higher timeframe: $it" } ?: "No higher timeframe filter")
+            FactorRow("Multi-timeframe alignment", higherTimeframeReport?.trend ?: if (higherTimeframeName == null) "NOT REQUIRED" else "DATA UNAVAILABLE", higherTimeframeName?.let { "Higher timeframe: $it" } ?: "No higher timeframe filter")
             FactorRow("Liquidity sweep", when (liquiditySweep) { 1.0 -> "BUY-SIDE REVERSAL" ; -1.0 -> "SELL-SIDE REVERSAL"; else -> "NO CONFIRMED SWEEP" }, "Last closed candle vs previous 10-candle high/low")
             FactorRow("Volatility / ATR", atrPercent?.let { String.format(Locale.US, "%.3f%% ATR", it) } ?: "DATA UNAVAILABLE", "14-period average true range • tradeability filter")
             HorizontalDivider()
