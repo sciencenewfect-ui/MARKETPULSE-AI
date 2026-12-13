@@ -17,6 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -2087,22 +2089,67 @@ private fun TradingDashboard(
                         "Live Market Intelligence • by AGLAYUG TECH",
                         color = dark.secondary
                     )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = onOpenCoinSwitch,
-                        modifier = Modifier.fillMaxWidth()
+                    Spacer(Modifier.height(12.dp))
+                    val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
+                    val tickerShift by tickerTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 7000),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "tickerShift"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF142B3A)),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        Text("Open CoinSwitch Affiliate")
+                        Text(
+                            "✦ MARKETPULSE AI  •  LIVE MARKET INSIGHTS  •  SMARTER CHART ANALYSIS  •  ",
+                            modifier = Modifier.offset(x = (tickerShift * 42f).dp).padding(horizontal = 12.dp),
+                            color = Color(0xFF55D6BE),
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text("Complete market analysis is shown below the chart.", color = Color(0xFF9AAAC2), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = onOpenCoinSwitch,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF087F68),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(vertical = 16.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("OPEN COINSWITCH ACCOUNT", fontWeight = FontWeight.Bold)
+                            Text("FIU-IND registered platform • Learn more", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Text(
+                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.",
+                        color = Color(0xFF9AAAC2),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
 
                 item {
                     Text("CRYPTO MARKET", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach {
-                            selectedSymbol ->
+                        listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { selectedSymbol ->
+                            val coinColors = when (selectedSymbol) {
+                                "BTCUSDT" -> Triple(Color(0xFFF7931A), Color(0xFF4A2D12), Color.White)
+                                "ETHUSDT" -> Triple(Color(0xFF627EEA), Color(0xFF202D58), Color.White)
+                                "SOLUSDT" -> Triple(Color(0xFF9945FF), Color(0xFF35204F), Color.White)
+                                else -> Triple(Color(0xFFF0B90B), Color(0xFF493B12), Color.White)
+                            }
                             FilterChip(
                                 selected = symbol == selectedSymbol,
                                 onClick = {
@@ -2110,7 +2157,13 @@ private fun TradingDashboard(
                                     symbol = selectedSymbol
                                     price = null
                                 },
-                                label = { Text(selectedSymbol.removeSuffix("USDT")) }
+                                label = { Text(selectedSymbol.removeSuffix("USDT"), fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = coinColors.second,
+                                    selectedContainerColor = coinColors.first,
+                                    labelColor = coinColors.third,
+                                    selectedLabelColor = Color(0xFF101828)
+                                )
                             )
                         }
                     }
@@ -2121,12 +2174,6 @@ private fun TradingDashboard(
                                 String.format(Locale.US, "%,.2f USDT", it)
                             } ?: "—")
                     )
-                    Text(
-                        status,
-                        color = if (status.startsWith("LIVE")) {
-                            dark.primary
-                        } else Color(0xFFFFC16B)
-                    )
                     error?.let {
                         Text("History error: $it", color = Color(0xFFFF7185))
                     }
@@ -2135,31 +2182,29 @@ private fun TradingDashboard(
                 item {
                     Text("Timeframe")
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("1m", "5m", "15m", "1h").forEach {
-                            value ->
+                        listOf("1m", "5m", "15m", "1h").forEach { value ->
+                            val tfColors = when (value) {
+                                "1m" -> Triple(Color(0xFF087F68), Color(0xFF123D38), Color.White)
+                                "5m" -> Triple(Color(0xFF2563EB), Color(0xFF172F58), Color.White)
+                                "15m" -> Triple(Color(0xFF9333EA), Color(0xFF38204F), Color.White)
+                                else -> Triple(Color(0xFFD97706), Color(0xFF4A3017), Color.White)
+                            }
                             FilterChip(
                                 selected = tf == value,
                                 onClick = {
                                     activeFeedKey = "$symbol|$value"
                                     tf = value
                                 },
-                                label = { Text(value) }
+                                label = { Text(value, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = tfColors.second,
+                                    selectedContainerColor = tfColors.first,
+                                    labelColor = tfColors.third,
+                                    selectedLabelColor = Color.White
+                                )
                             )
                         }
                     }
-                }
-
-                item {
-                    Text(
-                        "Live Candlestick Chart • $tf",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    CandlestickChart(
-                        data = candles,
-                        livePrice = price,
-                        analysis = effectiveReport,
-                        timeframe = tf
-                    )
                 }
 
                 item {
@@ -2188,6 +2233,20 @@ private fun TradingDashboard(
                             if (selection == null) manualPivotSelections.remove(activePivotKey)
                             else manualPivotSelections[activePivotKey] = selection
                         }
+                    )
+                }
+
+                item {
+                    Text(
+                        "Live Candlestick Chart • $tf",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFF55D6BE)
+                    )
+                    CandlestickChart(
+                        data = candles,
+                        livePrice = price,
+                        analysis = effectiveReport,
+                        timeframe = tf
                     )
                 }
 
@@ -2614,39 +2673,72 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Color(0xFF0B1220))
+                .verticalScroll(rememberScrollState())
                 .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             TextButton(onClick = onBack) {
-                Text("← Back to Dashboard")
+                Text("← Back to MARKETPULSE AI", color = Color(0xFF55D6BE))
             }
             Text(
                 "COINSWITCH",
                 style = MaterialTheme.typography.headlineMedium,
-                color = Color(0xFF55D6BE)
+                color = Color(0xFF55D6BE),
+                fontWeight = FontWeight.Bold
             )
-            Text("Crypto Exchange Registration")
-            Text("Continue using the CoinSwitch referral link.")
-
+            Text(
+                "Why consider an Indian crypto platform?",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White
+            )
+            Text(
+                "CoinSwitch is operated by Bitcipher Labs LLP. Its published KYC-AML policy states that it is registered with the Financial Intelligence Unit–India (FIU-IND) as a Reporting Entity under the Prevention of Money Laundering Act (PMLA).",
+                color = Color(0xFFD5DFEC)
+            )
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF132D35)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("WHAT THIS MEANS", color = Color(0xFF55D6BE), fontWeight = FontWeight.Bold)
+                    Text("• KYC and customer verification processes apply.")
+                    Text("• The platform has AML monitoring, record-keeping and reporting obligations.")
+                    Text("• Use an account in your own name and keep transaction/source-of-funds records.")
+                }
+            }
+            Text(
+                "Important: FIU-IND registration is for AML/CFT compliance. It does NOT guarantee that a bank account can never be frozen, prevent every investigation, or make every transaction risk-free. Banks and authorities may take action where legally required.",
+                color = Color(0xFFFFC16B),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                "If you use Exness or XM, note that those services may offer different products. CoinSwitch is presented here as an India-focused crypto platform; it is not a substitute for a forex/CFD broker. Compare fees, risks and terms before choosing.",
+                color = Color(0xFFD5DFEC)
+            )
             Button(
                 onClick = {
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(COINSWITCH_URL))
-                        )
-                    } catch (_: Exception) {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(COINSWITCH_URL)))
                     }
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF087F68),
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(vertical = 16.dp)
             ) {
-                Text("Continue to CoinSwitch")
+                Text("CONTINUE TO COINSWITCH", fontWeight = FontWeight.Bold)
             }
-
-            Text("Referral code: ZUBQFCc", style = MaterialTheme.typography.bodySmall)
+            Text("Referral code: ZUBQFCc", color = Color(0xFFAAB8CC), style = MaterialTheme.typography.bodySmall)
             Text(
-                "CoinSwitch is an external service. Account creation, KYC and trading are subject to its terms and eligibility requirements.",
+                "Affiliate disclosure: AGLAYUG TECH may receive a referral benefit if you register through this link. Account creation, KYC, availability and trading remain subject to CoinSwitch terms and eligibility.",
+                color = Color(0xFFAAB8CC),
                 style = MaterialTheme.typography.bodySmall
             )
+            TextButton(onClick = onBack) { Text("Back to dashboard") }
         }
     }
 }
