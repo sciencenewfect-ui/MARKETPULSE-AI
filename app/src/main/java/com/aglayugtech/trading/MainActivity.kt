@@ -2309,7 +2309,12 @@ fun MultiFactorAnalysisPage(
         }
     }
 
-    val closed = candles.filter { it.isClosed }
+    val allClosed = candles.filter { it.isClosed }
+    // Multi-factor analysis is scoped to the exact Support/Resistance pivot
+    // selected on the dashboard. Without a pivot, do not silently analyze
+    // the whole chart as if it were the selected trade.
+    val pivotStartIndex = selectedPivot?.index?.coerceIn(0, allClosed.size)
+    val closed = if (pivotStartIndex != null) allClosed.drop(pivotStartIndex) else emptyList()
     val report = remember(closed) { MarketPulseStep12Engine.analyze(closed) }
     val recent = closed.takeLast(20)
     val prior = closed.dropLast(1).takeLast(19)
@@ -2323,9 +2328,14 @@ fun MultiFactorAnalysisPage(
     } else null
 
     // Eight-factor directional model. Locked trend/S-R engines are read-only here.
-    val trendScore = when {
-        report.trend == "UPTREND" -> 1.0
-        report.trend == "DOWNTREND" -> -1.0
+    val selectedDirection = when {
+        selectedPivot == null -> "WAIT • SELECT PIVOT"
+        selectedPivot.isHigh -> "DOWNTREND"
+        else -> "UPTREND"
+    }
+    val trendScore = when (selectedDirection) {
+        "UPTREND" -> 1.0
+        "DOWNTREND" -> -1.0
         else -> 0.0
     }
     val pressureScore = ((report.buyingPercent - report.sellingPercent) / 100.0)
@@ -2337,11 +2347,11 @@ fun MultiFactorAnalysisPage(
         latest.close < latest.open -> -1.0
         else -> 0.0
     }
-    val support = report.confirmedSupportForStructure
-    val resistance = report.confirmedResistanceForStructure
+    val support = selectedPivot?.takeIf { !it.isHigh }?.price
+    val resistance = selectedPivot?.takeIf { it.isHigh }?.price
     val structureScore = when {
-        report.trend == "UPTREND" && support != null && latest != null && latest.close > support -> 1.0
-        report.trend == "DOWNTREND" && resistance != null && latest != null && latest.close < resistance -> -1.0
+        selectedDirection == "UPTREND" && support != null && latest != null && latest.close > support -> 1.0
+        selectedDirection == "DOWNTREND" && resistance != null && latest != null && latest.close < resistance -> -1.0
         else -> 0.0
     }
     val higherTrendScore = when (higherTimeframeReport?.trend) {
@@ -2503,6 +2513,17 @@ fun MultiFactorAnalysisPage(
         ) {
             TextButton(onClick = onBack) { Text("← Back to Dashboard") }
             Text("MULTI-FACTOR AI ANALYSIS", style = MaterialTheme.typography.titleLarge, color = Color(0xFF55D6BE))
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF142238))) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("SELECTED DASHBOARD TRADE", color = Color(0xFF55D6BE), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        if (selectedPivot == null) "No Support/Resistance pivot selected. Go back and tap a confirmed pivot on the chart."
+                        else "${symbol.removeSuffix("USDT")} • $timeframe • ${if (selectedPivot.isHigh) "RESISTANCE / DOWNTREND" else "SUPPORT / UPTREND"} • ${String.format(Locale.US, "%.2f", selectedPivot.price)}",
+                        color = Color.White
+                    )
+                    Text("All candle-based factors below use closed candles starting at the selected pivot candle.", color = Color(0xFF9AAAC2), style = MaterialTheme.typography.bodySmall)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { item ->
                     FilterChip(selected = symbol == item, onClick = { symbol = item; candles = emptyList(); price = null }, label = { Text(item.removeSuffix("USDT")) })
@@ -2535,11 +2556,11 @@ fun MultiFactorAnalysisPage(
                 }
             }
             Text("AVAILABLE MARKET FACTORS", style = MaterialTheme.typography.titleMedium)
-            FactorRow("Market trend", report.trend, if (trendScore > 0) "BUY bias" else if (trendScore < 0) "SELL bias" else "Neutral / unclear")
+            FactorRow("Market trend", selectedDirection, if (trendScore > 0) "BUY bias • selected Support pivot" else if (trendScore < 0) "SELL bias • selected Resistance pivot" else "Select a confirmed chart pivot")
             FactorRow("Candle buying pressure", String.format(Locale.US, "%.1f%%", report.buyingPercent), String.format(Locale.US, "Selling: %.1f%%", report.sellingPercent))
             FactorRow("Recent price momentum", momentum?.let { String.format(Locale.US, "%.3f%%", it) } ?: "DATA UNAVAILABLE", "Last 6 closed candles")
             FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
-            FactorRow("Support / Resistance structure", report.trend, "Confirmed Support: ${support?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} • Resistance: ${resistance?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
+            FactorRow("Support / Resistance structure", if (selectedPivot == null) "PIVOT NOT SELECTED" else if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW", "Selected trade anchor: ${selectedPivot?.price?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
             FactorRow("Multi-timeframe alignment", higherTimeframeReport?.trend ?: if (higherTimeframeName == null) "NOT REQUIRED" else "DATA UNAVAILABLE", higherTimeframeName?.let { "Higher timeframe: $it" } ?: "No higher timeframe filter")
             FactorRow("Liquidity sweep", when (liquiditySweep) { 1.0 -> "BUY-SIDE REVERSAL" ; -1.0 -> "SELL-SIDE REVERSAL"; else -> "NO CONFIRMED SWEEP" }, "Last closed candle vs previous 10-candle high/low")
             FactorRow("Volatility / ATR", atrPercent?.let { String.format(Locale.US, "%.3f%% ATR", it) } ?: "DATA UNAVAILABLE", "14-period average true range • tradeability filter")
