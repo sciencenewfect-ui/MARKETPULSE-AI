@@ -1927,35 +1927,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App() {
     var showCoinSwitch by remember { mutableStateOf(false) }
-    var showMultiFactor by remember { mutableStateOf(false) }
-    var selectedTradeSymbol by remember { mutableStateOf("BTCUSDT") }
-    var selectedTradeTimeframe by remember { mutableStateOf("1m") }
-    var selectedTradePivot by remember { mutableStateOf<ManualPivotSelection?>(null) }
-
-    when {
-        showCoinSwitch -> CoinSwitchScreen(onBack = { showCoinSwitch = false })
-        showMultiFactor -> MultiFactorAnalysisPage(
-            onBack = { showMultiFactor = false },
-            initialSymbol = selectedTradeSymbol,
-            initialTimeframe = selectedTradeTimeframe,
-            selectedPivot = selectedTradePivot
-        )
-        else -> TradingDashboard(
-            onOpenCoinSwitch = { showCoinSwitch = true },
-            onOpenMultiFactor = { symbol, timeframe, pivot ->
-                selectedTradeSymbol = symbol
-                selectedTradeTimeframe = timeframe
-                selectedTradePivot = pivot
-                showMultiFactor = true
-            }
-        )
-    }
+    if (showCoinSwitch) CoinSwitchScreen(onBack = { showCoinSwitch = false })
+    else TradingDashboard(onOpenCoinSwitch = { showCoinSwitch = true })
 }
 
 @Composable
 private fun TradingDashboard(
-    onOpenCoinSwitch: () -> Unit,
-    onOpenMultiFactor: (String, String, ManualPivotSelection?) -> Unit
+    onOpenCoinSwitch: () -> Unit
 ) {
     val feed = remember { PublicMarketFeed() }
 
@@ -2117,12 +2095,7 @@ private fun TradingDashboard(
                         Text("Open CoinSwitch Affiliate")
                     }
                     Spacer(Modifier.height(6.dp))
-                    Button(
-                        onClick = { onOpenMultiFactor(symbol, tf, manualPivotSelections[activePivotKey]) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("OPEN MULTI-FACTOR AI SIGNAL")
-                    }
+                    Text("Complete market analysis is shown below the chart.", color = Color(0xFF9AAAC2), style = MaterialTheme.typography.bodySmall)
                 }
 
                 item {
@@ -2210,10 +2183,10 @@ private fun TradingDashboard(
                         livePrice = price,
                         analysis = effectiveReport,
                         rule3Swings = rule3Swings,
-                        selectedPivot = manualPivotSelections[tf],
+                        selectedPivot = manualPivotSelections[activePivotKey],
                         onPivotSelected = { selection ->
                             if (selection == null) manualPivotSelections.remove(activePivotKey)
-                            else manualPivotSelections[tf] = selection
+                            else manualPivotSelections[activePivotKey] = selection
                         }
                     )
                 }
@@ -2224,7 +2197,17 @@ private fun TradingDashboard(
                         timeframe = tf,
                         candles = candles,
                         positionState = positionStates[positionKey] ?: PositionEngineState(),
-                        selectedPivot = manualPivotSelections[tf]
+                        selectedPivot = manualPivotSelections[activePivotKey]
+                    )
+                }
+
+                item {
+                    HorizontalDivider(color = Color(0xFF334155), thickness = 1.dp)
+                    Text("MULTI-FACTOR AI ANALYSIS • $tf", style = MaterialTheme.typography.titleLarge, color = Color(0xFF55D6BE))
+                    MultiFactorAnalysisPage(
+                        initialSymbol = symbol,
+                        initialTimeframe = tf,
+                        selectedPivot = manualPivotSelections[activePivotKey]
                     )
                 }
 
@@ -2248,7 +2231,6 @@ private fun TradingDashboard(
 
 @Composable
 private fun MultiFactorAnalysisPage(
-    onBack: () -> Unit,
     initialSymbol: String,
     initialTimeframe: String,
     selectedPivot: ManualPivotSelection?
@@ -2511,27 +2493,10 @@ private fun MultiFactorAnalysisPage(
         else -> Color(0xFFFFC16B)
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFF55D6BE),
-            background = Color(0xFF0B1220),
-            surface = Color(0xFF111C2E),
-            onBackground = Color(0xFFE8EEF8),
-            onSurface = Color(0xFFE8EEF8),
-            onPrimary = Color(0xFF0B1220)
-        )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color(0xFF0B1220),
-            contentColor = Color(0xFFE8EEF8)
-        ) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            TextButton(onClick = onBack) { Text("← Back to Dashboard") }
-            Text("MULTI-FACTOR AI ANALYSIS", style = MaterialTheme.typography.titleLarge, color = Color(0xFF55D6BE))
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF142238))) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("SELECTED DASHBOARD TRADE", color = Color(0xFF55D6BE), style = MaterialTheme.typography.labelLarge)
@@ -2541,16 +2506,6 @@ private fun MultiFactorAnalysisPage(
                         color = Color.White
                     )
                     Text("All candle-based factors below use closed candles starting at the selected pivot candle.", color = Color(0xFF9AAAC2), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { item ->
-                    FilterChip(selected = symbol == item, onClick = {}, enabled = false, label = { Text(item.removeSuffix("USDT")) })
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("1m", "5m", "15m", "1h").forEach { item ->
-                    FilterChip(selected = timeframe == item, onClick = {}, enabled = false, label = { Text(item) })
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17243A))) {
@@ -2611,8 +2566,6 @@ private fun MultiFactorAnalysisPage(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFF9AAAC2)
             )
-        }
-        }
     }
 }
 
