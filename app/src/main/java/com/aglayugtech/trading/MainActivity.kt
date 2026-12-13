@@ -3191,6 +3191,8 @@ private fun StructureLineChart(
     var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
     // Manual drawings are independent for each timeframe and never feed the trading engine.
     var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
+    var manualLevelPrice by remember(timeframe) { mutableStateOf<Double?>(null) }
+    var manualLevelDirection by remember(timeframe) { mutableStateOf("UPSIDE") }
     var selectedManualLine by remember(timeframe) { mutableIntStateOf(-1) }
     var previewTrendStart by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
     var previewTrendPoint by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
@@ -3265,8 +3267,9 @@ private fun StructureLineChart(
                         containerColor = Color.Black,
                         contentColor = Color.White
                     )) { Text("Horizontal Line", color = Color.White) }
-                if (manualLines.isNotEmpty()) {
-                    Button(onClick = { manualLines.clear(); selectedManualLine = -1; previewTrendPoint = null },
+                Button(onClick = { drawingTool = if (drawingTool == "LEVEL") "NONE" else "LEVEL" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF174B62))) { Text("Set Level", color = Color.White) }
+                if (manualLines.isNotEmpty() || manualLevelPrice != null) {
+                    Button(onClick = { manualLines.clear(); manualLevelPrice = null; selectedManualLine = -1; previewTrendPoint = null },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF59313A))) {
                         Text("Clear")
                     }
@@ -3275,6 +3278,7 @@ private fun StructureLineChart(
             Text(
                 if (drawingTool == "TREND") "Ek ungali se line ko drag karke banayein; end handles se angle/length aur beech se poori line adjust karein"
                 else if (drawingTool == "HORIZONTAL") "Horizontal Line: jis price par line chahiye, chart par tap karein"
+                else if (drawingTool == "LEVEL") "SET LEVEL: chart par apne pasand ke price par tap karein"
                 else "Drawing ke liye upar se line tool chunein",
                 color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall
             )
@@ -3510,7 +3514,10 @@ private fun StructureLineChart(
                                     val firstPrice = priceAt(drawStart)
                                     val secondIndex = indexAt(drawEnd)
                                     val secondPrice = priceAt(drawEnd)
-                                    if (drawingTool == "HORIZONTAL") {
+                                    if (drawingTool == "LEVEL") {
+                                        manualLevelPrice = firstPrice
+                                        selectedManualLine = -1
+                                    } else if (drawingTool == "HORIZONTAL") {
                                         manualLines += ManualStructureLine("HORIZONTAL", firstIndex, firstPrice, firstIndex, firstPrice)
                                     } else if (kotlin.math.abs(secondIndex-firstIndex)>=0.25 ||
                                         kotlin.math.abs(secondPrice-firstPrice)>0.000001) {
@@ -3564,6 +3571,10 @@ private fun StructureLineChart(
                         drawCircle(Color(0xFFB66BFF), 4.dp.toPx(), p1)
                         drawCircle(Color.White, 7.dp.toPx(), p2)
                         drawCircle(Color(0xFFB66BFF), 4.dp.toPx(), p2)
+                    }
+                    manualLevelPrice?.let { level ->
+                        val y = bottom - ((level - chartLow) / range).toFloat() * height
+                        drawLine(Color(0xFF35C7F3), Offset(left, y), Offset(right + horizontalPanPixels, y), 2.5.dp.toPx())
                     }
                     manualLines.forEachIndexed { lineIndex, line ->
                         val first = manualPoint(line.firstIndex, line.firstPrice)
