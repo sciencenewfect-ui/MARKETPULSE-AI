@@ -2553,11 +2553,31 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
 
 @Composable
 private fun FactorRow(title: String, value: String, detail: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF111C2E))) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    // Consistent MARKETPULSE navy/teal brand palette with subtle per-card variation.
+    // The title-based selection stays stable during recomposition.
+    val cardPalette = listOf(
+        Color(0xFF142238),
+        Color(0xFF17263A),
+        Color(0xFF132B35),
+        Color(0xFF1A253B),
+        Color(0xFF162D3A),
+        Color(0xFF19263A)
+    )
+    val paletteIndex = (title.hashCode().ushr(1) % cardPalette.size)
+    val cardBackground = cardPalette[paletteIndex]
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBackground),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = Color(0xFFE8EEF8))
-            Text(value, color = Color(0xFF55D6BE))
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFF9AAAC2))
+            Text(value, style = MaterialTheme.typography.titleMedium, color = Color(0xFF55D6BE))
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFFAAB8CC))
         }
     }
 }
