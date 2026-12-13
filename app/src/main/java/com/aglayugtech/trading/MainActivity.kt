@@ -3193,8 +3193,8 @@ private fun StructureLineChart(
     // Manual drawings are independent for each timeframe and never feed the trading engine.
     var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
     var manualLevelPrice by remember(timeframe) { mutableStateOf<Double?>(null) }
-    var manualLevelXFraction by remember(timeframe) { mutableStateOf(0.5f) }
-    var manualLevelDirection by remember(timeframe) { mutableStateOf("UPSIDE") }
+    var manualLevelPivotIndex by remember(timeframe) { mutableIntStateOf(-1) }
+    var manualLevelIsHigh by remember(timeframe) { mutableStateOf<Boolean?>(null) }
     var selectedManualLine by remember(timeframe) { mutableIntStateOf(-1) }
     var previewTrendStart by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
     var previewTrendPoint by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
@@ -3297,7 +3297,7 @@ private fun StructureLineChart(
                     }
                     if (manualLevelPrice != null) {
                         Button(
-                            onClick = { manualLevelPrice = null; manualLevelXFraction = 0.5f },
+                            onClick = { manualLevelPrice = null; manualLevelPivotIndex = -1; manualLevelIsHigh = null },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF8A5A28),
                                 contentColor = Color.White
@@ -3309,7 +3309,8 @@ private fun StructureLineChart(
                         onClick = {
                             manualLines.clear()
                             manualLevelPrice = null
-                            manualLevelXFraction = 0.5f
+                            manualLevelPivotIndex = -1
+                            manualLevelIsHigh = null
                             selectedManualLine = -1
                             previewTrendPoint = null
                             previewTrendStart = null
@@ -3566,9 +3567,23 @@ private fun StructureLineChart(
                                     val secondIndex = indexAt(drawEnd)
                                     val secondPrice = priceAt(drawEnd)
                                     if (drawingTool == "LEVEL") {
-                                        manualLevelPrice = firstPrice
-                                        manualLevelXFraction = (drawStart.x / size.width.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-                                        selectedManualLine = -1
+                                        // Set Level snaps ONLY to an actual confirmed support/resistance pivot.
+                                        // A free tap between pivots must not create a false anchor.
+                                        val tappedPivot = visiblePoints.map { pivot ->
+                                            val x = leftPx + ((pivot.index - visibleStart).toFloat() /
+                                                (visibleData.size - 1).coerceAtLeast(1)) * plotWidth + horizontalPanPixels
+                                            val y = bottomPx - ((pivot.price - chartLow) / range).toFloat() * plotHeight
+                                            val dx = x - drawStart.x
+                                            val dy = y - drawStart.y
+                                            pivot to kotlin.math.sqrt(dx * dx + dy * dy)
+                                        }.minByOrNull { it.second }
+                                            ?.takeIf { it.second <= 30.dp.toPx() }?.first
+                                        if (tappedPivot != null) {
+                                            manualLevelPrice = tappedPivot.price
+                                            manualLevelPivotIndex = tappedPivot.index
+                                            manualLevelIsHigh = tappedPivot.high
+                                            selectedManualLine = -1
+                                        }
                                     } else if (drawingTool == "HORIZONTAL") {
                                         manualLines += ManualStructureLine("HORIZONTAL", firstIndex, firstPrice, firstIndex, firstPrice)
                                     } else if (kotlin.math.abs(secondIndex-firstIndex)>=0.25 ||
@@ -3625,29 +3640,22 @@ private fun StructureLineChart(
                         drawCircle(Color(0xFFB66BFF), 4.dp.toPx(), p2)
                     }
                     manualLevelPrice?.let { level ->
-                        val y = bottom - ((level - chartLow) / range).toFloat() * height
-                        val markerColor = if (manualLevelDirection == "UPSIDE") Color(0xFF18C98B) else Color(0xFFFF5364)
-                        // The circle is the explicit anchor: its center is the selected price level.
-                        drawLine(markerColor, Offset(left, y), Offset(right + horizontalPanPixels, y), 2.5.dp.toPx())
-                        // Place the circle exactly at the chart x-coordinate the user tapped,
-                        // rather than pinning it to the far-left edge of the plot.
-                        val markerX = (left + manualLevelXFraction * (right - left)).coerceIn(left, right)
-                        val markerCenter = Offset(markerX, y)
-                        drawCircle(Color.White, 11.dp.toPx(), markerCenter)
-                        drawCircle(markerColor, 8.dp.toPx(), markerCenter)
-                        // Direction arrow inside the anchor circle: up = UPSIDE, down = DOWNSIDE.
-                        val arrowTop = if (manualLevelDirection == "UPSIDE") -4.dp.toPx() else 4.dp.toPx()
-                        val arrowBottom = -arrowTop
-                        val arrowStroke = 2.dp.toPx()
-                        drawLine(Color.White, Offset(markerCenter.x, markerCenter.y + arrowTop),
-                            Offset(markerCenter.x, markerCenter.y + arrowBottom), arrowStroke)
-                        val wing = 3.dp.toPx()
-                        val arrowTipY = markerCenter.y + arrowTop
-                        val arrowWingY = if (manualLevelDirection == "UPSIDE") arrowTipY + wing else arrowTipY - wing
-                        drawLine(Color.White, Offset(markerCenter.x, arrowTipY),
-                            Offset(markerCenter.x - wing, arrowWingY), arrowStroke)
-                        drawLine(Color.White, Offset(markerCenter.x, arrowTipY),
-                            Offset(markerCenter.x + wing, arrowWingY), arrowStroke)
+                        val pivotIndex = manualLevelPivotIndex
+                        val markerPoint = if (pivotIndex >= 0) manualPoint(pivotIndex.toDouble(), level) else null
+                        markerPoint?.let { center ->
+                            val upTrend = analysis.trend.equals("UPTREND", true)
+                            val arrowColor = if (upTrend) Color(0xFF18C98B) else Color(0xFFFF5364)
+                            // Only one directional arrow is drawn at the selected confirmed pivot.
+                            val direction = if (upTrend) -1f else 1f
+                            val shaft = 13.dp.toPx()
+                            val wing = 7.dp.toPx()
+                            val stroke = 3.5.dp.toPx()
+                            val tip = Offset(center.x, center.y + direction * shaft)
+                            val tail = Offset(center.x, center.y - direction * shaft)
+                            drawLine(arrowColor, tail, tip, stroke)
+                            drawLine(arrowColor, tip, Offset(tip.x - wing, tip.y - direction * wing), stroke)
+                            drawLine(arrowColor, tip, Offset(tip.x + wing, tip.y - direction * wing), stroke)
+                        }
                     }
                     manualLines.forEachIndexed { lineIndex, line ->
                         val first = manualPoint(line.firstIndex, line.firstPrice)
@@ -3702,74 +3710,54 @@ private fun StructureLineChart(
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
-                if (manualLevelPrice != null) {
+                if (manualLevelPrice != null && manualLevelPivotIndex >= 0) {
                     val level = manualLevelPrice!!
-                    val eligibleCandles = remember(data, level, manualLevelDirection) {
-                        data.filter { candle ->
-                            candle.isClosed && if (manualLevelDirection == "UPSIDE") candle.low > level
-                            else candle.high < level
+                    val anchorIndex = manualLevelPivotIndex
+                    val upTrend = analysis.trend.equals("UPTREND", true)
+                    val downTrend = analysis.trend.equals("DOWNTREND", true)
+                    val afterAnchor = remember(data, anchorIndex) {
+                        data.drop((anchorIndex + 1).coerceAtMost(data.size)).filter { it.isClosed }
+                    }
+                    val pressureCandles = remember(afterAnchor, upTrend, downTrend) {
+                        when {
+                            upTrend -> afterAnchor.filter { it.close > it.open }
+                            downTrend -> afterAnchor.filter { it.close < it.open }
+                            else -> emptyList()
                         }
                     }
-                    fun calculateManualPressure(group: List<Candle>): Pair<Double, Double> {
+                    val pressure = remember(pressureCandles) {
                         var buy = 0.0
                         var sell = 0.0
                         var count = 0
-                        group.forEach { candle ->
+                        pressureCandles.forEach { candle ->
                             val candleRange = (candle.high - candle.low).coerceAtLeast(0.0)
-                            if (candleRange <= 0.0 || candle.close == candle.open) return@forEach
+                            if (candleRange <= 0.0) return@forEach
                             val body = abs(candle.close - candle.open)
                             val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
                             val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
-                            val green = candle.close > candle.open
-                            buy += (if (green) body + lowerWick else lowerWick) / candleRange * 100.0
-                            sell += (if (green) upperWick else body + upperWick) / candleRange * 100.0
+                            buy += (if (candle.close > candle.open) body + lowerWick else lowerWick) / candleRange * 100.0
+                            sell += (if (candle.close < candle.open) body + upperWick else upperWick) / candleRange * 100.0
                             count++
                         }
-                        return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
+                        if (count == 0) 0.0 to 0.0 else buy / count to sell / count
                     }
-                    val pressure = remember(eligibleCandles) { calculateManualPressure(eligibleCandles) }
-                    Text("MANUAL LEVEL ANALYSIS • $timeframe", color = Color(0xFF35C7F3), style = MaterialTheme.typography.titleSmall)
-                    Text("Marked Price: ${String.format(Locale.US, "%.8f", level)}", color = Color.White)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { manualLevelDirection = "UPSIDE" },
-                            modifier = Modifier.weight(1f).height(54.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (manualLevelDirection == "UPSIDE") Color(0xFF087F5B) else Color(0xFF263448),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                "▲  UPSIDE",
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                        }
-                        Button(
-                            onClick = { manualLevelDirection = "DOWNSIDE" },
-                            modifier = Modifier.weight(1f).height(54.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (manualLevelDirection == "DOWNSIDE") Color(0xFFB3263A) else Color(0xFF263448),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                "▼  DOWNSIDE",
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                        }
+                    val anchorType = if (manualLevelIsHigh == true) "RESISTANCE HIGH" else "SUPPORT LOW"
+                    val directionLabel = when {
+                        upTrend -> "UPTREND • GREEN CANDLES ONLY"
+                        downTrend -> "DOWNTREND • RED CANDLES ONLY"
+                        else -> "TREND WAITING • PRESSURE NOT CALCULATED"
                     }
-                    Text("Direction: $manualLevelDirection • Closed candles: ${eligibleCandles.size}", color = Color.White)
+                    Text("PIVOT-BASED ANALYSIS • $timeframe", color = Color(0xFF35C7F3), style = MaterialTheme.typography.titleSmall)
+                    Text("Connected: $anchorType • Price: ${String.format(Locale.US, "%.8f", level)}", color = Color.White)
+                    Text("Direction: $directionLabel", color = Color(0xFFB8C7D9))
+                    Text("Total closed candles after pivot: ${afterAnchor.size} • Pressure candles: ${pressureCandles.size}", color = Color.White)
                     Text("Buying Pressure: ${String.format(Locale.US, "%.1f", pressure.first)}%    Selling Pressure: ${String.format(Locale.US, "%.1f", pressure.second)}%", color = Color(0xFFB8C7D9))
-                    Text("Only fully closed candles beyond the marked price are counted. Candles touching/crossing the marker are excluded. Pressure is estimated from candle body/wicks, not actual order flow.",
+                    Text("Count starts from the candle immediately after the selected confirmed pivot. Pressure uses only green candles in an uptrend or red candles in a downtrend.",
                         color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                 } else {
+                    Text("SET LEVEL चुनें और चार्ट पर किसी CONFIRMED SUPPORT (LOW) या RESISTANCE (HIGH) बिंदु को टैप करें। Arrow उसी Pivot से Analysis शुरू करेगा.",
+                        color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
+                }
                     Text("Set Level tool se chart par price mark karein; phir UPSIDE/DOWNSIDE analysis yahan dikhega.",
                         color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                 }
