@@ -2679,7 +2679,7 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             TextButton(onClick = onBack) {
-                Text("← Back to MARKETPULSE AI", color = Color(0xFF55D6BE))
+                Text("← MARKETPULSE AI पर वापस जाएँ", color = Color(0xFF55D6BE))
             }
             Text(
                 "COINSWITCH",
@@ -2688,12 +2688,12 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "Why consider an Indian crypto platform?",
+                "Indian Crypto Platform क्यों चुनें?",
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White
             )
             Text(
-                "CoinSwitch is operated by Bitcipher Labs LLP. Its published KYC-AML policy states that it is registered with the Financial Intelligence Unit–India (FIU-IND) as a Reporting Entity under the Prevention of Money Laundering Act (PMLA).",
+                "CoinSwitch को Bitcipher Labs LLP चलाती है। CoinSwitch की प्रकाशित KYC-AML Policy के अनुसार, यह Prevention of Money Laundering Act (PMLA) के तहत Financial Intelligence Unit–India (FIU-IND) में Reporting Entity के रूप में registered है। आसान शब्दों में, platform को लागू financial और anti-money-laundering नियमों का पालन करना होता है।",
                 color = Color(0xFFD5DFEC)
             )
             Card(
@@ -2701,19 +2701,19 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("WHAT THIS MEANS", color = Color(0xFF55D6BE), fontWeight = FontWeight.Bold)
-                    Text("• KYC and customer verification processes apply.")
-                    Text("• The platform has AML monitoring, record-keeping and reporting obligations.")
-                    Text("• Use an account in your own name and keep transaction/source-of-funds records.")
+                    Text("ISKA MATLAB KYA HAI? • WHAT THIS MEANS", color = Color(0xFF55D6BE), fontWeight = FontWeight.Bold)
+                    Text("• KYC यानी आपकी पहचान की जाँच और customer verification होती है।")
+                    Text("• AML यानी Money Laundering रोकने के लिए transactions की निगरानी, records रखना और ज़रूरत पड़ने पर reports देना।")
+                    Text("• हमेशा अपने नाम का account इस्तेमाल करें। पैसे कहाँ से आए और transactions के records संभालकर रखें।")
                 }
             }
             Text(
-                "Important: FIU-IND registration is for AML/CFT compliance. It does NOT guarantee that a bank account can never be frozen, prevent every investigation, or make every transaction risk-free. Banks and authorities may take action where legally required.",
+                "ज़रूरी सूचना: FIU-IND registration का मतलब यह नहीं है कि आपका bank account कभी freeze नहीं होगा, कोई जाँच नहीं हो सकती या हर transaction 100% risk-free है। कानून के अनुसार bank या authorities ज़रूरी कार्रवाई कर सकते हैं। यह registration AML/CFT नियमों के पालन से जुड़ा है; यह किसी तरह की guarantee नहीं है।",
                 color = Color(0xFFFFC16B),
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
-                "If you use Exness or XM, note that those services may offer different products. CoinSwitch is presented here as an India-focused crypto platform; it is not a substitute for a forex/CFD broker. Compare fees, risks and terms before choosing.",
+                "अगर आप Exness या XM इस्तेमाल करते हैं, तो ध्यान दें कि वहाँ Forex/CFD जैसे अलग products हो सकते हैं। CoinSwitch यहाँ India-focused Crypto platform के रूप में बताया गया है; यह Forex/CFD broker का विकल्प नहीं है। Account खोलने से पहले fees, risks और सभी terms ध्यान से compare करें।",
                 color = Color(0xFFD5DFEC)
             )
             Button(
@@ -2730,15 +2730,15 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
                 ),
                 contentPadding = PaddingValues(vertical = 16.dp)
             ) {
-                Text("CONTINUE TO COINSWITCH", fontWeight = FontWeight.Bold)
+                Text("COINSWITCH पर आगे बढ़ें", fontWeight = FontWeight.Bold)
             }
-            Text("Referral code: ZUBQFCc", color = Color(0xFFAAB8CC), style = MaterialTheme.typography.bodySmall)
+            Text("Referral Code: ZUBQFCc", color = Color(0xFFAAB8CC), style = MaterialTheme.typography.bodySmall)
             Text(
-                "Affiliate disclosure: AGLAYUG TECH may receive a referral benefit if you register through this link. Account creation, KYC, availability and trading remain subject to CoinSwitch terms and eligibility.",
+                "Affiliate जानकारी: इस link से आप register करते हैं, तो AGLAYUG TECH को referral benefit मिल सकता है। Account बनाना, KYC approval, service availability और trading—ये सभी CoinSwitch की terms और आपकी eligibility पर निर्भर हैं।",
                 color = Color(0xFFAAB8CC),
                 style = MaterialTheme.typography.bodySmall
             )
-            TextButton(onClick = onBack) { Text("Back to dashboard") }
+            TextButton(onClick = onBack) { Text("Dashboard पर वापस जाएँ") }
         }
     }
 }
