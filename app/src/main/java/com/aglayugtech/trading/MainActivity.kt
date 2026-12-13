@@ -3134,53 +3134,6 @@ fun CandlestickChart(
                     )
                 }
 
-                // Always show the active trend origin on the visible chart.
-                // If its candle has scrolled outside the current zoom window,
-                // keep the origin price line and pin the label to the left edge.
-                val activeTrend = analysis.trend.uppercase(Locale.US)
-                val originIndex = analysis.trendStartIndex
-                val originPrice = analysis.trendStartLevel
-                if (activeTrend in listOf("UPTREND", "DOWNTREND") &&
-                    originIndex != null && originPrice != null
-                ) {
-                    val firstVisibleGlobal = data.size - visibleCandles.size
-                    val localOriginIndex = originIndex - firstVisibleGlobal
-                    val originY = yFor(originPrice)
-                    val trendColor = if (activeTrend == "UPTREND") up else down
-                    if (originY in top..bottom) {
-                        drawLine(
-                            trendColor.copy(alpha = 0.95f),
-                            Offset(left, originY),
-                            Offset(right, originY),
-                            2.dp.toPx()
-                        )
-                        val originX = if (localOriginIndex in visibleCandles.indices) {
-                            xFor(localOriginIndex)
-                        } else {
-                            left + 5.dp.toPx()
-                        }
-                        drawCircle(trendColor, radius = 6.dp.toPx(), center = Offset(originX, originY))
-                        val markerPaint = android.graphics.Paint().apply {
-                            color = trendColor.toArgb()
-                            textSize = 11.dp.toPx()
-                            isAntiAlias = true
-                            isFakeBoldText = true
-                            setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
-                        }
-                        val label = if (localOriginIndex in visibleCandles.indices) {
-                            "$activeTrend START"
-                        } else {
-                            "$activeTrend FROM ${String.format(Locale.US, "%.2f", originPrice)}"
-                        }
-                        drawContext.canvas.nativeCanvas.drawText(
-                            label,
-                            (originX + 8.dp.toPx()).coerceAtMost(right - 145.dp.toPx()),
-                            (originY - 8.dp.toPx()).coerceIn(top + 12.dp.toPx(), bottom),
-                            markerPaint
-                        )
-                    }
-                }
-
                 val current = livePrice ?: visibleCandles.last().close
                 val currentY = yFor(current)
 
