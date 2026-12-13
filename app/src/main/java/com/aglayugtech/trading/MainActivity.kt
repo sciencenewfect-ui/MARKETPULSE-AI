@@ -2145,43 +2145,48 @@ private fun TradingDashboard(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
+                    // Short Hinglish messages; each message completes one full scroll before changing.
                     val tickerMessages = listOf(
-                        "⚠ जानकारी: यह शैक्षिक टूल है, निवेश सलाह नहीं। लाभ की गारंटी नहीं; जोखिम समझकर ही ट्रेड करें।",
-                        "STEP 1 • TREND: चुने हुए टाइमफ्रेम में ट्रेंड पहचानें, ताकि ट्रेड की दिशा समझकर जल्दबाज़ी से बचें।",
-                        "STEP 2 • PRESSURE: हरी और लाल कैंडल का प्रेशर अलग-अलग देखें, ताकि खरीद-बिक्री की ताकत समझ सकें।",
-                        "STEP 3 • SUPPORT / RESISTANCE: अहम स्तर पहचानें और देखें कि कीमत कहाँ रुकती या टूटती है।",
-                        "STEP 4 • TRADE SETUP: ट्रेंड, प्रेशर और स्तर मिलाकर संभावित एंट्री, स्टॉप-लॉस और लक्ष्य का आकलन करें।"
+                        "DISCLAIMER: Ye educational tool hai, investment advice nahi. Trading risky hai; profit guaranteed nahi.",
+                        "STEP 1 - TREND: Selected timeframe ka trend identify karo. Trend ke against jaldbazi mein trade mat lo.",
+                        "STEP 2 - PRESSURE: Green aur red candles ka buying-selling pressure separately check karo.",
+                        "STEP 3 - SUPPORT / RESISTANCE: Important price levels dekho. Confirmed level ko hi consider karo.",
+                        "STEP 4 - TRADE SETUP: Trend, pressure aur levels ko combine karke entry, stop-loss aur target assess karo."
                     )
                     var tickerMessageIndex by remember { mutableIntStateOf(0) }
-                    LaunchedEffect(Unit) {
-                        while (true) {
-                            delay(12000)
+                    var tickerTextWidthPx by remember { mutableIntStateOf(0) }
+                    var tickerBoxWidthPx by remember { mutableIntStateOf(0) }
+                    val tickerOffset = remember { androidx.compose.animation.core.Animatable(0f) }
+                    LaunchedEffect(tickerMessageIndex, tickerTextWidthPx, tickerBoxWidthPx) {
+                        if (tickerTextWidthPx > 0 && tickerBoxWidthPx > 0) {
+                            tickerOffset.snapTo(-tickerTextWidthPx.toFloat())
+                            tickerOffset.animateTo(
+                                targetValue = tickerBoxWidthPx.toFloat(),
+                                animationSpec = tween(
+                                    durationMillis = 16000,
+                                    easing = LinearEasing
+                                )
+                            )
+                            delay(700)
                             tickerMessageIndex = (tickerMessageIndex + 1) % tickerMessages.size
                         }
                     }
-                    var tickerTextWidthPx by remember { mutableIntStateOf(0) }
-                    val tickerTextWidthDp = with(LocalDensity.current) { tickerTextWidthPx.toDp().value }
-                    BoxWithConstraints(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(64.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF142B3A))
+                            .onSizeChanged { tickerBoxWidthPx = it.width }
                     ) {
-                        val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
-                        val tickerOffset by tickerTransition.animateFloat(
-                            initialValue = -tickerTextWidthDp,
-                            targetValue = maxWidth.value,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(durationMillis = 14000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Restart
-                            ),
-                            label = "tickerOffset"
-                        )
                         Text(
                             tickerMessages[tickerMessageIndex],
                             modifier = Modifier
-                                .offset(x = tickerOffset.dp)
+                                .offset {
+                                    androidx.compose.ui.unit.IntOffset(
+                                        tickerOffset.value.roundToInt(), 0
+                                    )
+                                }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                                 .onSizeChanged { tickerTextWidthPx = it.width },
                             color = if (tickerMessageIndex == 0) Color(0xFFFFC66D) else Color(0xFF55D6BE),
