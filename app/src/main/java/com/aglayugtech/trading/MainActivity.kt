@@ -3629,6 +3629,48 @@ private fun StructureLineChart(
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
+                if (manualLevelPrice != null) {
+                    val level = manualLevelPrice!!
+                    val eligibleCandles = remember(data, level, manualLevelDirection) {
+                        data.filter { candle ->
+                            candle.isClosed && if (manualLevelDirection == "UPSIDE") candle.low > level
+                            else candle.high < level
+                        }
+                    }
+                    fun calculateManualPressure(group: List<Candle>): Pair<Double, Double> {
+                        var buy = 0.0
+                        var sell = 0.0
+                        var count = 0
+                        group.forEach { candle ->
+                            val candleRange = (candle.high - candle.low).coerceAtLeast(0.0)
+                            if (candleRange <= 0.0 || candle.close == candle.open) return@forEach
+                            val body = abs(candle.close - candle.open)
+                            val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
+                            val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
+                            val green = candle.close > candle.open
+                            buy += (if (green) body + lowerWick else lowerWick) / candleRange * 100.0
+                            sell += (if (green) upperWick else body + upperWick) / candleRange * 100.0
+                            count++
+                        }
+                        return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
+                    }
+                    val pressure = remember(eligibleCandles) { calculateManualPressure(eligibleCandles) }
+                    Text("MANUAL LEVEL ANALYSIS • $timeframe", color = Color(0xFF35C7F3), style = MaterialTheme.typography.titleSmall)
+                    Text("Marked Price: ${String.format(Locale.US, "%.8f", level)}", color = Color.White)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { manualLevelDirection = "UPSIDE" },
+                            colors = ButtonDefaults.buttonColors(containerColor = if (manualLevelDirection == "UPSIDE") Color(0xFF176B50) else Color(0xFF263448))) { Text("UPSIDE") }
+                        Button(onClick = { manualLevelDirection = "DOWNSIDE" },
+                            colors = ButtonDefaults.buttonColors(containerColor = if (manualLevelDirection == "DOWNSIDE") Color(0xFF8A3D45) else Color(0xFF263448))) { Text("DOWNSIDE") }
+                    }
+                    Text("Direction: $manualLevelDirection • Closed candles: ${eligibleCandles.size}", color = Color.White)
+                    Text("Buying Pressure: ${String.format(Locale.US, "%.1f", pressure.first)}%    Selling Pressure: ${String.format(Locale.US, "%.1f", pressure.second)}%", color = Color(0xFFB8C7D9))
+                    Text("Only fully closed candles beyond the marked price are counted. Candles touching/crossing the marker are excluded. Pressure is estimated from candle body/wicks, not actual order flow.",
+                        color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
+                } else {
+                    Text("Set Level tool se chart par price mark karein; phir UPSIDE/DOWNSIDE analysis yahan dikhega.",
+                        color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }
