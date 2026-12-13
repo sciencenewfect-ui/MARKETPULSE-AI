@@ -3721,52 +3721,8 @@ private fun StructureLineChart(
                     color = Color(0xFF9AA9BF),
                     style = MaterialTheme.typography.labelSmall
                 )
-                if (manualLevelPrice != null && manualLevelPivotIndex >= 0) {
-                    val level = manualLevelPrice!!
-                    val anchorIndex = manualLevelPivotIndex
-                    val upTrend = analysis.trend.equals("UPTREND", true)
-                    val downTrend = analysis.trend.equals("DOWNTREND", true)
-                    val afterAnchor = remember(data, anchorIndex) {
-                        data.drop(anchorIndex.coerceIn(0, data.size)).filter { it.isClosed }
-                    }
-                    val pressureCandles = remember(afterAnchor, upTrend, downTrend) {
-                        when {
-                            upTrend -> afterAnchor.filter { it.close > it.open }
-                            downTrend -> afterAnchor.filter { it.close < it.open }
-                            else -> emptyList()
-                        }
-                    }
-                    val pressure = remember(pressureCandles) {
-                        var buy = 0.0
-                        var sell = 0.0
-                        var count = 0
-                        pressureCandles.forEach { candle ->
-                            val candleRange = (candle.high - candle.low).coerceAtLeast(0.0)
-                            if (candleRange <= 0.0) return@forEach
-                            val body = abs(candle.close - candle.open)
-                            val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
-                            val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
-                            buy += (if (candle.close > candle.open) body + lowerWick else lowerWick) / candleRange * 100.0
-                            sell += (if (candle.close < candle.open) body + upperWick else upperWick) / candleRange * 100.0
-                            count++
-                        }
-                        if (count == 0) 0.0 to 0.0 else buy / count to sell / count
-                    }
-                    val anchorType = if (manualLevelIsHigh == true) "RESISTANCE HIGH" else "SUPPORT LOW"
-                    val directionLabel = when {
-                        upTrend -> "UPTREND • GREEN CANDLES ONLY"
-                        downTrend -> "DOWNTREND • RED CANDLES ONLY"
-                        else -> "TREND WAITING • PRESSURE NOT CALCULATED"
-                    }
-                    Text("PIVOT-BASED ANALYSIS • $timeframe", color = Color(0xFF35C7F3), style = MaterialTheme.typography.titleSmall)
-                    Text("Connected: $anchorType • Price: ${String.format(Locale.US, "%.8f", level)}", color = Color.White)
-                    Text("Direction: $directionLabel", color = Color(0xFFB8C7D9))
-                    Text("Total closed candles from pivot candle: ${afterAnchor.size} • Trend-colour pressure candles: ${pressureCandles.size}", color = Color.White)
-                    Text("Buying Pressure: ${String.format(Locale.US, "%.1f", pressure.first)}%    Selling Pressure: ${String.format(Locale.US, "%.1f", pressure.second)}%", color = Color(0xFFB8C7D9))
-                    Text("The selected Support/Resistance pivot candle is INCLUDED. Pressure uses only green candles in an uptrend or red candles in a downtrend.",
-                        color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
-                } else {
-                    Text("SET LEVEL चुनें और चार्ट पर किसी CONFIRMED SUPPORT (LOW) या RESISTANCE (HIGH) बिंदु को टैप करें। Arrow उसी Pivot से Analysis शुरू करेगा.",
+                if (selectedPivot == null) {
+                    Text("SET LEVEL चुनें और किसी CONFIRMED SUPPORT (LOW) या RESISTANCE (HIGH) बिंदु को टैप करें। नीचे Dashboard उसी Pivot से सभी Pressure की गणना करेगा.",
                         color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                 }
             }
