@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -28,6 +29,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -2142,33 +2145,36 @@ private fun TradingDashboard(
                             tickerMessageIndex = (tickerMessageIndex + 1) % tickerMessages.size
                         }
                     }
-                    val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
-                    val tickerShift by tickerTransition.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 6500),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "tickerShift"
-                    )
-                    Box(
+                    var tickerTextWidthPx by remember { mutableIntStateOf(0) }
+                    val tickerTextWidthDp = with(LocalDensity.current) { tickerTextWidthPx.toDp().value }
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(64.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF142B3A)),
-                        contentAlignment = Alignment.CenterStart
+                            .background(Color(0xFF142B3A))
                     ) {
+                        val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
+                        val tickerOffset by tickerTransition.animateFloat(
+                            initialValue = -tickerTextWidthDp,
+                            targetValue = maxWidth.value,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 14000, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "tickerOffset"
+                        )
                         Text(
                             tickerMessages[tickerMessageIndex],
                             modifier = Modifier
-                                .offset(x = (tickerShift * 10f).dp)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .offset(x = tickerOffset.dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .onSizeChanged { tickerTextWidthPx = it.width },
                             color = if (tickerMessageIndex == 0) Color(0xFFFFC66D) else Color(0xFF55D6BE),
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelLarge,
-                            maxLines = 2
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     Spacer(Modifier.height(8.dp))
