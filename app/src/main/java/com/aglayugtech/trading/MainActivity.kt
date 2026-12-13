@@ -2145,7 +2145,7 @@ private fun TradingDashboard(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    // Single compact English ticker: disclaimer followed by the four setup steps.
+                    // Text-only ticker on the app's existing dark background; no separate box.
                     val tickerText =
                         "DISCLAIMER: Educational tool only, not investment advice. Trading involves risk; profits are not guaranteed.     •     " +
                         "STEP 1 - TREND: Identify the trend on your selected timeframe. Avoid trading against the trend without confirmation.     •     " +
@@ -2156,12 +2156,10 @@ private fun TradingDashboard(
                     val tickerSegmentWidthDp = with(LocalDensity.current) {
                         tickerSegmentWidthPx.toDp().value
                     }
-                    BoxWithConstraints(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF142B3A)),
+                            .height(28.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
