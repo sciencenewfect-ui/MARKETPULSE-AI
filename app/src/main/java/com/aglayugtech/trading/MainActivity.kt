@@ -3643,10 +3643,11 @@ private fun StructureLineChart(
                         val pivotIndex = manualLevelPivotIndex
                         val markerPoint = if (pivotIndex >= 0) manualPoint(pivotIndex.toDouble(), level) else null
                         markerPoint?.let { center ->
-                            val upTrend = analysis.trend.equals("UPTREND", true)
-                            val arrowColor = if (upTrend) Color(0xFF18C98B) else Color(0xFFFF5364)
+                            // Support Low = green upward marker; Resistance High = red downward marker.
+                            val isSupportPivot = manualLevelIsHigh == false
+                            val arrowColor = if (isSupportPivot) Color(0xFF18C98B) else Color(0xFFFF5364)
                             // Only one directional arrow is drawn at the selected confirmed pivot.
-                            val direction = if (upTrend) -1f else 1f
+                            val direction = if (isSupportPivot) -1f else 1f
                             val shaft = 13.dp.toPx()
                             val wing = 7.dp.toPx()
                             val stroke = 3.5.dp.toPx()
