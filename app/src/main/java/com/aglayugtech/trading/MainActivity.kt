@@ -3698,11 +3698,40 @@ private fun StructureLineChart(
                     val pressure = remember(eligibleCandles) { calculateManualPressure(eligibleCandles) }
                     Text("MANUAL LEVEL ANALYSIS • $timeframe", color = Color(0xFF35C7F3), style = MaterialTheme.typography.titleSmall)
                     Text("Marked Price: ${String.format(Locale.US, "%.8f", level)}", color = Color.White)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { manualLevelDirection = "UPSIDE" },
-                            colors = ButtonDefaults.buttonColors(containerColor = if (manualLevelDirection == "UPSIDE") Color(0xFF176B50) else Color(0xFF263448))) { Text("UPSIDE") }
-                        Button(onClick = { manualLevelDirection = "DOWNSIDE" },
-                            colors = ButtonDefaults.buttonColors(containerColor = if (manualLevelDirection == "DOWNSIDE") Color(0xFF8A3D45) else Color(0xFF263448))) { Text("DOWNSIDE") }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { manualLevelDirection = "UPSIDE" },
+                            modifier = Modifier.weight(1f).height(54.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (manualLevelDirection == "UPSIDE") Color(0xFF087F5B) else Color(0xFF263448),
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text(
+                                "▲  UPSIDE",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                        Button(
+                            onClick = { manualLevelDirection = "DOWNSIDE" },
+                            modifier = Modifier.weight(1f).height(54.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (manualLevelDirection == "DOWNSIDE") Color(0xFFB3263A) else Color(0xFF263448),
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text(
+                                "▼  DOWNSIDE",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
                     }
                     Text("Direction: $manualLevelDirection • Closed candles: ${eligibleCandles.size}", color = Color.White)
                     Text("Buying Pressure: ${String.format(Locale.US, "%.1f", pressure.first)}%    Selling Pressure: ${String.format(Locale.US, "%.1f", pressure.second)}%", color = Color(0xFFB8C7D9))
