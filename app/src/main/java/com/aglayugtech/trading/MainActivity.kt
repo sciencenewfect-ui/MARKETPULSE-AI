@@ -3193,6 +3193,7 @@ private fun StructureLineChart(
     // Manual drawings are independent for each timeframe and never feed the trading engine.
     var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
     var manualLevelPrice by remember(timeframe) { mutableStateOf<Double?>(null) }
+    var manualLevelXFraction by remember(timeframe) { mutableStateOf(0.5f) }
     var manualLevelDirection by remember(timeframe) { mutableStateOf("UPSIDE") }
     var selectedManualLine by remember(timeframe) { mutableIntStateOf(-1) }
     var previewTrendStart by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
@@ -3296,7 +3297,7 @@ private fun StructureLineChart(
                     }
                     if (manualLevelPrice != null) {
                         Button(
-                            onClick = { manualLevelPrice = null },
+                            onClick = { manualLevelPrice = null; manualLevelXFraction = 0.5f },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF8A5A28),
                                 contentColor = Color.White
@@ -3308,6 +3309,7 @@ private fun StructureLineChart(
                         onClick = {
                             manualLines.clear()
                             manualLevelPrice = null
+                            manualLevelXFraction = 0.5f
                             selectedManualLine = -1
                             previewTrendPoint = null
                             previewTrendStart = null
@@ -3565,6 +3567,7 @@ private fun StructureLineChart(
                                     val secondPrice = priceAt(drawEnd)
                                     if (drawingTool == "LEVEL") {
                                         manualLevelPrice = firstPrice
+                                        manualLevelXFraction = (drawStart.x / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
                                         selectedManualLine = -1
                                     } else if (drawingTool == "HORIZONTAL") {
                                         manualLines += ManualStructureLine("HORIZONTAL", firstIndex, firstPrice, firstIndex, firstPrice)
@@ -3626,7 +3629,10 @@ private fun StructureLineChart(
                         val markerColor = if (manualLevelDirection == "UPSIDE") Color(0xFF18C98B) else Color(0xFFFF5364)
                         // The circle is the explicit anchor: its center is the selected price level.
                         drawLine(markerColor, Offset(left, y), Offset(right + horizontalPanPixels, y), 2.5.dp.toPx())
-                        val markerCenter = Offset(left + 16.dp.toPx(), y)
+                        // Place the circle exactly at the chart x-coordinate the user tapped,
+                        // rather than pinning it to the far-left edge of the plot.
+                        val markerX = (left + manualLevelXFraction * (right - left)).coerceIn(left, right)
+                        val markerCenter = Offset(markerX, y)
                         drawCircle(Color.White, 11.dp.toPx(), markerCenter)
                         drawCircle(markerColor, 8.dp.toPx(), markerCenter)
                         // Direction arrow inside the anchor circle: up = UPSIDE, down = DOWNSIDE.
