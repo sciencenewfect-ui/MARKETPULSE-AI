@@ -5,6 +5,8 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.RepeatMode
@@ -1941,6 +1943,7 @@ private fun TradingDashboard(
     onOpenCoinSwitch: () -> Unit
 ) {
     val feed = remember { PublicMarketFeed() }
+    val alertContext = LocalContext.current
 
     var symbol by remember { mutableStateOf("BTCUSDT") }
     var tf by remember { mutableStateOf("1m") }
@@ -2002,13 +2005,22 @@ private fun TradingDashboard(
         val oldConfirmationTime = old.structureShiftState.structureConfirmedTime
         val newConfirmationTime = next.structureShiftState.structureConfirmedTime
         if (newConfirmationTime != null && newConfirmationTime != oldConfirmationTime) {
-            // One short audible notification for each newly confirmed reversal,
-            // isolated by symbol/timeframe state so it is not repeated on redraw.
+            // Repeat the existing beep 18 times with a strong vibration pulse.
+            // This alert is for the foreground app only; background delivery is separate.
             runCatching {
-                val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
-                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
-                delay(220)
-                tone.release()
+                val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
+                val vibrator = alertContext.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator
+                try {
+                    repeat(18) {
+                        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 220)
+                        vibrator?.vibrate(VibrationEffect.createOneShot(320, VibrationEffect.DEFAULT_AMPLITUDE))
+                        delay(480)
+                    }
+                } finally {
+                    tone.stopTone()
+                    tone.release()
+                    vibrator?.cancel()
+                }
             }
         }
         if (next != old) positionStates[positionKey] = next
