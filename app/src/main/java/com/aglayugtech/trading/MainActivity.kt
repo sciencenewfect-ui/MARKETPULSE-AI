@@ -1961,6 +1961,8 @@ fun TradingDashboard(
     val rule3ConfirmedStore = remember { Rule3ConfirmedSwingStore() }
     // Independent stateful position lifecycle for every symbol/timeframe.
     val positionStates = remember { mutableStateMapOf<String, PositionEngineState>() }
+    // A separate confirmed Support/Resistance selection is retained per timeframe.
+    val manualPivotSelections = remember { mutableStateMapOf<String, ManualPivotSelection>() }
     var error by remember { mutableStateOf<String?>(null) }
     // Every selected symbol/timeframe has its own feed key. Late callbacks from
     // a previously selected timeframe are ignored.
@@ -2195,7 +2197,12 @@ fun TradingDashboard(
                         data = candles,
                         livePrice = price,
                         analysis = effectiveReport,
-                        rule3Swings = rule3Swings
+                        rule3Swings = rule3Swings,
+                        selectedPivot = manualPivotSelections[tf],
+                        onPivotSelected = { selection ->
+                            if (selection == null) manualPivotSelections.remove(tf)
+                            else manualPivotSelections[tf] = selection
+                        }
                     )
                 }
 
@@ -2204,7 +2211,8 @@ fun TradingDashboard(
                         report = effectiveReport,
                         timeframe = tf,
                         candles = candles,
-                        positionState = positionStates[positionKey] ?: PositionEngineState()
+                        positionState = positionStates[positionKey] ?: PositionEngineState(),
+                        selectedPivot = manualPivotSelections[tf]
                     )
                 }
 
@@ -3164,6 +3172,12 @@ private data class ManualStructureLine(
     val secondPrice: Double
 )
 
+private data class ManualPivotSelection(
+    val index: Int,
+    val price: Double,
+    val isHigh: Boolean
+)
+
 /**
  * Connected structure chart. It uses only confirmed Support/Resistance points
  * already published by the independent Rule 1, Rule 2 and Rule 3 streams,
@@ -3175,7 +3189,9 @@ private fun StructureLineChart(
     data: List<Candle>,
     livePrice: Double?,
     analysis: Step12Analysis,
-    rule3Swings: List<Rule3ConfirmedSwing>
+    rule3Swings: List<Rule3ConfirmedSwing>,
+    selectedPivot: ManualPivotSelection?,
+    onPivotSelected: (ManualPivotSelection?) -> Unit
 ) {
     val background = Color(0xFF0E1726)
     val grid = Color(0xFF344054)
@@ -3192,9 +3208,9 @@ private fun StructureLineChart(
     var verticalPanFraction by remember(timeframe) { mutableStateOf(0f) }
     // Manual drawings are independent for each timeframe and never feed the trading engine.
     var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
-    var manualLevelPrice by remember(timeframe) { mutableStateOf<Double?>(null) }
-    var manualLevelPivotIndex by remember(timeframe) { mutableIntStateOf(-1) }
-    var manualLevelIsHigh by remember(timeframe) { mutableStateOf<Boolean?>(null) }
+    val manualLevelPrice = selectedPivot?.price
+    val manualLevelPivotIndex = selectedPivot?.index ?: -1
+    val manualLevelIsHigh = selectedPivot?.isHigh
     var selectedManualLine by remember(timeframe) { mutableIntStateOf(-1) }
     var previewTrendStart by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
     var previewTrendPoint by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
@@ -3297,7 +3313,7 @@ private fun StructureLineChart(
                     }
                     if (manualLevelPrice != null) {
                         Button(
-                            onClick = { manualLevelPrice = null; manualLevelPivotIndex = -1; manualLevelIsHigh = null },
+                            onClick = { onPivotSelected(null) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF8A5A28),
                                 contentColor = Color.White
@@ -3308,9 +3324,7 @@ private fun StructureLineChart(
                     Button(
                         onClick = {
                             manualLines.clear()
-                            manualLevelPrice = null
-                            manualLevelPivotIndex = -1
-                            manualLevelIsHigh = null
+                            onPivotSelected(null)
                             selectedManualLine = -1
                             previewTrendPoint = null
                             previewTrendStart = null
@@ -3579,9 +3593,7 @@ private fun StructureLineChart(
                                         }.minByOrNull { it.second }
                                             ?.takeIf { it.second <= 30.dp.toPx() }?.first
                                         if (tappedPivot != null) {
-                                            manualLevelPrice = tappedPivot.price
-                                            manualLevelPivotIndex = tappedPivot.index
-                                            manualLevelIsHigh = tappedPivot.high
+                                            onPivotSelected(ManualPivotSelection(tappedPivot.index, tappedPivot.price, tappedPivot.high))
                                             selectedManualLine = -1
                                         }
                                     } else if (drawingTool == "HORIZONTAL") {
@@ -3769,15 +3781,17 @@ private fun TrendPressurePanel(
     report: Step12Analysis,
     timeframe: String,
     candles: List<Candle>,
-    positionState: PositionEngineState
+    positionState: PositionEngineState,
+    selectedPivot: ManualPivotSelection?
 ) {
     val accent = Color(0xFF55D6BE)
     val muted = Color(0xFF9FB0C8)
     val panel = Color(0xFF111827)
 
     // Closed-candle counts remain confirmed historical counts.
-    val activeTrendCandles = remember(report.trendStartTime, candles) {
-        activeClosedCandlesFromOrigin(candles, report.trendStartTime)
+    val activeTrendCandles = remember(selectedPivot, candles) {
+        val start = selectedPivot?.index?.coerceIn(0, candles.size) ?: candles.size
+        candles.drop(start).filter { it.isClosed }
     }
     val totalTrendCandles = activeTrendCandles.size
     val greenCandles = activeTrendCandles.count { it.close > it.open }
@@ -3787,11 +3801,9 @@ private fun TrendPressurePanel(
     // Pressure display includes the currently forming candle as well as all
     // closed candles from the active trend origin. Binance kline updates refresh
     // its OHLC values while the candle is live, so these cards update intrabar.
-    val liveTrendCandles = remember(report.trendStartTime, candles) {
-        if (report.trendStartTime == null) emptyList()
-        else candles.filter { it.time >= report.trendStartTime }
-            .distinctBy { it.time }
-            .sortedBy { it.time }
+    val liveTrendCandles = remember(selectedPivot, candles) {
+        val start = selectedPivot?.index?.coerceIn(0, candles.size) ?: candles.size
+        candles.drop(start).distinctBy { it.time }.sortedBy { it.time }
     }
     fun pressureFor(group: List<Candle>): Pair<Double, Double> {
         var buy = 0.0
