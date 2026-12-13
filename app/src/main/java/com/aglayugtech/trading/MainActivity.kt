@@ -2145,50 +2145,48 @@ private fun TradingDashboard(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    // Seamless ticker with compact height and continuous left-to-right movement.
+                    // Single compact English ticker: disclaimer followed by the four setup steps.
                     val tickerText =
-                        "DISCLAIMER: Ye educational tool hai, investment advice nahi. Trading risky hai; profit guaranteed nahi.     •     " +
-                        "STEP 1 - TREND: Selected timeframe ka trend identify karo. Trend ke against jaldbazi mein trade mat lo.     •     " +
-                        "STEP 2 - PRESSURE: Green aur red candles ka buying-selling pressure separately check karo.     •     " +
-                        "STEP 3 - SUPPORT / RESISTANCE: Important price levels dekho. Confirmed level ko hi consider karo.     •     " +
-                        "STEP 4 - TRADE SETUP: Trend, pressure aur levels ko combine karke entry, stop-loss aur target assess karo.     •     "
+                        "DISCLAIMER: Educational tool only, not investment advice. Trading involves risk; profits are not guaranteed.     •     " +
+                        "STEP 1 - TREND: Identify the trend on your selected timeframe. Avoid trading against the trend without confirmation.     •     " +
+                        "STEP 2 - PRESSURE: Check buying and selling pressure separately using green and red candles.     •     " +
+                        "STEP 3 - SUPPORT / RESISTANCE: Identify important confirmed price levels and watch how price reacts.     •     " +
+                        "STEP 4 - TRADE SETUP: Combine trend, pressure and price levels to assess entry, stop-loss and target.     •     "
                     var tickerSegmentWidthPx by remember { mutableIntStateOf(0) }
-                    val tickerOffset = remember { androidx.compose.animation.core.Animatable(0f) }
-                    LaunchedEffect(tickerSegmentWidthPx) {
-                        if (tickerSegmentWidthPx > 0) {
-                            tickerOffset.snapTo(-tickerSegmentWidthPx.toFloat())
-                            while (true) {
-                                tickerOffset.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = tween(
-                                        durationMillis = (tickerSegmentWidthPx * 9).coerceAtLeast(7000),
-                                        easing = LinearEasing
-                                    )
-                                )
-                                tickerOffset.snapTo(-tickerSegmentWidthPx.toFloat())
-                            }
-                        }
+                    val tickerSegmentWidthDp = with(LocalDensity.current) {
+                        tickerSegmentWidthPx.toDp().value
                     }
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(38.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF142B3A)),
                         contentAlignment = Alignment.CenterStart
                     ) {
+                        val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
+                        val tickerOffset by tickerTransition.animateFloat(
+                            initialValue = -tickerSegmentWidthDp,
+                            targetValue = 0f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(
+                                    durationMillis = (tickerSegmentWidthDp * 18).toInt().coerceAtLeast(9000),
+                                    easing = LinearEasing
+                                ),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "tickerOffset"
+                        )
                         Row(
-                            modifier = Modifier.offset {
-                                androidx.compose.ui.unit.IntOffset(tickerOffset.value.roundToInt(), 0)
-                            },
+                            modifier = Modifier.offset(x = tickerOffset.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            repeat(2) { copy ->
+                            repeat(2) { index ->
                                 Text(
                                     tickerText,
                                     modifier = Modifier
                                         .padding(horizontal = 14.dp)
-                                        .then(if (copy == 0) Modifier.onSizeChanged {
+                                        .then(if (index == 0) Modifier.onSizeChanged {
                                             tickerSegmentWidthPx = it.width
                                         } else Modifier),
                                     color = Color(0xFF55D6BE),
@@ -2199,53 +2197,6 @@ private fun TradingDashboard(
                                 )
                             }
                         }
-                    }
-
-                    val tickerMessages = listOf(
-                        "⚠ जानकारी: यह शैक्षिक टूल है, निवेश सलाह नहीं। लाभ की गारंटी नहीं; जोखिम समझकर ही ट्रेड करें।",
-                        "STEP 1 • TREND: चुने हुए टाइमफ्रेम में ट्रेंड पहचानें, ताकि ट्रेड की दिशा समझकर जल्दबाज़ी से बचें।",
-                        "STEP 2 • PRESSURE: हरी और लाल कैंडल का प्रेशर अलग-अलग देखें, ताकि खरीद-बिक्री की ताकत समझ सकें।",
-                        "STEP 3 • SUPPORT / RESISTANCE: अहम स्तर पहचानें और देखें कि कीमत कहाँ रुकती या टूटती है।",
-                        "STEP 4 • TRADE SETUP: ट्रेंड, प्रेशर और स्तर मिलाकर संभावित एंट्री, स्टॉप-लॉस और लक्ष्य का आकलन करें।"
-                    )
-                    var tickerMessageIndex by remember { mutableIntStateOf(0) }
-                    LaunchedEffect(Unit) {
-                        while (true) {
-                            delay(12000)
-                            tickerMessageIndex = (tickerMessageIndex + 1) % tickerMessages.size
-                        }
-                    }
-                    var tickerTextWidthPx by remember { mutableIntStateOf(0) }
-                    val tickerTextWidthDp = with(LocalDensity.current) { tickerTextWidthPx.toDp().value }
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF142B3A))
-                    ) {
-                        val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
-                        val tickerOffset by tickerTransition.animateFloat(
-                            initialValue = -tickerTextWidthDp,
-                            targetValue = maxWidth.value,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(durationMillis = 14000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Restart
-                            ),
-                            label = "tickerOffset"
-                        )
-                        Text(
-                            tickerMessages[tickerMessageIndex],
-                            modifier = Modifier
-                                .offset(x = tickerOffset.dp)
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                .onSizeChanged { tickerTextWidthPx = it.width },
-                            color = if (tickerMessageIndex == 0) Color(0xFFFFC66D) else Color(0xFF55D6BE),
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            softWrap = false
-                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     Button(
