@@ -3249,7 +3249,7 @@ private fun StructureLineChart(
                 color = trendColor,
                 style = MaterialTheme.typography.labelMedium
             )
-            Text("CONNECTED SWING STRUCTURE • HIGH ↔ LOW", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
+            Text("SEPARATE STRUCTURE LINES • HIGH ↔ HIGH  |  LOW ↔ LOW", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = {
                     drawingTool = if (drawingTool == "TREND") "NONE" else "TREND"
@@ -3587,24 +3587,14 @@ private fun StructureLineChart(
                             drawCircle(color,5.dp.toPx(),anchorSecond)
                         }
                     }
-                    // Keep the connected confirmed swing structure and live
-                    // price extension visible; manual drawings remain a separate overlay.
-                    visiblePoints.zipWithNext().forEach { (first, second) ->
-                        drawLine(structureColor, point(first), point(second), 3.dp.toPx())
+                    // Draw independent, thin structure guides:
+                    // resistance connects only confirmed highs; support connects only confirmed lows.
+                    // Never join a high to a low, and do not extend either line to live price.
+                    visiblePoints.filter { it.high }.zipWithNext().forEach { (first, second) ->
+                        drawLine(resistanceColor, point(first), point(second), 1.5.dp.toPx())
                     }
-                    val lastConfirmed = visiblePoints.lastOrNull()
-                    if (lastConfirmed != null && currentMarketPrice != null) {
-                        val liveEndpoint = Offset(
-                            right + horizontalPanPixels,
-                            bottom - ((currentMarketPrice - chartLow) / range).toFloat()
-                                .coerceIn(0f, 1f) * height
-                        )
-                        drawLine(
-                            structureColor,
-                            point(lastConfirmed),
-                            liveEndpoint,
-                            3.dp.toPx()
-                        )
+                    visiblePoints.filter { !it.high }.zipWithNext().forEach { (first, second) ->
+                        drawLine(supportColor, point(first), point(second), 1.5.dp.toPx())
                     }
                     visiblePoints.forEach { swing ->
                         val isTrendOrigin = swing.index == analysis.trendStartIndex &&
