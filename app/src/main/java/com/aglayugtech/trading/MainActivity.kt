@@ -2176,12 +2176,14 @@ private fun TradingDashboard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(28.dp)
+                            .clipToBounds()
                             .onSizeChanged { tickerContainerWidthPx = it.width },
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
                             tickerMessages[tickerIndex],
                             modifier = Modifier
+                                .wrapContentWidth(unbounded = true)
                                 .offset(x = with(tickerDensity) { tickerOffset.value.toDp() })
                                 .onSizeChanged { tickerTextWidthPx = it.width },
                             color = Color(0xFF55D6BE),
