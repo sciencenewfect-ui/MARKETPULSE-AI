@@ -4047,15 +4047,37 @@ private fun TrendPressurePanel(
 
             Text("CANDLE-COLOUR PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
 
+            // The selected trend-origin pivot determines which candle-colour group is the focus.
+            // Support (Low) = UPTREND -> GREEN candles; Resistance (High) = DOWNTREND -> RED candles.
+            val focusGreenPressure = selectedPivot != null && !selectedPivot.isHigh
+            val focusRedPressure = selectedPivot != null && selectedPivot.isHigh
+
             @Composable
-            fun PressurePair(title: String, buying: Double, selling: Double, titleColor: Color) {
+            fun PressurePair(
+                title: String,
+                buying: Double,
+                selling: Double,
+                titleColor: Color,
+                isTrendFocus: Boolean
+            ) {
+                val focusColor = if (isTrendFocus) Color(0xFFFFC857) else titleColor
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = panel),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, titleColor.copy(alpha = 0.55f)),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isTrendFocus) Color(0xFF1B3040) else panel
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        if (isTrendFocus) 2.dp else 1.dp,
+                        if (isTrendFocus) focusColor else titleColor.copy(alpha = 0.55f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(title, color = titleColor, style = MaterialTheme.typography.titleSmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, color = titleColor, style = MaterialTheme.typography.titleSmall)
+                            if (isTrendFocus) {
+                                Text("★ TREND FOCUS", color = focusColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Buying", color = accent)
                             Text(pct(buying), color = Color.White)
@@ -4093,8 +4115,20 @@ private fun TrendPressurePanel(
                     style = MaterialTheme.typography.labelSmall
                 )
             }
-            PressurePair("GREEN CANDLES • BUY / SELL", liveGreenPressure.first, liveGreenPressure.second, accent)
-            PressurePair("RED CANDLES • BUY / SELL", liveRedPressure.first, liveRedPressure.second, Color(0xFFFF7185))
+            PressurePair(
+                "GREEN CANDLES • BUY / SELL",
+                liveGreenPressure.first,
+                liveGreenPressure.second,
+                accent,
+                isTrendFocus = focusGreenPressure
+            )
+            PressurePair(
+                "RED CANDLES • BUY / SELL",
+                liveRedPressure.first,
+                liveRedPressure.second,
+                Color(0xFFFF7185),
+                isTrendFocus = focusRedPressure
+            )
 
             Text("OVERALL PRESSURE • GREEN + RED", color = accent, style = MaterialTheme.typography.titleSmall)
             Card(
