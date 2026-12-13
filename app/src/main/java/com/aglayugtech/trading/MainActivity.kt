@@ -2128,12 +2128,26 @@ private fun TradingDashboard(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
+                    val tickerMessages = listOf(
+                        "⚠ जानकारी: यह शैक्षिक टूल है, निवेश सलाह नहीं। लाभ की गारंटी नहीं; जोखिम समझकर ही ट्रेड करें।",
+                        "STEP 1 • TREND: चुने हुए टाइमफ्रेम में ट्रेंड पहचानें, ताकि ट्रेड की दिशा समझकर जल्दबाज़ी से बचें।",
+                        "STEP 2 • PRESSURE: हरी और लाल कैंडल का प्रेशर अलग-अलग देखें, ताकि खरीद-बिक्री की ताकत समझ सकें।",
+                        "STEP 3 • SUPPORT / RESISTANCE: अहम स्तर पहचानें और देखें कि कीमत कहाँ रुकती या टूटती है।",
+                        "STEP 4 • TRADE SETUP: ट्रेंड, प्रेशर और स्तर मिलाकर संभावित एंट्री, स्टॉप-लॉस और लक्ष्य का आकलन करें।"
+                    )
+                    var tickerMessageIndex by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(12000)
+                            tickerMessageIndex = (tickerMessageIndex + 1) % tickerMessages.size
+                        }
+                    }
                     val tickerTransition = rememberInfiniteTransition(label = "marketTicker")
                     val tickerShift by tickerTransition.animateFloat(
                         initialValue = 0f,
                         targetValue = 1f,
                         animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 7000),
+                            animation = tween(durationMillis = 6500),
                             repeatMode = RepeatMode.Reverse
                         ),
                         label = "tickerShift"
@@ -2141,18 +2155,20 @@ private fun TradingDashboard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .height(64.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF142B3A)),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            "✦ MARKETPULSE AI  •  LIVE MARKET INSIGHTS  •  SMARTER CHART ANALYSIS  •  ",
-                            modifier = Modifier.offset(x = (tickerShift * 42f).dp).padding(horizontal = 12.dp),
-                            color = Color(0xFF55D6BE),
-                            fontWeight = FontWeight.Bold,
+                            tickerMessages[tickerMessageIndex],
+                            modifier = Modifier
+                                .offset(x = (tickerShift * 10f).dp)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            color = if (tickerMessageIndex == 0) Color(0xFFFFC66D) else Color(0xFF55D6BE),
+                            fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1
+                            maxLines = 2
                         )
                     }
                     Spacer(Modifier.height(8.dp))
