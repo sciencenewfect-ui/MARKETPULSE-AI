@@ -2213,9 +2213,10 @@ private fun TradingDashboard(
                             Text("FIU-IND registered platform • Learn more", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    // Affiliate disclosure continuously enters from the right and exits to the left.
+                    // Seamless affiliate disclosure marquee: duplicate the complete line,
+                    // move both copies to the right together, and clip strictly to the viewport.
                     val affiliateDisclosure =
-                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.     •     "
+                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.   •   "
                     var affiliateSegmentWidthPx by remember { mutableIntStateOf(0) }
                     val affiliateOffset = remember { androidx.compose.animation.core.Animatable(0f) }
                     LaunchedEffect(affiliateSegmentWidthPx) {
@@ -2225,10 +2226,11 @@ private fun TradingDashboard(
                                 affiliateOffset.animateTo(
                                     targetValue = 0f,
                                     animationSpec = tween(
-                                        durationMillis = (affiliateSegmentWidthPx * 9).coerceAtLeast(7000),
+                                        durationMillis = (affiliateSegmentWidthPx * 5).coerceAtLeast(4000),
                                         easing = LinearEasing
                                     )
                                 )
+                                // The second copy occupies the first copy's position at the loop seam.
                                 affiliateOffset.snapTo(-affiliateSegmentWidthPx.toFloat())
                             }
                         }
@@ -2237,21 +2239,25 @@ private fun TradingDashboard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(20.dp)
-                            .clip(RoundedCornerShape(4.dp)),
+                            .clipToBounds(),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Row(
-                            modifier = Modifier.offset {
-                                androidx.compose.ui.unit.IntOffset(affiliateOffset.value.roundToInt(), 0)
-                            },
+                            modifier = Modifier
+                                .wrapContentWidth(unbounded = true)
+                                .offset {
+                                    androidx.compose.ui.unit.IntOffset(affiliateOffset.value.roundToInt(), 0)
+                                },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             repeat(2) { copy ->
                                 Text(
                                     affiliateDisclosure,
-                                    modifier = Modifier.then(if (copy == 0) Modifier.onSizeChanged {
-                                        affiliateSegmentWidthPx = it.width
-                                    } else Modifier),
+                                    modifier = Modifier
+                                        .wrapContentWidth(unbounded = true)
+                                        .then(if (copy == 0) Modifier.onSizeChanged {
+                                            affiliateSegmentWidthPx = it.width
+                                        } else Modifier),
                                     color = Color(0xFF9AAAC2),
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
