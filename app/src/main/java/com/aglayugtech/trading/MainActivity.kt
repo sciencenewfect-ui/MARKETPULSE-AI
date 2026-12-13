@@ -4060,38 +4060,33 @@ private fun TrendPressurePanel(
                 titleColor: Color,
                 isTrendFocus: Boolean
             ) {
-                // Use a colour-matched, deeper background so customers immediately see
-                // why this candle group is the active trend focus.
-                val focusColor = when {
-                    !isTrendFocus -> titleColor
-                    titleColor == accent -> Color(0xFF55D6BE) // Uptrend / green candles
-                    else -> Color(0xFFFF7185)                 // Downtrend / red candles
-                }
+                // Highlight only through a tasteful trend-coloured card background.
+                // No star, extra label, thick border or layout change.
                 val focusBackground = when {
                     !isTrendFocus -> panel
-                    titleColor == accent -> Color(0xFF103B38) // Deep teal-green
-                    else -> Color(0xFF421F30)                 // Deep burgundy-red
+                    titleColor == accent -> Color(0xFF123D38) // Soft deep teal for uptrend
+                    else -> Color(0xFF3B2633)                 // Soft deep wine for downtrend
+                }
+                val focusTitleColor = when {
+                    !isTrendFocus -> titleColor
+                    titleColor == accent -> Color(0xFF72E3CF)
+                    else -> Color(0xFFFF91A3)
                 }
                 Card(
                     colors = CardDefaults.cardColors(containerColor = focusBackground),
                     border = androidx.compose.foundation.BorderStroke(
-                        if (isTrendFocus) 2.dp else 1.dp,
-                        if (isTrendFocus) focusColor else titleColor.copy(alpha = 0.55f)
+                        1.dp,
+                        titleColor.copy(alpha = if (isTrendFocus) 0.38f else 0.55f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(title, color = titleColor, style = MaterialTheme.typography.titleSmall)
-                            if (isTrendFocus) {
-                                Text(
-                                    if (titleColor == accent) "★ UPTREND FOCUS" else "★ DOWNTREND FOCUS",
-                                    color = focusColor,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                        Text(
+                            title,
+                            color = focusTitleColor,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Buying", color = accent)
                             Text(pct(buying), color = Color.White)
