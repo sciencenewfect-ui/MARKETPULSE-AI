@@ -4060,11 +4060,20 @@ private fun TrendPressurePanel(
                 titleColor: Color,
                 isTrendFocus: Boolean
             ) {
-                val focusColor = if (isTrendFocus) Color(0xFFFFC857) else titleColor
+                // Use a colour-matched, deeper background so customers immediately see
+                // why this candle group is the active trend focus.
+                val focusColor = when {
+                    !isTrendFocus -> titleColor
+                    titleColor == accent -> Color(0xFF55D6BE) // Uptrend / green candles
+                    else -> Color(0xFFFF7185)                 // Downtrend / red candles
+                }
+                val focusBackground = when {
+                    !isTrendFocus -> panel
+                    titleColor == accent -> Color(0xFF103B38) // Deep teal-green
+                    else -> Color(0xFF421F30)                 // Deep burgundy-red
+                }
                 Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isTrendFocus) Color(0xFF1B3040) else panel
-                    ),
+                    colors = CardDefaults.cardColors(containerColor = focusBackground),
                     border = androidx.compose.foundation.BorderStroke(
                         if (isTrendFocus) 2.dp else 1.dp,
                         if (isTrendFocus) focusColor else titleColor.copy(alpha = 0.55f)
@@ -4075,7 +4084,12 @@ private fun TrendPressurePanel(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(title, color = titleColor, style = MaterialTheme.typography.titleSmall)
                             if (isTrendFocus) {
-                                Text("★ TREND FOCUS", color = focusColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (titleColor == accent) "★ UPTREND FOCUS" else "★ DOWNTREND FOCUS",
+                                    color = focusColor,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
