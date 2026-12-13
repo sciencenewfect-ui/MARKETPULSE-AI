@@ -2212,11 +2212,51 @@ private fun TradingDashboard(
                             Text("FIU-IND registered platform • Learn more", style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    Text(
-                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.",
-                        color = Color(0xFF9AAAC2),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    // Affiliate disclosure remains visible in its original small font,
+                    // scrolling continuously on one line from left to right.
+                    val affiliateDisclosure =
+                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit."
+                    var affiliateTextWidthPx by remember { mutableIntStateOf(0) }
+                    var affiliateBoxWidthPx by remember { mutableIntStateOf(0) }
+                    val affiliateOffset = remember { androidx.compose.animation.core.Animatable(0f) }
+                    LaunchedEffect(affiliateTextWidthPx, affiliateBoxWidthPx) {
+                        if (affiliateTextWidthPx > 0 && affiliateBoxWidthPx > 0) {
+                            val travel = affiliateTextWidthPx + affiliateBoxWidthPx
+                            affiliateOffset.snapTo(-affiliateTextWidthPx.toFloat())
+                            while (true) {
+                                affiliateOffset.animateTo(
+                                    targetValue = affiliateBoxWidthPx.toFloat(),
+                                    animationSpec = tween(
+                                        durationMillis = (travel * 22).coerceAtLeast(9000),
+                                        easing = LinearEasing
+                                    )
+                                )
+                                affiliateOffset.snapTo(-affiliateTextWidthPx.toFloat())
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(24.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .onSizeChanged { affiliateBoxWidthPx = it.width }
+                    ) {
+                        Text(
+                            affiliateDisclosure,
+                            modifier = Modifier
+                                .offset {
+                                    androidx.compose.ui.unit.IntOffset(
+                                        affiliateOffset.value.roundToInt(), 0
+                                    )
+                                }
+                                .onSizeChanged { affiliateTextWidthPx = it.width },
+                            color = Color(0xFF9AAAC2),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
                 item {
