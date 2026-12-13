@@ -3270,23 +3270,47 @@ private fun StructureLineChart(
                 Button(onClick = { drawingTool = if (drawingTool == "LEVEL") "NONE" else "LEVEL" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF174B62))) { Text("Set Level", color = Color.White) }
             }
             if (manualLines.isNotEmpty() || manualLevelPrice != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        if (manualLines.isNotEmpty()) manualLines.removeAt(manualLines.lastIndex)
-                        else manualLevelPrice = null
-                        selectedManualLine = -1
-                    }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8A5A28))) {
-                        Text("Delete Last")
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (manualLines.isNotEmpty()) {
+                        Button(
+                            onClick = {
+                                manualLines.removeAt(manualLines.lastIndex)
+                                selectedManualLine = -1
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF8A5A28),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) { Text("DELETE LAST LINE", color = Color.White, fontWeight = FontWeight.Bold) }
                     }
-                    Button(onClick = {
-                        manualLines.clear()
-                        manualLevelPrice = null
-                        selectedManualLine = -1
-                        previewTrendPoint = null
-                        previewTrendStart = null
-                    }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF59313A))) {
-                        Text("Clear All")
+                    if (manualLevelPrice != null) {
+                        Button(
+                            onClick = { manualLevelPrice = null },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF8A5A28),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) { Text("DELETE MARKER", color = Color.White, fontWeight = FontWeight.Bold) }
                     }
+                    Button(
+                        onClick = {
+                            manualLines.clear()
+                            manualLevelPrice = null
+                            selectedManualLine = -1
+                            previewTrendPoint = null
+                            previewTrendStart = null
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFB3263A),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                    ) { Text("CLEAR ALL", color = Color.White, fontWeight = FontWeight.Bold) }
                 }
             }
             Text(
