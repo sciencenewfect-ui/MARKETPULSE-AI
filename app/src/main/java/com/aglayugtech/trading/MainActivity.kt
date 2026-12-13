@@ -3249,7 +3249,7 @@ private fun StructureLineChart(
                 color = trendColor,
                 style = MaterialTheme.typography.labelMedium
             )
-            Text("SEPARATE STRUCTURE LINES • HIGH ↔ HIGH  |  LOW ↔ LOW", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
+            Text("CONNECTED SWING STRUCTURE + SEPARATE HIGH/HIGH & LOW/LOW LINES", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = {
                     drawingTool = if (drawingTool == "TREND") "NONE" else "TREND"
@@ -3587,9 +3587,12 @@ private fun StructureLineChart(
                             drawCircle(color,5.dp.toPx(),anchorSecond)
                         }
                     }
-                    // Draw independent, thin structure guides:
-                    // resistance connects only confirmed highs; support connects only confirmed lows.
-                    // Never join a high to a low, and do not extend either line to live price.
+                    // Keep the original purple zigzag connecting alternating confirmed highs and lows.
+                    visiblePoints.zipWithNext().forEach { (first, second) ->
+                        drawLine(structureColor, point(first), point(second), 3.dp.toPx())
+                    }
+                    // Also draw independent, thin guides: resistance high-to-high and support low-to-low.
+                    // These additional guides do not replace the original connected swing structure.
                     visiblePoints.filter { it.high }.zipWithNext().forEach { (first, second) ->
                         drawLine(resistanceColor, point(first), point(second), 1.5.dp.toPx())
                     }
