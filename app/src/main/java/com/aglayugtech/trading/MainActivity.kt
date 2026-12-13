@@ -3252,28 +3252,34 @@ private fun StructureLineChart(
                 style = MaterialTheme.typography.labelMedium
             )
             Text("CONNECTED SWING STRUCTURE + SEPARATE HIGH/HIGH & LOW/LOW LINES", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = {
-                    drawingTool = if (drawingTool == "TREND") "NONE" else "TREND"
-                },
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { drawingTool = if (drawingTool == "TREND") "NONE" else "TREND" },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263448), contentColor = Color.White)
+                    ) { Text("TREND LINE", color = Color.White, fontWeight = FontWeight.Bold) }
+                    Button(
+                        onClick = { drawingTool = if (drawingTool == "HORIZONTAL") "NONE" else "HORIZONTAL" },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263448), contentColor = Color.White)
+                    ) { Text("HORIZONTAL", color = Color.White, fontWeight = FontWeight.Bold) }
+                }
+                Button(
+                    onClick = { drawingTool = if (drawingTool == "LEVEL") "NONE" else "LEVEL" },
+                    modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Black,
+                        containerColor = if (drawingTool == "LEVEL") Color(0xFF087F5B) else Color(0xFF174B62),
                         contentColor = Color.White
-                    )) { Text("Trend Line", color = Color.White) }
-                Button(onClick = {
-                    drawingTool = if (drawingTool == "HORIZONTAL") "NONE" else "HORIZONTAL"
-                },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Black,
-                        contentColor = Color.White
-                    )) { Text("Horizontal Line", color = Color.White) }
-                Button(onClick = { drawingTool = if (drawingTool == "LEVEL") "NONE" else "LEVEL" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF174B62))) { Text("Set Level", color = Color.White) }
+                    )
+                ) { Text("SET PRICE LEVEL", color = Color.White, fontWeight = FontWeight.ExtraBold) }
             }
             if (manualLines.isNotEmpty() || manualLevelPrice != null) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     if (manualLines.isNotEmpty()) {
                         Button(
                             onClick = {
@@ -3311,6 +3317,7 @@ private fun StructureLineChart(
                         ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                     ) { Text("CLEAR ALL", color = Color.White, fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
             Text(
