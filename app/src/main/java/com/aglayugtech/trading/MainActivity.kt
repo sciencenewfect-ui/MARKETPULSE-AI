@@ -2147,7 +2147,7 @@ private fun TradingDashboard(
                     Spacer(Modifier.height(12.dp))
                     // Text-only ticker on the app's existing dark background; no separate box.
                     val tickerText =
-                        "DISCLAIMER: For educational purposes only. Not investment advice. Trading involves risk; profits are not guaranteed.     •     " +
+                        "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only. It does not provide financial, investment or trading advice. All analysis, indicators and signals are for information purposes only and may be inaccurate or delayed. They do not guarantee profits or future results. Cryptocurrency and derivatives trading involve substantial risk, including the possible loss of your capital. Always do your own research and make independent trading decisions. AGLAYUG TECH is not responsible for losses arising from trading decisions.     •     " +
                         "STEP 1 - TREND: Identify the market trend on your selected timeframe.     •     " +
                         "STEP 2 - PRESSURE: Check buying and selling pressure using candle bodies and wicks.     •     " +
                         "STEP 3 - SUPPORT / RESISTANCE: Identify confirmed support and resistance levels.     •     " +
