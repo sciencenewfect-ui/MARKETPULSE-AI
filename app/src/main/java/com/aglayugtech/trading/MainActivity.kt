@@ -1037,8 +1037,10 @@ object MarketPulseTradeSetupEngine {
         val patternCandles = closed
             .filter { it.first in (match.start - 1)..match.end }
             .map { it.second }
-        val patternVolume = patternCandles.maxOfOrNull { it.volume } ?: 0.0
-        val previousClosedVolume = closed.getOrNull(match.start - 1)?.second?.volume
+        // The latest fully closed pattern candle must exceed the immediately
+        // preceding fully closed candle in volume.
+        val patternVolume = current.volume
+        val previousClosedVolume = previous.volume
         val volumeAboveTrendAverage = baseline.isFinite() && baseline > 0.0 &&
             patternVolume > baseline
         val volumeAbovePrevious = previousClosedVolume != null &&
