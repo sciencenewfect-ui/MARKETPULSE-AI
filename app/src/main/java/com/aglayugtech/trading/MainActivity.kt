@@ -2688,12 +2688,12 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "Indian Crypto Platform क्यों चुनें?",
+                "भारत में Crypto Platform क्यों चुनें?",
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White
             )
             Text(
-                "CoinSwitch को Bitcipher Labs LLP चलाती है। CoinSwitch की प्रकाशित KYC-AML Policy के अनुसार, यह Prevention of Money Laundering Act (PMLA) के तहत Financial Intelligence Unit–India (FIU-IND) में Reporting Entity के रूप में registered है। आसान शब्दों में, platform को लागू financial और anti-money-laundering नियमों का पालन करना होता है।",
+                "CoinSwitch को Bitcipher Labs LLP चलाती है। इसकी प्रकाशित KYC-AML Policy के अनुसार, यह Prevention of Money Laundering Act (PMLA) के तहत Financial Intelligence Unit–India (FIU-IND) में Reporting Entity के रूप में registered है। आसान भाषा में, platform को पैसों से जुड़े और Money Laundering रोकने वाले लागू नियमों का पालन करना होता है।",
                 color = Color(0xFFD5DFEC)
             )
             Card(
@@ -2702,9 +2702,9 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("ISKA MATLAB KYA HAI? • WHAT THIS MEANS", color = Color(0xFF55D6BE), fontWeight = FontWeight.Bold)
-                    Text("• KYC यानी आपकी पहचान की जाँच और customer verification होती है।")
-                    Text("• AML यानी Money Laundering रोकने के लिए transactions की निगरानी, records रखना और ज़रूरत पड़ने पर reports देना।")
-                    Text("• हमेशा अपने नाम का account इस्तेमाल करें। पैसे कहाँ से आए और transactions के records संभालकर रखें।")
+                    Text("• KYC यानी आपकी पहचान और customer details की जाँच होती है।", color = Color(0xFFD5DFEC))
+                    Text("• AML यानी Money Laundering रोकने के लिए transactions पर नज़र रखना, records संभालना और ज़रूरत पड़ने पर reports देना।", color = Color(0xFFD5DFEC))
+                    Text("• हमेशा अपने नाम का account इस्तेमाल करें। पैसे कहाँ से आए और transactions के records संभालकर रखें।", color = Color(0xFFD5DFEC))
                 }
             }
             Text(
@@ -2732,7 +2732,7 @@ fun CoinSwitchScreen(onBack: () -> Unit) {
             ) {
                 Text("COINSWITCH पर आगे बढ़ें", fontWeight = FontWeight.Bold)
             }
-            Text("Referral Code: ZUBQFCc", color = Color(0xFFAAB8CC), style = MaterialTheme.typography.bodySmall)
+            Text("रेफरल कोड: ZUBQFCc", color = Color(0xFFAAB8CC), style = MaterialTheme.typography.bodySmall)
             Text(
                 "Affiliate जानकारी: इस link से आप register करते हैं, तो AGLAYUG TECH को referral benefit मिल सकता है। Account बनाना, KYC approval, service availability और trading—ये सभी CoinSwitch की terms और आपकी eligibility पर निर्भर हैं।",
                 color = Color(0xFFAAB8CC),
