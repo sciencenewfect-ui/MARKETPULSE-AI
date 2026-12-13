@@ -3705,11 +3705,9 @@ private fun StructureLineChart(
                         drawLine(supportColor, point(first), point(second), 1.5.dp.toPx())
                     }
                     visiblePoints.forEach { swing ->
-                        val isTrendOrigin = swing.index == analysis.trendStartIndex &&
-                            swing.high == (analysis.trend == "DOWNTREND")
                         drawCircle(
                             if (swing.high) resistanceColor else supportColor,
-                            radius = if (isTrendOrigin) 5.dp.toPx() else 3.dp.toPx(),
+                            radius = 3.dp.toPx(),
                             center = point(swing)
                         )
                     }
@@ -3834,11 +3832,6 @@ private fun TrendPressurePanel(
     val tradeSetup = remember(report, candles) {
         MarketPulseTradeSetupEngine.evaluate(candles, report)
     }
-    val trendColor = when (report.trend) {
-        "UPTREND" -> accent
-        "DOWNTREND" -> Color(0xFFFF7185)
-        else -> Color(0xFFFFC16B)
-    }
     val positionColor = when (positionState.side) {
         PositionSide.BUY -> accent
         PositionSide.SELL -> Color(0xFFFF7185)
@@ -3875,22 +3868,27 @@ private fun TrendPressurePanel(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("CURRENT TIMEFRAME TREND", color = muted, style = MaterialTheme.typography.labelSmall)
-                    Text(report.trend, color = trendColor, style = MaterialTheme.typography.headlineSmall)
-                    Text(report.trendState, color = muted, style = MaterialTheme.typography.bodySmall)
-                    // Read-only diagnostics: expose the exact structure references
-                    // and pending opposite shifts used by the engine for this timeframe.
-                    Text("ENGINE STRUCTURE CHECK", color = accent, style = MaterialTheme.typography.labelSmall)
-                    Text("Reference High: ${report.debugReferenceHigh}  |  Reference Low: ${report.debugReferenceLow}", color = muted, style = MaterialTheme.typography.bodySmall)
-                    Text("Candidate High: ${report.debugCandidateHigh}  |  Candidate Low: ${report.debugCandidateLow}", color = muted, style = MaterialTheme.typography.bodySmall)
-                    Text("Reversal: ${report.debugReversalStatus}", color = Color(0xFFFFC16B), style = MaterialTheme.typography.bodySmall)
+                    Text("PIVOT-BASED ANALYSIS • $timeframe", color = accent, style = MaterialTheme.typography.labelSmall)
+                    if (selectedPivot == null) {
+                        Text("Select a confirmed Support (Low) or Resistance (High) marker on the chart.", color = muted)
+                    } else {
+                        Text(
+                            "Connected: ${if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW"} • Price: ${price(selectedPivot.price)}",
+                            color = Color.White
+                        )
+                        Text(
+                            if (selectedPivot.isHigh) "DOWNTREND • RED CANDLES are counted separately from GREEN"
+                            else "UPTREND • GREEN CANDLES are counted separately from RED",
+                            color = muted
+                        )
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("TREND ORIGIN PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(price(report.trendStartLevel), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text("PIVOT PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
+                            Text(price(selectedPivot?.price), color = Color.White, style = MaterialTheme.typography.titleMedium)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("ACTIVE TREND CANDLES", color = muted, style = MaterialTheme.typography.labelSmall)
+                            Text("CLOSED CANDLES FROM PIVOT", color = muted, style = MaterialTheme.typography.labelSmall)
                             Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.titleMedium)
                         }
                     }
