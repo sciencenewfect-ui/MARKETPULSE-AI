@@ -2520,9 +2520,11 @@ fun MultiFactorAnalysisPage(onBack: () -> Unit) {
             FactorRow("Volatility / ATR", atrPercent?.let { String.format(Locale.US, "%.3f%% ATR", it) } ?: "DATA UNAVAILABLE", "14-period average true range • tradeability filter")
             HorizontalDivider()
             Text("TRADE PLAN", style = MaterialTheme.typography.titleMedium, color = Color(0xFF55D6BE))
-            FactorRow("Entry", if (finalSignal != "WAIT" && stopLoss != null) entryPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—" else "WAIT", "Only when confirmed structure provides a valid stop")
-            FactorRow("Stop Loss", stopLoss?.let { String.format(Locale.US, "%.2f", it) } ?: "—", "BUY below confirmed Support • SELL above confirmed Resistance")
-            FactorRow("Targets", if (target1 != null && target2 != null && target3 != null) listOf(target1, target2, target3).joinToString(" / ") { String.format(Locale.US, "%.2f", it) } else "—", "T1 = 1R • T2 = 2R • T3 = 3R")
+            val tradePlanConfirmed = finalSignal != "WAIT" && entryPrice != null && stopLoss != null &&
+                target1 != null && target2 != null && target3 != null
+            FactorRow("Entry", if (tradePlanConfirmed) entryPrice!!.let { String.format(Locale.US, "%.2f", it) } else "WAIT", "Only after final BUY / SELL confirmation and a valid stop")
+            FactorRow("Stop Loss", if (tradePlanConfirmed) stopLoss!!.let { String.format(Locale.US, "%.2f", it) } else "—", if (tradePlanConfirmed) "Confirmed trade stop" else "Not active • appears after BUY / SELL confirmation")
+            FactorRow("Targets", if (tradePlanConfirmed) listOf(target1!!, target2!!, target3!!).joinToString(" / ") { String.format(Locale.US, "%.2f", it) } else "—", if (tradePlanConfirmed) "T1 = 1R • T2 = 2R • T3 = 3R" else "Not active • appears after BUY / SELL confirmation")
             FactorRow("Entry mode", when {
                 finalSignal == "WAIT" -> "WAIT"
                 reversalChecksPass -> "REVERSAL ENTRY"
