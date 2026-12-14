@@ -2499,11 +2499,38 @@ private fun MultiFactorAnalysisPage(
         return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
     }
     val pivotTrendPressure = remember(trendPressureCandles) { pivotPressure(trendPressureCandles) }
-    val recent = closed.takeLast(20)
-    val prior = closed.dropLast(1).takeLast(19)
-    val avgVolume = prior.map { it.volume }.average().takeIf { it.isFinite() && it > 0.0 }
+    // Relative Volume baseline follows the actual confirmed trend origin.
+    // Compare the newest closed candle against ALL earlier closed candles in
+    // this active trend; never use a fixed 19/20-candle window and exclude latest.
     val latest = closed.lastOrNull()
-    val volumeRatio = if (latest != null && avgVolume != null) latest.volume / avgVolume else null
+    val activeTrendOriginIndex = report.trendStartIndex
+    val activeTrendVolumeCandles = if (
+        activeTrendOriginIndex != null &&
+        activeTrendOriginIndex in closed.indices &&
+        closed.size > activeTrendOriginIndex + 1
+    ) {
+        closed.subList(activeTrendOriginIndex, closed.lastIndex)
+            .filter { it.volume.isFinite() && it.volume > 0.0 }
+    } else emptyList()
+    val avgVolume = activeTrendVolumeCandles
+        .map { it.volume }
+        .average()
+        .takeIf { it.isFinite() && it > 0.0 }
+    val volumeRatio = if (
+        latest != null && latest.volume.isFinite() && latest.volume >= 0.0 &&
+        avgVolume != null
+    ) latest.volume / avgVolume else null
+    val volumeChangePercent = volumeRatio?.let { (it - 1.0) * 100.0 }
+    val volumeComparisonText = when {
+        volumeRatio == null || volumeChangePercent == null -> "DATA UNAVAILABLE"
+        volumeChangePercent > 0.0 -> String.format(
+            Locale.US, "↑ %.1f%% INCREASE • %.2fx", volumeChangePercent, volumeRatio
+        )
+        volumeChangePercent < 0.0 -> String.format(
+            Locale.US, "↓ %.1f%% DECREASE • %.2fx", abs(volumeChangePercent), volumeRatio
+        )
+        else -> String.format(Locale.US, "→ NO CHANGE • %.2fx", volumeRatio)
+    }
     val momentum = if (closed.size >= 6) {
         val first = closed[closed.lastIndex - 5].close
         val last = closed.last().close
@@ -2773,7 +2800,12 @@ private fun MultiFactorAnalysisPage(
                 if (previousSixCandles.size == 6 && latestSixCandles.size == 6) pressureChangeText(latestSixPressure.second, previousSixPressure.second) else "DATA UNAVAILABLE",
                 "Latest 6 vs previous 6 • percentage-point difference and relative change"
             )
-            FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
+            FactorRow(
+                "Relative volume",
+                volumeComparisonText,
+                if (avgVolume != null) "Latest closed candle vs average of ${activeTrendVolumeCandles.size} prior closed candles from confirmed trend origin"
+                else "Waiting for enough closed candles after confirmed trend origin"
+            )
             FactorRow("Support / Resistance structure", if (selectedPivot == null) "PIVOT NOT SELECTED" else if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW", "Selected trade anchor: ${selectedPivot?.price?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
             FactorRow("Multi-timeframe alignment", higherTimeframeReport?.trend ?: if (higherTimeframeName == null) "NOT REQUIRED" else "DATA UNAVAILABLE", higherTimeframeName?.let { "Higher timeframe: $it" } ?: "No higher timeframe filter")
             FactorRow("Liquidity sweep", when (liquiditySweep) { 1.0 -> "BUY-SIDE REVERSAL" ; -1.0 -> "SELL-SIDE REVERSAL"; else -> "NO CONFIRMED SWEEP" }, "Last closed candle vs previous 10-candle high/low")
