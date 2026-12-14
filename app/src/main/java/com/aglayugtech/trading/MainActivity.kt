@@ -2450,24 +2450,55 @@ private fun MultiFactorAnalysisPage(
     val pivotStartIndex = selectedPivot?.index?.coerceIn(0, allClosed.size)
     val closed = if (pivotStartIndex != null) allClosed.drop(pivotStartIndex) else emptyList()
     val report = remember(closed) { MarketPulseStep12Engine.analyze(closed) }
+    // Multi-Factor pressure is isolated from the standalone Candle Pressure engine.
+    // UPTREND uses only green candles; DOWNTREND uses only red candles.
+    // Doji candles are retained in either selection and contribute wick-only pressure.
+    val selectedDirection = when {
+        selectedPivot == null -> "WAIT • SELECT PIVOT"
+        selectedPivot.isHigh -> "DOWNTREND"
+        else -> "UPTREND"
+    }
+    val trendPressureCandles = remember(closed, selectedDirection) {
+        closed.filter { candle ->
+            when (selectedDirection) {
+                "UPTREND" -> candle.close > candle.open || candle.close == candle.open
+                "DOWNTREND" -> candle.close < candle.open || candle.close == candle.open
+                else -> false
+            }
+        }
+    }
     fun pivotPressure(group: List<Candle>): Pair<Double, Double> {
         var buy = 0.0
         var sell = 0.0
         var count = 0
         group.forEach { candle ->
             val range = (candle.high - candle.low).coerceAtLeast(0.0)
-            if (range <= 0.0 || candle.close == candle.open) return@forEach
             val body = abs(candle.close - candle.open)
             val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
             val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
-            val green = candle.close > candle.open
-            buy += (if (green) body + lowerWick else lowerWick) / range * 100.0
-            sell += (if (green) upperWick else body + upperWick) / range * 100.0
+            if (range > 0.0) {
+                when {
+                    candle.close > candle.open -> {
+                        buy += (body + lowerWick) / range * 100.0
+                        sell += upperWick / range * 100.0
+                    }
+                    candle.close < candle.open -> {
+                        buy += lowerWick / range * 100.0
+                        sell += (body + upperWick) / range * 100.0
+                    }
+                    else -> {
+                        // Doji: no body contribution; count both wicks.
+                        buy += lowerWick / range * 100.0
+                        sell += upperWick / range * 100.0
+                    }
+                }
+            }
+            // Keep every selected closed candle in the average, including zero-range Doji.
             count++
         }
         return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
     }
-    val pivotOverallPressure = remember(closed) { pivotPressure(closed) }
+    val pivotTrendPressure = remember(trendPressureCandles) { pivotPressure(trendPressureCandles) }
     val recent = closed.takeLast(20)
     val prior = closed.dropLast(1).takeLast(19)
     val avgVolume = prior.map { it.volume }.average().takeIf { it.isFinite() && it > 0.0 }
@@ -2480,17 +2511,14 @@ private fun MultiFactorAnalysisPage(
     } else null
 
     // Eight-factor directional model. Locked trend/S-R engines are read-only here.
-    val selectedDirection = when {
-        selectedPivot == null -> "WAIT • SELECT PIVOT"
-        selectedPivot.isHigh -> "DOWNTREND"
-        else -> "UPTREND"
-    }
     val trendScore = when (selectedDirection) {
         "UPTREND" -> 1.0
         "DOWNTREND" -> -1.0
         else -> 0.0
     }
-    val pressureScore = ((pivotOverallPressure.first - pivotOverallPressure.second) / 100.0)
+    // Preserve the BUY-minus-SELL sign convention for the directional model,
+    // using only the trend-selected candle colour (plus wick-only Doji).
+    val pressureScore = ((pivotTrendPressure.first - pivotTrendPressure.second) / 100.0)
         .coerceIn(-1.0, 1.0)
     val momentumScore = ((momentum ?: 0.0) / 1.0).coerceIn(-1.0, 1.0)
     val volumeDirection = when {
@@ -2682,7 +2710,17 @@ private fun MultiFactorAnalysisPage(
             }
             Text("AVAILABLE MARKET FACTORS", style = MaterialTheme.typography.titleMedium)
             FactorRow("Market trend", selectedDirection, if (trendScore > 0) "BUY bias • selected Support pivot" else if (trendScore < 0) "SELL bias • selected Resistance pivot" else "Select a confirmed chart pivot")
-            FactorRow("Candle buying pressure", String.format(Locale.US, "%.1f%%", pivotOverallPressure.first), String.format(Locale.US, "Selling: %.1f%% • from selected pivot", pivotOverallPressure.second))
+            FactorRow(
+                if (selectedDirection == "DOWNTREND") "Recent selling pressure" else "Recent buying pressure",
+                String.format(Locale.US, "%.1f%%", if (selectedDirection == "DOWNTREND") pivotTrendPressure.second else pivotTrendPressure.first),
+                String.format(
+                    Locale.US,
+                    "%s: %.1f%% • %s candles only from selected pivot (Doji wicks included)",
+                    if (selectedDirection == "DOWNTREND") "Buying" else "Selling",
+                    if (selectedDirection == "DOWNTREND") pivotTrendPressure.first else pivotTrendPressure.second,
+                    if (selectedDirection == "DOWNTREND") "Red" else "Green"
+                )
+            )
             FactorRow("Recent price momentum", momentum?.let { String.format(Locale.US, "%.3f%%", it) } ?: "DATA UNAVAILABLE", "Last 6 closed candles")
             FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
             FactorRow("Support / Resistance structure", if (selectedPivot == null) "PIVOT NOT SELECTED" else if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW", "Selected trade anchor: ${selectedPivot?.price?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
