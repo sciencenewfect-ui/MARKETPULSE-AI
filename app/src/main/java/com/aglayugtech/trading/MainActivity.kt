@@ -2499,18 +2499,13 @@ private fun MultiFactorAnalysisPage(
         return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
     }
     val pivotTrendPressure = remember(trendPressureCandles) { pivotPressure(trendPressureCandles) }
-    // Relative Volume baseline follows the actual confirmed trend origin.
-    // Compare the newest closed candle against ALL earlier closed candles in
-    // this active trend; never use a fixed 19/20-candle window and exclude latest.
+    // Relative Volume baseline starts at the user's selected Support/Resistance
+    // signal pivot. 'closed' is already scoped from that pivot candle onward.
+    // Compare the latest fully closed candle against every earlier fully closed
+    // candle since the selected pivot; exclude the latest candle from its own average.
     val latest = closed.lastOrNull()
-    val activeTrendOriginIndex = report.trendStartIndex
-    val activeTrendVolumeCandles = if (
-        activeTrendOriginIndex != null &&
-        activeTrendOriginIndex in closed.indices &&
-        closed.size > activeTrendOriginIndex + 1
-    ) {
-        closed.subList(activeTrendOriginIndex, closed.lastIndex)
-            .filter { it.volume.isFinite() && it.volume > 0.0 }
+    val activeTrendVolumeCandles = if (selectedPivot != null && closed.size > 1) {
+        closed.dropLast(1).filter { it.volume.isFinite() && it.volume > 0.0 }
     } else emptyList()
     val avgVolume = activeTrendVolumeCandles
         .map { it.volume }
