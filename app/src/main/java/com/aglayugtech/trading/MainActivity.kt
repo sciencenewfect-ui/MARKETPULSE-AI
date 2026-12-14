@@ -2721,7 +2721,17 @@ private fun MultiFactorAnalysisPage(
                     if (selectedDirection == "DOWNTREND") "Red" else "Green"
                 )
             )
-            FactorRow("Recent price momentum", momentum?.let { String.format(Locale.US, "%.3f%%", it) } ?: "DATA UNAVAILABLE", "Last 6 closed candles")
+            FactorRow(
+                "Recent price momentum",
+                momentum?.let {
+                    when {
+                        it > 0.0 -> "↑ PRICE UP " + String.format(Locale.US, "%.3f%%", kotlin.math.abs(it))
+                        it < 0.0 -> "↓ PRICE DOWN " + String.format(Locale.US, "%.3f%%", kotlin.math.abs(it))
+                        else -> "→ NO PRICE CHANGE"
+                    }
+                } ?: "DATA UNAVAILABLE",
+                "Price movement across the last 6 closed candles"
+            )
             FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
             FactorRow("Support / Resistance structure", if (selectedPivot == null) "PIVOT NOT SELECTED" else if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW", "Selected trade anchor: ${selectedPivot?.price?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
             FactorRow("Multi-timeframe alignment", higherTimeframeReport?.trend ?: if (higherTimeframeName == null) "NOT REQUIRED" else "DATA UNAVAILABLE", higherTimeframeName?.let { "Higher timeframe: $it" } ?: "No higher timeframe filter")
