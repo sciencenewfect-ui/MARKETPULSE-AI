@@ -2510,6 +2510,27 @@ private fun MultiFactorAnalysisPage(
         if (first > 0.0) ((last - first) / first) * 100.0 else null
     } else null
 
+    // Recent Price Momentum comparison: previous 6 closed candles vs latest 6 closed candles.
+    // Uses the existing body/wick pressure formula; display-only, not part of signal scoring.
+    val previousSixCandles = if (closed.size >= 12) closed.dropLast(6).takeLast(6) else emptyList()
+    val latestSixCandles = if (closed.size >= 12) closed.takeLast(6) else emptyList()
+    val previousSixPressure = remember(previousSixCandles) { pivotPressure(previousSixCandles) }
+    val latestSixPressure = remember(latestSixCandles) { pivotPressure(latestSixCandles) }
+    fun pressureChangeText(current: Double, previous: Double): String {
+        val difference = current - previous
+        val direction = when {
+            difference > 0.05 -> "↑ INCREASING"
+            difference < -0.05 -> "↓ DECREASING"
+            else -> "→ STABLE"
+        }
+        val relative = if (previous > 0.0) {
+            " (" + String.format(Locale.US, "%+.1f%%", difference / previous * 100.0) + ")"
+        } else {
+            ""
+        }
+        return "$direction • " + String.format(Locale.US, "%+.1f pp", difference) + relative
+    }
+
     // Eight-factor directional model. Locked trend/S-R engines are read-only here.
     val trendScore = when (selectedDirection) {
         "UPTREND" -> 1.0
@@ -2730,7 +2751,27 @@ private fun MultiFactorAnalysisPage(
                         else -> "→ NO PRICE CHANGE"
                     }
                 } ?: "DATA UNAVAILABLE",
-                "Price movement across the last 6 closed candles"
+                "Price movement across the latest 6 closed candles"
+            )
+            FactorRow(
+                "Previous 6-candle pressure",
+                if (previousSixCandles.size == 6) "BUY ${String.format(Locale.US, "%.1f%%", previousSixPressure.first)} • SELL ${String.format(Locale.US, "%.1f%%", previousSixPressure.second)}" else "NEED 12 CLOSED CANDLES",
+                "The 6 closed candles immediately before the latest group"
+            )
+            FactorRow(
+                "Latest 6-candle pressure",
+                if (latestSixCandles.size == 6) "BUY ${String.format(Locale.US, "%.1f%%", latestSixPressure.first)} • SELL ${String.format(Locale.US, "%.1f%%", latestSixPressure.second)}" else "NEED 12 CLOSED CANDLES",
+                "All candle colours and Doji wicks included"
+            )
+            FactorRow(
+                "Buying pressure change",
+                if (previousSixCandles.size == 6 && latestSixCandles.size == 6) pressureChangeText(latestSixPressure.first, previousSixPressure.first) else "DATA UNAVAILABLE",
+                "Latest 6 vs previous 6 • percentage-point difference and relative change"
+            )
+            FactorRow(
+                "Selling pressure change",
+                if (previousSixCandles.size == 6 && latestSixCandles.size == 6) pressureChangeText(latestSixPressure.second, previousSixPressure.second) else "DATA UNAVAILABLE",
+                "Latest 6 vs previous 6 • percentage-point difference and relative change"
             )
             FactorRow("Relative volume", volumeRatio?.let { String.format(Locale.US, "%.2fx average", it) } ?: "DATA UNAVAILABLE", "Latest closed candle vs prior 19")
             FactorRow("Support / Resistance structure", if (selectedPivot == null) "PIVOT NOT SELECTED" else if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW", "Selected trade anchor: ${selectedPivot?.price?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
