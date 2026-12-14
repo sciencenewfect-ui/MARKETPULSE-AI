@@ -2806,7 +2806,6 @@ private fun MultiFactorAnalysisPage(
                 if (avgVolume != null) "Latest closed candle vs average of ${activeTrendVolumeCandles.size} prior closed candles from confirmed trend origin"
                 else "Waiting for enough closed candles after confirmed trend origin"
             )
-            FactorRow("Support / Resistance structure", if (selectedPivot == null) "PIVOT NOT SELECTED" else if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW", "Selected trade anchor: ${selectedPivot?.price?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}")
             FactorRow("Multi-timeframe alignment", higherTimeframeReport?.trend ?: if (higherTimeframeName == null) "NOT REQUIRED" else "DATA UNAVAILABLE", higherTimeframeName?.let { "Higher timeframe: $it" } ?: "No higher timeframe filter")
             FactorRow("Liquidity sweep", when (liquiditySweep) { 1.0 -> "BUY-SIDE REVERSAL" ; -1.0 -> "SELL-SIDE REVERSAL"; else -> "NO CONFIRMED SWEEP" }, "Last closed candle vs previous 10-candle high/low")
             FactorRow("Volatility / ATR", atrPercent?.let { String.format(Locale.US, "%.3f%% ATR", it) } ?: "DATA UNAVAILABLE", "14-period average true range • tradeability filter")
