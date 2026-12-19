@@ -2590,7 +2590,9 @@ private fun MultiFactorAnalysisPage(
     // Multi-factor analysis is scoped to the exact Support/Resistance pivot
     // selected on the dashboard. Without a pivot, do not silently analyze
     // the whole chart as if it were the selected trade.
-    val pivotStartIndex = selectedPivot?.index?.coerceIn(0, allClosed.size)
+    val pivotStartIndex = selectedPivot?.let { selection ->
+        allClosed.indexOfFirst { it.time == selection.candleTime }.let { if (it >= 0) it else allClosed.size }
+    }
     val closed = if (pivotStartIndex != null) allClosed.drop(pivotStartIndex) else emptyList()
     val report = remember(closed) { MarketPulseStep12Engine.analyze(closed) }
     // Multi-Factor pressure is isolated from the standalone Candle Pressure engine.
@@ -4083,14 +4085,17 @@ private fun StructureLineChart(
                                         }.minByOrNull { it.second }
                                             ?.takeIf { it.second <= 30.dp.toPx() }?.first
                                         if (tappedPivot != null) {
-                                            onPivotSelected(
-                                                ManualPivotSelection(
-                                                    candleTime = data.getOrNull(tappedPivot.index)?.time ?: return@detectTapGestures,
-                                                    price = tappedPivot.price,
-                                                    isHigh = tappedPivot.high
+                                            val selectedCandleTime = data.getOrNull(tappedPivot.index)?.time
+                                            if (selectedCandleTime != null) {
+                                                onPivotSelected(
+                                                    ManualPivotSelection(
+                                                        candleTime = selectedCandleTime,
+                                                        price = tappedPivot.price,
+                                                        isHigh = tappedPivot.high
+                                                    )
                                                 )
-                                            )
-                                            selectedManualLine = -1
+                                                selectedManualLine = -1
+                                            }
                                         }
                                     } else if (drawingTool == "HORIZONTAL") {
                                         manualLines += ManualStructureLine("HORIZONTAL", firstIndex, firstPrice, firstIndex, firstPrice)
@@ -4240,7 +4245,9 @@ private fun TrendPressurePanel(
 
     // Closed-candle counts remain confirmed historical counts.
     val activeTrendCandles = remember(selectedPivot, candles) {
-        val start = selectedPivot?.index?.coerceIn(0, candles.size) ?: candles.size
+        val start = selectedPivot?.let { selection ->
+            candles.indexOfFirst { it.time == selection.candleTime }.let { if (it >= 0) it else candles.size }
+        } ?: candles.size
         candles.drop(start).filter { it.isClosed }
     }
     val totalTrendCandles = activeTrendCandles.size
@@ -4252,7 +4259,9 @@ private fun TrendPressurePanel(
     // closed candles from the active trend origin. Binance kline updates refresh
     // its OHLC values while the candle is live, so these cards update intrabar.
     val liveTrendCandles = remember(selectedPivot, candles) {
-        val start = selectedPivot?.index?.coerceIn(0, candles.size) ?: candles.size
+        val start = selectedPivot?.let { selection ->
+            candles.indexOfFirst { it.time == selection.candleTime }.let { if (it >= 0) it else candles.size }
+        } ?: candles.size
         candles.drop(start).distinctBy { it.time }.sortedBy { it.time }
     }
     fun pressureFor(group: List<Candle>): Pair<Double, Double> {
