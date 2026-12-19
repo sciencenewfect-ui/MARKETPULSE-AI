@@ -3406,32 +3406,78 @@ private fun MarketPulseContactBadge() {
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF102B32)),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF25D366)),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(14.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Text(
-                "DOWNLOAD MARKETPULSE AI",
+                "MARKETPULSE AI • DOWNLOAD & IMPORTANT INFORMATION",
                 color = Color(0xFF55D6BE),
                 fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.labelLarge
+                style = MaterialTheme.typography.titleMedium
             )
             Text(
-                "For app download, message us on WhatsApp: 8306939090",
+                "APP DOWNLOAD / SUPPORT",
                 color = Color.White,
-                style = MaterialTheme.typography.bodySmall
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall
             )
             Text(
-                "DISCLAIMER: Demo trading results are simulated. Any profit shown is hypothetical and does not guarantee actual trading profits.",
+                "WhatsApp: 8306939090",
+                color = Color(0xFF7CFFB2),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge
+            )
+            HorizontalDivider(color = Color(0xFF45616A))
+            Text(
+                "IMPORTANT TRADING DISCLAIMER",
                 color = Color(0xFFFFC16B),
-                style = MaterialTheme.typography.labelSmall
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "MARKETPULSE AI केवल market analysis और educational information देने वाला tool है। ऐप में दिखने वाले signals, charts, pressure readings और demo results को guaranteed trading advice या वास्तविक profit न समझें। Demo या simulated results काल्पनिक हो सकते हैं और वास्तविक market में वही परिणाम मिलना जरूरी नहीं है। Crypto और अन्य financial markets में पूंजी का कुछ या पूरा नुकसान हो सकता है। कोई भी trade करने से पहले स्वयं research करें और अपनी risk capacity समझें।",
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                lineHeight = 21.sp
+            )
+            HorizontalDivider(color = Color(0xFF45616A))
+            Text(
+                "COINSWITCH • FIU-IND REGISTRATION",
+                color = Color(0xFF55D6BE),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "CoinSwitch (Bitcipher Labs LLP) अपनी प्रकाशित KYC/AML Policy के अनुसार FIU-IND के साथ PMLA के तहत Reporting Entity के रूप में registered है। FIU-IND registration का अर्थ यह नहीं है कि सरकार ने crypto investment को risk-free या guaranteed बताया है।",
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                lineHeight = 21.sp
+            )
+            Text(
+                "यदि आप crypto trading/investing के लिए CoinSwitch का उपयोग करना चाहते हैं, तो ऐप में दिए गए CoinSwitch link से उसका official platform खोलकर account और KYC की जानकारी स्वयं जाँच सकते हैं। Account खोलने से पहले उसकी fees, terms, tax obligations और risks समझ लें।",
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                lineHeight = 21.sp
+            )
+            Text(
+                "BANK ACCOUNT SAFETY: CoinSwitch account खोलना bank fraud या गलत/अनधिकृत transactions से सुरक्षा की guarantee नहीं देता। अपना OTP, UPI PIN, password या screen-sharing access किसी के साथ साझा न करें। किसी भी संदिग्ध transaction की सूचना तुरंत अपने bank को दें।",
+                color = Color(0xFFFFD18A),
+                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium,
+                lineHeight = 21.sp
+            )
+            Text(
+                "MARKETPULSE AI और CoinSwitch अलग-अलग services हैं। CoinSwitch account, KYC, deposits, withdrawals और trading CoinSwitch के अपने terms और policies के अधीन होंगे।",
+                color = Color(0xFFB9C8D8),
+                style = MaterialTheme.typography.bodySmall,
+                lineHeight = 19.sp
             )
         }
     }
 }
-
 @Composable
 private fun PriceMovementChart(data: List<Candle>) {
     val background = Color(0xFF0E1726)
