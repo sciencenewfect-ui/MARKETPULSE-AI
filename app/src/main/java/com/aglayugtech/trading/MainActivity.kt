@@ -3419,7 +3419,7 @@ private fun MarketPulseContactBadge() {
                 style = MaterialTheme.typography.labelLarge
             )
             Text(
-                "For app download, message us on WhatsApp: 7231887366",
+                "For app download, message us on WhatsApp: 8306939090",
                 color = Color.White,
                 style = MaterialTheme.typography.bodySmall
             )
