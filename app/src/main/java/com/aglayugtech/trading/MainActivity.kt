@@ -4242,7 +4242,7 @@ private fun StructureLineChart(
                     }
                     // Keep the original purple zigzag connecting alternating confirmed highs and lows.
                     visiblePoints.zipWithNext().forEach { (first, second) ->
-                        drawLine(structureColor, point(first), point(second), 3.dp.toPx())
+                        drawLine(structureColor, point(first), point(second), 2.25.dp.toPx())
                     }
                     // Also draw independent, thin guides: resistance high-to-high and support low-to-low.
                     // These additional guides do not replace the original connected swing structure.
