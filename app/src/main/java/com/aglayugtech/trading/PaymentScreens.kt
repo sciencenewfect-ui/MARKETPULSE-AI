@@ -82,6 +82,7 @@ fun PaymentScreen(
     var message by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
+    var showExpiryDialog by remember(expired) { mutableStateOf(expired) }
 
     MaterialTheme(colorScheme = PaymentTheme) {
         Scaffold(containerColor = PaymentBackground) { padding ->
@@ -370,6 +371,58 @@ fun PaymentScreen(
                     Spacer(Modifier.height(24.dp))
                 }
             }
+        }
+
+        if (expired && showExpiryDialog) {
+            AlertDialog(
+                onDismissRequest = { showExpiryDialog = false },
+                title = {
+                    Text(
+                        "MEMBERSHIP EXPIRED",
+                        color = PaymentDanger,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Aapki membership ki validity poori ho gayi hai. Access dobara chalu karne ke liye nayi membership lein."
+                        )
+                        Text("Available Membership Plans", fontWeight = FontWeight.Bold)
+                        membershipPlans.forEach { plan ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = PaymentSurface),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(plan.title, color = PaymentPrimary, fontWeight = FontWeight.Bold)
+                                        Text(plan.duration, color = PaymentMuted)
+                                    }
+                                    Text("₹${plan.amount}", color = PaymentText, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { showExpiryDialog = false }) {
+                        Text("RENEW MEMBERSHIP")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExpiryDialog = false }) {
+                        Text("Later")
+                    }
+                },
+                containerColor = PaymentBackground,
+                titleContentColor = PaymentText,
+                textContentColor = PaymentText
+            )
         }
     }
 }
