@@ -2098,11 +2098,21 @@ private fun TradingDashboard(
     }
 
     MaterialTheme(colorScheme = dark) {
-        Scaffold(containerColor = dark.background) { padding ->
+        Scaffold(containerColor = Color.Transparent) { padding ->
             LazyColumn(
                 userScrollEnabled = true,
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF17104A),
+                                Color(0xFF101B50),
+                                Color(0xFF0B1228),
+                                Color(0xFF080F20)
+                            )
+                        )
+                    )
                     .padding(padding)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
