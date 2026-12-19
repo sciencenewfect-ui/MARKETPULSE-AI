@@ -2240,7 +2240,7 @@ private fun TradingDashboard(
                                     .graphicsLayer {
                                         rotationX = coinRotateX
                                         rotationY = coinRotateY
-                                        rotationZ = coinRotateZ
+                                        rotationZ = coinRotateZ - 18f
                                         cameraDistance = 18f * density
                                     },
                                 contentAlignment = Alignment.Center
@@ -2254,18 +2254,35 @@ private fun TradingDashboard(
                                     val top = cy - coinH / 2f
                                     val face = androidx.compose.ui.geometry.Rect(left, top, left + coinW, top + coinH)
                                     val edge = androidx.compose.ui.geometry.Rect(face.left, face.top + size.height * 0.045f, face.right, face.bottom + size.height * 0.045f)
+                                    // Thick ridged metal edge, offset behind the face for a real coin profile.
                                     drawOval(
                                         brush = Brush.linearGradient(
-                                            listOf(Color(0xFF4A2600), Color(0xFFFFD65A), Color(0xFF8A4A00)),
-                                            start = Offset(left, top),
-                                            end = Offset(left + coinW, top + coinH)
+                                            listOf(Color(0xFF542700), Color(0xFFFFD45A), Color(0xFF8A4700), Color(0xFFFFE18A)),
+                                            start = Offset(edge.left, edge.top),
+                                            end = Offset(edge.right, edge.bottom)
                                         ),
-                                        topLeft = Offset(edge.left, edge.top),
-                                        size = Size(edge.width, edge.height)
+                                        topLeft = Offset(edge.left - 7.dp.toPx(), edge.top + 7.dp.toPx()),
+                                        size = Size(edge.width + 14.dp.toPx(), edge.height)
                                     )
                                     drawOval(
+                                        color = Color(0xFF6B3900),
+                                        topLeft = Offset(edge.left - 5.dp.toPx(), edge.top + 8.dp.toPx()),
+                                        size = Size(edge.width + 10.dp.toPx(), edge.height - 1.dp.toPx()),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                                    )
+                                    // Fine raised grooves along the visible coin thickness.
+                                    for (i in 0..22) {
+                                        val x = edge.left - 3.dp.toPx() + (edge.width + 6.dp.toPx()) * i / 22f
+                                        drawLine(
+                                            color = if (i % 2 == 0) Color(0xFFFFE18A) else Color(0xFF754000),
+                                            start = Offset(x, edge.top + edge.height * 0.18f),
+                                            end = Offset(x, edge.top + edge.height * 0.86f),
+                                            strokeWidth = 1.15.dp.toPx()
+                                        )
+                                    }
+                                    drawOval(
                                         brush = Brush.linearGradient(
-                                            listOf(Color(0xFFFFF0A0), Color(0xFFB87508), Color(0xFFFFD44D), Color(0xFF6E3900)),
+                                            listOf(Color(0xFFFFF2A8), Color(0xFFFFC52E), Color(0xFF9B5600), Color(0xFFFFD95B), Color(0xFF6E3900)),
                                             start = Offset(left, top),
                                             end = Offset(left + coinW, top + coinH)
                                         ),
@@ -2273,23 +2290,42 @@ private fun TradingDashboard(
                                         size = Size(face.width, face.height)
                                     )
                                     drawOval(
-                                        color = Color(0xFFFFE69A),
-                                        topLeft = Offset(face.left + 5.dp.toPx(), face.top + 5.dp.toPx()),
-                                        size = Size(face.width - 10.dp.toPx(), face.height - 10.dp.toPx()),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
+                                        color = Color(0xFFFFF0A0),
+                                        topLeft = Offset(face.left + 4.dp.toPx(), face.top + 4.dp.toPx()),
+                                        size = Size(face.width - 8.dp.toPx(), face.height - 8.dp.toPx()),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.2.dp.toPx())
                                     )
                                     drawOval(
                                         color = Color(0xFF8C4B00),
-                                        topLeft = Offset(face.left + 12.dp.toPx(), face.top + 12.dp.toPx()),
-                                        size = Size(face.width - 24.dp.toPx(), face.height - 24.dp.toPx()),
+                                        topLeft = Offset(face.left + 10.dp.toPx(), face.top + 10.dp.toPx()),
+                                        size = Size(face.width - 20.dp.toPx(), face.height - 20.dp.toPx()),
                                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
                                     )
                                     drawOval(
                                         color = Color(0xFFFFE7A0),
-                                        topLeft = Offset(face.left + 18.dp.toPx(), face.top + 18.dp.toPx()),
-                                        size = Size(face.width - 36.dp.toPx(), face.height - 36.dp.toPx()),
+                                        topLeft = Offset(face.left + 15.dp.toPx(), face.top + 15.dp.toPx()),
+                                        size = Size(face.width - 30.dp.toPx(), face.height - 30.dp.toPx()),
                                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
                                     )
+                                    // Engraved fine circuit-like rings and small gold studs.
+                                    drawOval(
+                                        color = Color(0xFFB87508).copy(alpha = 0.72f),
+                                        topLeft = Offset(face.left + 23.dp.toPx(), face.top + 23.dp.toPx()),
+                                        size = Size(face.width - 46.dp.toPx(), face.height - 46.dp.toPx()),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                                    )
+                                    for (i in 0 until 24) {
+                                        val a = (i * 15f) * (Math.PI / 180.0)
+                                        val rx = face.width * 0.39f
+                                        val ry = face.height * 0.39f
+                                        val px = cx + kotlin.math.cos(a).toFloat() * rx
+                                        val py = cy + kotlin.math.sin(a).toFloat() * ry
+                                        drawCircle(
+                                            color = Color(0xFFFFE7A0),
+                                            radius = 1.8.dp.toPx(),
+                                            center = Offset(px, py)
+                                        )
+                                    }
                                     val native = drawContext.canvas.nativeCanvas
                                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                                         color = android.graphics.Color.rgb(72, 35, 0)
