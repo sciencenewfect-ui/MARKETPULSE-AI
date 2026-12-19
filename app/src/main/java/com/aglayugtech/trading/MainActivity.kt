@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
@@ -3402,6 +3403,17 @@ fun CandlestickChart(
  */
 @Composable
 private fun MarketPulseContactBadge() {
+    val marquee = rememberInfiniteTransition(label = "whatsapp-marquee")
+    val progress by marquee.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "whatsapp-marquee-progress"
+    )
+    val density = LocalDensity.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726)),
@@ -3417,11 +3429,27 @@ private fun MarketPulseContactBadge() {
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelMedium
             )
-            Text(
-                "For the app link and support, WhatsApp: 830693 9090",
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall
-            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .border(1.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
+                    .clipToBounds(),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                val containerWidthPx = with(density) { maxWidth.toPx() }
+                Text(
+                    "+91 8306939090  •  WHATSAPP FOR APP LINK & SUPPORT",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = (containerWidthPx + size.width) * (1f - progress) - size.width
+                    }
+                )
+            }
             Text(
                 "TRADE CRYPTO WITH COINSWITCH",
                 color = Color(0xFF7CFFB2),
