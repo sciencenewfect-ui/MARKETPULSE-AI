@@ -1923,6 +1923,7 @@ class MainActivity : ComponentActivity() {
                         PaymentScreen(
                             uid = uid,
                             email = email,
+                            expired = status.equals("expired", ignoreCase = true),
                             onBack = {
                                 FirebaseAuth.getInstance().signOut()
                             }
