@@ -3418,7 +3418,7 @@ private fun MarketPulseContactBadge() {
                 style = MaterialTheme.typography.labelMedium
             )
             Text(
-                "For the app link and support, WhatsApp: 8306939090",
+                "For the app link and support, WhatsApp: 830693 9090",
                 color = Color.White,
                 style = MaterialTheme.typography.labelSmall
             )
