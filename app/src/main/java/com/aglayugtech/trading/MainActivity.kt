@@ -2315,7 +2315,18 @@ private fun TradingDashboard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(28.dp)
-                            .clipToBounds(),
+                            .clipToBounds()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color(0xFF7A4300),
+                                        Color(0xFFFFD76A),
+                                        Color(0xFFB87508),
+                                        Color(0xFFFFE9A3),
+                                        Color(0xFF7A4300)
+                                    )
+                                )
+                            ),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Row(
@@ -2326,16 +2337,16 @@ private fun TradingDashboard(
                             Text(
                                 tickerStrip,
                                 modifier = Modifier.onSizeChanged { tickerTextWidthPx = it.width },
-                                color = Color(0xFF55D6BE),
-                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 softWrap = false
                             )
                             Text(
                                 tickerStrip,
-                                color = Color(0xFF55D6BE),
-                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 softWrap = false
