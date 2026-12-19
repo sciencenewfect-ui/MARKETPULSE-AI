@@ -1,6 +1,7 @@
 package com.aglayugtech.trading
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
@@ -15,6 +16,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -38,6 +40,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -2174,32 +2177,41 @@ private fun TradingDashboard(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    // Premium animated crypto hero: coin stays centered while rotating on all axes.
+                    // Use the uploaded realistic, thick gold Bitcoin artwork instead of the placeholder symbol.
+                    val context = LocalContext.current
+                    val bitcoinCoinImage = remember {
+                        runCatching {
+                            context.assets.open("bitcoin_coin.webp").use { stream ->
+                                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                            }
+                        }.getOrNull()
+                    }
+                    // Keep the coin centered while slowly rotating in 3D.
                     val coinSpin = rememberInfiniteTransition(label = "hero-coin-spin")
                     val coinRotateY by coinSpin.animateFloat(
                         initialValue = 0f,
                         targetValue = 360f,
                         animationSpec = infiniteRepeatable(
-                            animation = tween(9000, easing = LinearEasing),
+                            animation = tween(12000, easing = LinearEasing),
                             repeatMode = RepeatMode.Restart
                         ),
                         label = "coin-rotate-y"
                     )
                     val coinRotateX by coinSpin.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
+                        initialValue = -8f,
+                        targetValue = 8f,
                         animationSpec = infiniteRepeatable(
-                            animation = tween(14000, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart
+                            animation = tween(7000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse
                         ),
                         label = "coin-rotate-x"
                     )
                     val coinRotateZ by coinSpin.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
+                        initialValue = -5f,
+                        targetValue = 5f,
                         animationSpec = infiniteRepeatable(
-                            animation = tween(22000, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart
+                            animation = tween(9000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse
                         ),
                         label = "coin-rotate-z"
                     )
@@ -2232,40 +2244,28 @@ private fun TradingDashboard(
                             Spacer(Modifier.height(12.dp))
                             Box(
                                 modifier = Modifier
-                                    .size(132.dp)
+                                    .size(width = 220.dp, height = 190.dp)
                                     .graphicsLayer {
                                         rotationX = coinRotateX
                                         rotationY = coinRotateY
                                         rotationZ = coinRotateZ
-                                        cameraDistance = 12f * density
+                                        cameraDistance = 18f * density
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(118.dp)
-                                        .border(3.dp, Color(0xFFFFD36A), RoundedCornerShape(60.dp))
-                                        .background(
-                                            Brush.radialGradient(
-                                                listOf(
-                                                    Color(0xFFFFF1A8),
-                                                    Color(0xFFE7A52B),
-                                                    Color(0xFF8B4B12)
-                                                )
-                                            ),
-                                            RoundedCornerShape(60.dp)
-                                        )
-                                        .padding(8.dp)
-                                        .border(2.dp, Color(0xFFFFE7A0), RoundedCornerShape(54.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "₿",
-                                        color = Color(0xFF40230A),
-                                        fontSize = 66.sp,
-                                        fontWeight = FontWeight.Black
+                                bitcoinCoinImage?.let { coin ->
+                                    Image(
+                                        bitmap = coin,
+                                        contentDescription = "Realistic gold Bitcoin coin with visible thickness",
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
                                     )
-                                }
+                                } ?: Text(
+                                    "₿",
+                                    color = Color(0xFFFFD36A),
+                                    fontSize = 76.sp,
+                                    fontWeight = FontWeight.Black
+                                )
                             }
                             Spacer(Modifier.height(10.dp))
                             Text(
