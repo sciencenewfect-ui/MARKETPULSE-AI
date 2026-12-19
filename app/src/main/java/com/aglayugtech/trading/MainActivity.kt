@@ -3526,17 +3526,6 @@ fun CandlestickChart(
  */
 @Composable
 private fun MarketPulseContactBadge() {
-    val marquee = rememberInfiniteTransition(label = "whatsapp-marquee")
-    val progress by marquee.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "whatsapp-marquee-progress"
-    )
-    val density = LocalDensity.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726)),
@@ -3544,7 +3533,7 @@ private fun MarketPulseContactBadge() {
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 "GET MARKETPULSE AI",
@@ -3552,25 +3541,28 @@ private fun MarketPulseContactBadge() {
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelMedium
             )
-            BoxWithConstraints(
+            // Keep the complete WhatsApp contact visible at once on narrow phones.
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
                     .border(1.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
-                    .clipToBounds(),
-                contentAlignment = Alignment.CenterStart
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val containerWidthPx = with(density) { maxWidth.toPx() }
                 Text(
-                    "WHATSAPP: +91 8306939090  •  FOR APP LINK & SUPPORT",
+                    "+91 8306939090",
                     color = Color.White,
-                    fontSize = 15.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.graphicsLayer {
-                        translationX = (containerWidthPx + size.width) * (1f - progress) - size.width
-                    }
+                    maxLines = 1
+                )
+                Text(
+                    "WHATSAPP FOR APP LINK & SUPPORT",
+                    color = Color(0xFFB8D7F4),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
             Text(
@@ -3584,12 +3576,21 @@ private fun MarketPulseContactBadge() {
                 color = Color(0xFFE4EDF7),
                 style = MaterialTheme.typography.labelSmall
             )
-            Text(
-                "DISCLAIMER: This video is for educational purposes only. I am not a SEBI-registered investment adviser. All trades and profits shown are demo/simulated for learning purposes only; they are not actual trades or guaranteed returns. Crypto and financial markets involve risk.",
-                color = Color(0xFFB8C4D4),
-                style = MaterialTheme.typography.labelSmall,
-                lineHeight = 14.sp
-            )
+            // White disclaimer panel with a clear border and dark readable text.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color.White, RoundedCornerShape(6.dp))
+                    .background(Color(0xFFF7F9FC), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 9.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    "DISCLAIMER: This video is for educational purposes only. I am not a SEBI-registered investment adviser. All trades and profits shown are demo/simulated for learning purposes only; they are not actual trades or guaranteed returns. Crypto and financial markets involve risk.",
+                    color = Color(0xFF172033),
+                    style = MaterialTheme.typography.labelSmall,
+                    lineHeight = 14.sp
+                )
+            }
         }
     }
 }
