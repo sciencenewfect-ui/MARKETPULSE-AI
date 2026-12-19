@@ -2177,16 +2177,8 @@ private fun TradingDashboard(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    // Use the uploaded realistic, thick gold Bitcoin artwork instead of the placeholder symbol.
-                    val context = LocalContext.current
-                    val bitcoinCoinImage = remember {
-                        runCatching {
-                            context.assets.open("bitcoin_coin.webp").use { stream ->
-                                BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                            }
-                        }.getOrNull()
-                    }
-                    // Keep the coin centered while slowly rotating in 3D.
+                    // Draw the Bitcoin coin directly in Compose: no external asset required.
+                    // The layered rim, ridged edge and metallic face stay crisp at every size.
                     val coinSpin = rememberInfiniteTransition(label = "hero-coin-spin")
                     val coinRotateY by coinSpin.animateFloat(
                         initialValue = 0f,
@@ -2198,8 +2190,8 @@ private fun TradingDashboard(
                         label = "coin-rotate-y"
                     )
                     val coinRotateX by coinSpin.animateFloat(
-                        initialValue = -8f,
-                        targetValue = 8f,
+                        initialValue = -5f,
+                        targetValue = 5f,
                         animationSpec = infiniteRepeatable(
                             animation = tween(7000, easing = LinearEasing),
                             repeatMode = RepeatMode.Reverse
@@ -2207,8 +2199,8 @@ private fun TradingDashboard(
                         label = "coin-rotate-x"
                     )
                     val coinRotateZ by coinSpin.animateFloat(
-                        initialValue = -5f,
-                        targetValue = 5f,
+                        initialValue = -3f,
+                        targetValue = 3f,
                         animationSpec = infiniteRepeatable(
                             animation = tween(9000, easing = LinearEasing),
                             repeatMode = RepeatMode.Reverse
@@ -2253,19 +2245,61 @@ private fun TradingDashboard(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                bitcoinCoinImage?.let { coin ->
-                                    Image(
-                                        bitmap = coin,
-                                        contentDescription = "Realistic gold Bitcoin coin with visible thickness",
-                                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize()
+                                Canvas(Modifier.fillMaxSize()) {
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val coinW = size.width * 0.76f
+                                    val coinH = size.height * 0.86f
+                                    val left = cx - coinW / 2f
+                                    val top = cy - coinH / 2f
+                                    val face = androidx.compose.ui.geometry.Rect(left, top, left + coinW, top + coinH)
+                                    val edge = face.translate(0f, size.height * 0.045f)
+                                    drawOval(
+                                        brush = Brush.linearGradient(
+                                            listOf(Color(0xFF4A2600), Color(0xFFFFD65A), Color(0xFF8A4A00)),
+                                            start = Offset(left, top),
+                                            end = Offset(left + coinW, top + coinH)
+                                        ),
+                                        topLeft = Offset(edge.left, edge.top),
+                                        size = Size(edge.width, edge.height)
                                     )
-                                } ?: Text(
-                                    "₿",
-                                    color = Color(0xFFFFD36A),
-                                    fontSize = 76.sp,
-                                    fontWeight = FontWeight.Black
-                                )
+                                    drawOval(
+                                        brush = Brush.linearGradient(
+                                            listOf(Color(0xFFFFF0A0), Color(0xFFB87508), Color(0xFFFFD44D), Color(0xFF6E3900)),
+                                            start = Offset(left, top),
+                                            end = Offset(left + coinW, top + coinH)
+                                        ),
+                                        topLeft = Offset(face.left, face.top),
+                                        size = Size(face.width, face.height)
+                                    )
+                                    drawOval(
+                                        color = Color(0xFFFFE69A),
+                                        topLeft = Offset(face.left + 5.dp.toPx(), face.top + 5.dp.toPx()),
+                                        size = Size(face.width - 10.dp.toPx(), face.height - 10.dp.toPx()),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
+                                    )
+                                    drawOval(
+                                        color = Color(0xFF8C4B00),
+                                        topLeft = Offset(face.left + 12.dp.toPx(), face.top + 12.dp.toPx()),
+                                        size = Size(face.width - 24.dp.toPx(), face.height - 24.dp.toPx()),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                                    )
+                                    drawOval(
+                                        color = Color(0xFFFFE7A0),
+                                        topLeft = Offset(face.left + 18.dp.toPx(), face.top + 18.dp.toPx()),
+                                        size = Size(face.width - 36.dp.toPx(), face.height - 36.dp.toPx()),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
+                                    )
+                                    val native = drawContext.canvas.nativeCanvas
+                                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                        color = android.graphics.Color.rgb(72, 35, 0)
+                                        textAlign = android.graphics.Paint.Align.CENTER
+                                        typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+                                        textSize = coinH * 0.53f
+                                        setShadowLayer(2.5f, 1.5f, 2f, android.graphics.Color.rgb(255, 225, 130))
+                                    }
+                                    native.drawText("₿", cx, cy + paint.textSize * 0.34f, paint)
+                                }
                             }
                             Spacer(Modifier.height(10.dp))
                             Text(
