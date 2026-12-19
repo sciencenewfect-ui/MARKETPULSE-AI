@@ -2769,16 +2769,16 @@ private fun MultiFactorAnalysisPage(
                         Box(Modifier.weight(buyScore.coerceAtLeast(1).toFloat()).fillMaxHeight().background(Color(0xFF20C997)))
                         Box(Modifier.weight(sellScore.coerceAtLeast(1).toFloat()).fillMaxHeight().background(Color(0xFFFF6677)))
                     }
-                    Text("BUY + SELL = 100% • Directional strength score, not win probability.", style = MaterialTheme.typography.bodySmall)
+                    Text("BUY + SELL = 100% • Directional strength score, not win probability.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFE8EEF8))
                     Text("Raw: $rawSignal • Final: $finalSignal • Factors available: $availableCount/8", style = MaterialTheme.typography.bodySmall, color = signalColor)
                     if (finalSignal == "WAIT") {
                         Text("No entry: wait for strong score and full factor confirmation.", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFC16B))
                     }
-                    Text("BUY / SELL execution is not automatic. WAIT means confirmation or data is insufficient.")
-                    Text("Price: ${price?.let { String.format(Locale.US, "%,.2f USDT", it) } ?: "—"}  •  $feedStatus", style = MaterialTheme.typography.bodySmall)
+                    Text("BUY / SELL execution is not automatic. WAIT means confirmation or data is insufficient.", color = Color(0xFFE8EEF8))
+                    Text("Price: ${price?.let { String.format(Locale.US, "%,.2f USDT", it) } ?: "—"}  •  $feedStatus", style = MaterialTheme.typography.bodySmall, color = Color(0xFFE8EEF8))
                 }
             }
-            Text("AVAILABLE MARKET FACTORS", style = MaterialTheme.typography.titleMedium)
+            Text("AVAILABLE MARKET FACTORS", style = MaterialTheme.typography.titleMedium, color = Color(0xFFE8EEF8))
             FactorRow("Market trend", selectedDirection, if (trendScore > 0) "BUY bias • selected Support pivot" else if (trendScore < 0) "SELL bias • selected Resistance pivot" else "Select a confirmed chart pivot")
             FactorRow(
                 if (selectedDirection == "DOWNTREND") "Recent selling pressure" else "Recent buying pressure",
