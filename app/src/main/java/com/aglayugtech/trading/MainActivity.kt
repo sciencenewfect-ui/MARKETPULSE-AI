@@ -3658,7 +3658,8 @@ private data class ManualStructureLine(
 )
 
 private data class ManualPivotSelection(
-    val index: Int,
+    // Candle timestamp is the stable identity; list indexes shift as live history refreshes.
+    val candleTime: Long,
     val price: Double,
     val isHigh: Boolean
 )
@@ -3694,7 +3695,11 @@ private fun StructureLineChart(
     // Manual drawings are independent for each timeframe and never feed the trading engine.
     var drawingTool by remember(timeframe) { mutableStateOf("NONE") }
     val manualLevelPrice = selectedPivot?.price
-    val manualLevelPivotIndex = selectedPivot?.index ?: -1
+    // Resolve the selected pivot against the latest candle list by timestamp,
+    // never by the old list index, which can move when live history is refreshed.
+    val manualLevelPivotIndex = selectedPivot?.let { selection ->
+        data.indexOfFirst { it.time == selection.candleTime }
+    } ?: -1
     val manualLevelIsHigh = selectedPivot?.isHigh
     var selectedManualLine by remember(timeframe) { mutableIntStateOf(-1) }
     var previewTrendStart by remember(timeframe) { mutableStateOf<ManualStructurePoint?>(null) }
@@ -4078,7 +4083,13 @@ private fun StructureLineChart(
                                         }.minByOrNull { it.second }
                                             ?.takeIf { it.second <= 30.dp.toPx() }?.first
                                         if (tappedPivot != null) {
-                                            onPivotSelected(ManualPivotSelection(tappedPivot.index, tappedPivot.price, tappedPivot.high))
+                                            onPivotSelected(
+                                                ManualPivotSelection(
+                                                    candleTime = data.getOrNull(tappedPivot.index)?.time ?: return@detectTapGestures,
+                                                    price = tappedPivot.price,
+                                                    isHigh = tappedPivot.high
+                                                )
+                                            )
                                             selectedManualLine = -1
                                         }
                                     } else if (drawingTool == "HORIZONTAL") {
