@@ -57,9 +57,9 @@ private data class MembershipPlan(
 )
 
 private val membershipPlans = listOf(
-    MembershipPlan("quarterly", "QUARTERLY", 3999, "3 Months"),
-    MembershipPlan("yearly", "YEARLY", 11999, "1 Year"),
-    MembershipPlan("lifetime", "LIFETIME", 24999, "Lifetime")
+    MembershipPlan("monthly", "MONTHLY", 3999, "1 Month"),
+    MembershipPlan("six_months", "6 MONTHS", 11999, "6 Months"),
+    MembershipPlan("lifetime", "LIFETIME", 35000, "Lifetime")
 )
 
 @Composable
@@ -119,6 +119,16 @@ fun PaymentScreen(
 
                 items(membershipPlans) { plan ->
                     val selected = selectedPlan.id == plan.id
+                    val planAccent = when (plan.id) {
+                        "monthly" -> Color(0xFF55D6BE)
+                        "six_months" -> Color(0xFF7AA7FF)
+                        else -> Color(0xFFFFC16B)
+                    }
+                    val planBackground = when (plan.id) {
+                        "monthly" -> Color(0xFF10352F)
+                        "six_months" -> Color(0xFF172B4B)
+                        else -> Color(0xFF3A2B1C)
+                    }
 
                     Card(
                         onClick = {
@@ -127,38 +137,69 @@ fun PaymentScreen(
                                 message = ""
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 154.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = planAccent.copy(alpha = if (selected) 1f else 0.48f)
+                        ),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (selected) {
-                                Color(0xFF174B49)
-                            } else {
-                                PaymentSurface
-                            }
+                            containerColor = if (selected) planBackground else PaymentSurface
                         )
                     ) {
                         Column(
-                            Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp, vertical = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            Text(
-                                plan.title,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    plan.title,
+                                    color = planAccent,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 1.1.sp
+                                )
+                                if (selected) {
+                                    Surface(
+                                        color = planAccent.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Text(
+                                            "✓ SELECTED",
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                            color = planAccent,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 "₹${plan.amount}",
-                                color = PaymentPrimary,
-                                style = MaterialTheme.typography.headlineSmall
+                                color = PaymentText,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.ExtraBold
                             )
-                            Text(plan.duration, color = PaymentMuted)
-
-                            if (selected) {
-                                Text(
-                                    "✓ SELECTED",
-                                    color = PaymentPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text(
+                                plan.duration,
+                                color = PaymentMuted,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                if (plan.id == "lifetime") "ONE-TIME MEMBERSHIP" else "PREMIUM ACCESS",
+                                color = planAccent.copy(alpha = 0.9f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp
+                            )
                         }
                     }
                 }
