@@ -2254,7 +2254,7 @@ private fun TradingDashboard(
                 }
 
                 item {
-                    Text("CRYPTO MARKET", style = MaterialTheme.typography.titleMedium)
+                    Text("CRYPTO MARKET", style = MaterialTheme.typography.titleMedium, color = Color(0xFFE8EEF8))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { selectedSymbol ->
                             val coinColors = when (selectedSymbol) {
@@ -2282,10 +2282,13 @@ private fun TradingDashboard(
                     }
 
                     Text(
-                        "Live Price: " +
+                        "LIVE PRICE: " +
                             (price?.let {
                                 String.format(Locale.US, "%,.2f USDT", it)
-                            } ?: "—")
+                            } ?: "Loading…"),
+                        color = Color(0xFF55D6BE),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
                     )
                     error?.let {
                         Text("History error: $it", color = Color(0xFFFF7185))
@@ -2293,7 +2296,7 @@ private fun TradingDashboard(
                 }
 
                 item {
-                    Text("Timeframe")
+                    Text("TIMEFRAME", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("1m", "5m", "15m", "1h").forEach { value ->
                             val tfColors = when (value) {
