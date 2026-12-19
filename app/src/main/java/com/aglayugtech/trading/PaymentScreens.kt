@@ -58,8 +58,8 @@ private data class MembershipPlan(
 )
 
 private val membershipPlans = listOf(
-    MembershipPlan("monthly", "MONTHLY", 4500, "1 Month"),
-    MembershipPlan("six_months", "6 MONTHS", 15000, "6 Months"),
+    MembershipPlan("quarterly", "MONTHLY", 4500, "1 Month"),
+    MembershipPlan("yearly", "6 MONTHS", 15000, "6 Months"),
     MembershipPlan("lifetime", "LIFETIME", 35000, "Lifetime")
 )
 
@@ -121,8 +121,8 @@ fun PaymentScreen(
                 items(membershipPlans) { plan ->
                     val selected = selectedPlan.id == plan.id
                     val planAccent = when (plan.id) {
-                        "monthly" -> Color(0xFF55D6BE)
-                        "six_months" -> Color(0xFF7AA7FF)
+                        "quarterly" -> Color(0xFF55D6BE)
+                        "yearly" -> Color(0xFF7AA7FF)
                         else -> Color(0xFFFFC16B)
                     }
                     val planBackground = when (plan.id) {
