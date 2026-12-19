@@ -2167,6 +2167,115 @@ private fun TradingDashboard(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
+                    // Premium animated crypto hero: coin stays centered while rotating on all axes.
+                    val coinSpin = rememberInfiniteTransition(label = "hero-coin-spin")
+                    val coinRotateY by coinSpin.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(9000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "coin-rotate-y"
+                    )
+                    val coinRotateX by coinSpin.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(14000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "coin-rotate-x"
+                    )
+                    val coinRotateZ by coinSpin.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(22000, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "coin-rotate-z"
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF17264A))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(0xFF202B70),
+                                            Color(0xFF142B55),
+                                            Color(0xFF0E263B)
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 16.dp, vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                "THE NEXT LEVEL OF CRYPTO INSIGHT",
+                                color = Color(0xFF8DEFE0),
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(132.dp)
+                                    .graphicsLayer {
+                                        rotationX = coinRotateX
+                                        rotationY = coinRotateY
+                                        rotationZ = coinRotateZ
+                                        cameraDistance = 12f * density
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(118.dp)
+                                        .border(3.dp, Color(0xFFFFD36A), RoundedCornerShape(60.dp))
+                                        .background(
+                                            Brush.radialGradient(
+                                                listOf(
+                                                    Color(0xFFFFF1A8),
+                                                    Color(0xFFE7A52B),
+                                                    Color(0xFF8B4B12)
+                                                )
+                                            ),
+                                            RoundedCornerShape(60.dp)
+                                        )
+                                        .padding(8.dp)
+                                        .border(2.dp, Color(0xFFFFE7A0), RoundedCornerShape(54.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "₿",
+                                        color = Color(0xFF40230A),
+                                        fontSize = 66.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "MARKETPULSE AI",
+                                color = Color.White,
+                                fontSize = 23.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                "LIVE MARKET • SMART ANALYSIS • CLEAR SIGNALS",
+                                color = Color(0xFFB8D7F4),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     // Seamless continuous ticker: repeat the complete message strip with no empty interval.
                     val tickerMessages = listOf(
                         "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only. It does not provide financial, investment or trading advice. All analysis, indicators and signals are for information purposes only and may be inaccurate or delayed. They do not guarantee profits or future results. Cryptocurrency and derivatives trading involve substantial risk, including the possible loss of your capital. Always do your own research and make independent trading decisions. AGLAYUG TECH is not responsible for losses arising from trading decisions.",
