@@ -847,7 +847,7 @@ fun AdminPaymentScreen(
                                     "isLifetime" to isLifetime
                                 )
                                 if (isLifetime) {
-                                    userUpdates["expiresAt"] = Timestamp(Date(Long.MAX_VALUE))
+                                    userUpdates["expiresAt"] = FieldValue.delete()
                                 } else {
                                     userUpdates["expiresAt"] = Timestamp(expiryTime.time)
                                 }
