@@ -26,7 +26,10 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+import com.google.firebase.Timestamp
 
 private val PaymentBackground = Color(0xFF0B1220)
 private val PaymentSurface = Color(0xFF111C2E)
@@ -67,6 +70,7 @@ private val membershipPlans = listOf(
 fun PaymentScreen(
     uid: String,
     email: String,
+    expired: Boolean = false,
     onBack: () -> Unit
 ) {
     val db = remember { FirebaseFirestore.getInstance() }
@@ -105,6 +109,19 @@ fun PaymentScreen(
                         "PREMIUM MEMBERSHIP",
                         color = PaymentSecondary
                     )
+                    if (expired) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF49351B))
+                        ) {
+                            Text(
+                                "Your membership has expired. Your account is still logged in. Choose a plan and submit a new payment to renew access.",
+                                modifier = Modifier.padding(14.dp),
+                                color = PaymentWarning,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
 
                     Text(
                         "Choose Your Membership",
@@ -372,7 +389,9 @@ private data class CustomerRecord(
     val uid: String,
     val email: String,
     val status: String,
-    val plan: String
+    val plan: String,
+    val expiresAt: Long?,
+    val lifetime: Boolean
 )
 
 private fun formatDate(time: Long): String {
@@ -556,7 +575,9 @@ fun AdminPaymentScreen(
                             email = doc.getString("email") ?: "Email not synced yet",
                             status = doc.getString("subscriptionStatus")
                                 ?: "inactive",
-                            plan = doc.getString("plan") ?: "none"
+                            plan = doc.getString("plan") ?: "none",
+                            expiresAt = doc.getTimestamp("expiresAt")?.toDate()?.time,
+                            lifetime = doc.getBoolean("isLifetime") ?: false
                         )
                     }?.sortedBy { it.email.lowercase() } ?: emptyList()
                 }
@@ -569,8 +590,10 @@ fun AdminPaymentScreen(
 
     val totalCustomers = customers.size
 
+    val now = System.currentTimeMillis()
     val activeMembers = customers.count {
-        it.status.equals("active", true)
+        it.status.equals("active", true) &&
+            (it.lifetime || it.expiresAt == null || it.expiresAt > now)
     }
 
     val pendingCount = requests.count {
@@ -808,13 +831,27 @@ fun AdminPaymentScreen(
                                     "approved"
                                 )
 
-                                batch.update(
-                                    userRef,
-                                    mapOf(
-                                        "subscriptionStatus" to "active",
-                                        "plan" to request.plan
-                                    )
+                                val approvalTime = Calendar.getInstance()
+                                val expiryTime = Calendar.getInstance().apply {
+                                    timeInMillis = approvalTime.timeInMillis
+                                    when (request.plan) {
+                                        "quarterly" -> add(Calendar.MONTH, 1)
+                                        "yearly" -> add(Calendar.MONTH, 6)
+                                    }
+                                }
+                                val isLifetime = request.plan == "lifetime"
+                                val userUpdates = hashMapOf<String, Any>(
+                                    "subscriptionStatus" to "active",
+                                    "plan" to request.plan,
+                                    "membershipStartedAt" to Timestamp(approvalTime.time),
+                                    "isLifetime" to isLifetime
                                 )
+                                if (isLifetime) {
+                                    userUpdates["expiresAt"] = Timestamp(Date(Long.MAX_VALUE))
+                                } else {
+                                    userUpdates["expiresAt"] = Timestamp(expiryTime.time)
+                                }
+                                batch.update(userRef, userUpdates)
 
                                 batch.commit()
                                     .addOnSuccessListener {
@@ -956,6 +993,12 @@ private fun CustomerDirectoryCard(
             Text(
                 "Plan: ${customer.plan.uppercase()}",
                 color = PaymentSecondary
+            )
+            Text(
+                if (customer.lifetime) "Expiry: LIFETIME" else
+                    "Expiry: ${customer.expiresAt?.let(::formatDate) ?: "Not set"}",
+                color = if (customer.lifetime || (customer.expiresAt ?: 0L) > System.currentTimeMillis()) PaymentPrimary else PaymentDanger,
+                fontWeight = FontWeight.SemiBold
             )
 
             Text(
