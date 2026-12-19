@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalContext
@@ -2151,17 +2153,22 @@ private fun TradingDashboard(
                         ) {
                             Text(
                                 "MARKETPULSE",
-                                color = dark.primary,
-                                fontSize = 27.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.4.sp,
+                                color = Color(0xFFE8F5FF),
+                                fontSize = 24.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontStyle = FontStyle.Italic,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.1.sp,
                                 maxLines = 1
                             )
                             Text(
                                 "AI",
                                 color = Color(0xFF55D6BE),
-                                fontSize = 27.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 24.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontStyle = FontStyle.Italic,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.8.sp,
                                 maxLines = 1
                             )
                         }
