@@ -1965,6 +1965,8 @@ private fun TradingDashboard(
     val manualPivotSelections = remember { mutableStateMapOf<String, ManualPivotSelection>() }
     val activePivotKey = "$symbol|$tf"
     var error by remember { mutableStateOf<String?>(null) }
+    // Keep the dashboard scroll locked until the initial history request settles.
+    var isHistoryLoading by remember { mutableStateOf(true) }
     // Every selected symbol/timeframe has its own feed key. Late callbacks from
     // a previously selected timeframe are ignored.
     var activeFeedKey by remember { mutableStateOf("BTCUSDT|1m") }
@@ -2063,6 +2065,7 @@ private fun TradingDashboard(
     }
 
     LaunchedEffect(symbol, tf) {
+        isHistoryLoading = true
         val requestSymbol = symbol
         val requestTf = tf
         val requestKey = "$requestSymbol|$requestTf"
@@ -2085,12 +2088,17 @@ private fun TradingDashboard(
             if (activeFeedKey == requestKey) {
                 error = exception.message
             }
+        } finally {
+            if (activeFeedKey == requestKey) {
+                isHistoryLoading = false
+            }
         }
     }
 
     MaterialTheme(colorScheme = dark) {
         Scaffold(containerColor = dark.background) { padding ->
             LazyColumn(
+                userScrollEnabled = !isHistoryLoading,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
