@@ -3419,7 +3419,7 @@ private fun MarketPulseContactBadge() {
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6500, easing = LinearEasing),
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "whatsapp-marquee-progress"
@@ -3450,9 +3450,9 @@ private fun MarketPulseContactBadge() {
             ) {
                 val containerWidthPx = with(density) { maxWidth.toPx() }
                 Text(
-                    "+91 8306939090  •  WHATSAPP FOR APP LINK & SUPPORT",
+                    "WHATSAPP: +91 8306939090  •  FOR APP LINK & SUPPORT",
                     color = Color.White,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     softWrap = false,
