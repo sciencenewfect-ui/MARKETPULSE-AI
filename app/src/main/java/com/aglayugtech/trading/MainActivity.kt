@@ -2253,7 +2253,7 @@ private fun TradingDashboard(
                                     val left = cx - coinW / 2f
                                     val top = cy - coinH / 2f
                                     val face = androidx.compose.ui.geometry.Rect(left, top, left + coinW, top + coinH)
-                                    val edge = face.translate(0f, size.height * 0.045f)
+                                    val edge = androidx.compose.ui.geometry.Rect(face.left, face.top + size.height * 0.045f, face.right, face.bottom + size.height * 0.045f)
                                     drawOval(
                                         brush = Brush.linearGradient(
                                             listOf(Color(0xFF4A2600), Color(0xFFFFD65A), Color(0xFF8A4A00)),
