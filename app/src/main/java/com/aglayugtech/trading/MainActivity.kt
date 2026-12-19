@@ -2316,17 +2316,8 @@ private fun TradingDashboard(
                             .fillMaxWidth()
                             .height(28.dp)
                             .clipToBounds()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF7A4300),
-                                        Color(0xFFFFD76A),
-                                        Color(0xFFB87508),
-                                        Color(0xFFFFE9A3),
-                                        Color(0xFF7A4300)
-                                    )
-                                )
-                            ),
+                            // Uniform gold background: no bright center or shimmer gradient.
+                            .background(Color(0xFFB8860B)),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Row(
