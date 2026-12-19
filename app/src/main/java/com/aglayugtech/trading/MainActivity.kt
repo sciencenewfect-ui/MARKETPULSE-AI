@@ -3666,7 +3666,7 @@ private fun MarketPulseContactBadge() {
                     .padding(horizontal = 9.dp, vertical = 7.dp)
             ) {
                 Text(
-                    "IMPORTANT: All trades and profits shown in our live streams are simulated DEMO trades to demonstrate MARKETPULSE AI. Learn the app and test its signals in demo mode first. Check the results and accuracy yourself; never trade live based only on signals. Consider real trading only after learning, at your own risk, and after consulting a SEBI-registered investment adviser. Demo results do not guarantee future profits.",
+                    "This video and MARKETPULSE AI are for educational purposes only. The app indicates probabilities, not guarantees. Setups are demonstrated with simulated demo trades to show their results, not promised profits. Like a setup? Learn the app and backtest it yourself. Practise in demo mode before considering live trading, at your own risk. I am not a SEBI-registered investment adviser.",
                     color = Color(0xFF172033),
                     style = MaterialTheme.typography.labelSmall,
                     lineHeight = 14.sp
