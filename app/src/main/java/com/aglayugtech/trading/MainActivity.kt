@@ -2315,6 +2315,7 @@ private fun TradingDashboard(
                         color = Color(0xFF55D6BE)
                     )
                     PriceMovementChart(data = candles)
+                    MarketPulseContactBadge()
                 }
 
                 item {
@@ -2335,6 +2336,7 @@ private fun TradingDashboard(
                             else manualPivotSelections[activePivotKey] = selection
                         }
                     )
+                    MarketPulseContactBadge()
                 }
 
                 item {
@@ -2349,6 +2351,7 @@ private fun TradingDashboard(
                         analysis = effectiveReport,
                         timeframe = tf
                     )
+                    MarketPulseContactBadge()
                 }
 
                 item {
@@ -3397,6 +3400,38 @@ fun CandlestickChart(
  * A pivot is confirmed by the FIRST fully closed candle to its right:
  * bullish close after a Low, bearish close after a High.
  */
+@Composable
+private fun MarketPulseContactBadge() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF102B32)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF25D366)),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                "DOWNLOAD MARKETPULSE AI",
+                color = Color(0xFF55D6BE),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelLarge
+            )
+            Text(
+                "For app download, message us on WhatsApp: 7231887366",
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                "DISCLAIMER: Demo trading results are simulated. Any profit shown is hypothetical and does not guarantee actual trading profits.",
+                color = Color(0xFFFFC16B),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
 @Composable
 private fun PriceMovementChart(data: List<Candle>) {
     val background = Color(0xFF0E1726)
