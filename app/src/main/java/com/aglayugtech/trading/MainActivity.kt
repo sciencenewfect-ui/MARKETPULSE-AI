@@ -2253,33 +2253,8 @@ private fun TradingDashboard(
                                     val left = cx - coinW / 2f
                                     val top = cy - coinH / 2f
                                     val face = androidx.compose.ui.geometry.Rect(left, top, left + coinW, top + coinH)
-                                    val edge = androidx.compose.ui.geometry.Rect(face.left, face.top + size.height * 0.045f, face.right, face.bottom + size.height * 0.045f)
-                                    // Thick ridged metal edge, offset behind the face for a real coin profile.
-                                    drawOval(
-                                        brush = Brush.linearGradient(
-                                            listOf(Color(0xFF542700), Color(0xFFFFD45A), Color(0xFF8A4700), Color(0xFFFFE18A)),
-                                            start = Offset(edge.left, edge.top),
-                                            end = Offset(edge.right, edge.bottom)
-                                        ),
-                                        topLeft = Offset(edge.left - 7.dp.toPx(), edge.top + 7.dp.toPx()),
-                                        size = Size(edge.width + 14.dp.toPx(), edge.height)
-                                    )
-                                    drawOval(
-                                        color = Color(0xFF6B3900),
-                                        topLeft = Offset(edge.left - 5.dp.toPx(), edge.top + 8.dp.toPx()),
-                                        size = Size(edge.width + 10.dp.toPx(), edge.height - 1.dp.toPx()),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-                                    )
-                                    // Fine raised grooves along the visible coin thickness.
-                                    for (i in 0..22) {
-                                        val x = edge.left - 3.dp.toPx() + (edge.width + 6.dp.toPx()) * i / 22f
-                                        drawLine(
-                                            color = if (i % 2 == 0) Color(0xFFFFE18A) else Color(0xFF754000),
-                                            start = Offset(x, edge.top + edge.height * 0.18f),
-                                            end = Offset(x, edge.top + edge.height * 0.86f),
-                                            strokeWidth = 1.15.dp.toPx()
-                                        )
-                                    }
+                                    // Keep the coin silhouette clean: remove the oversized lower extrusion.
+                                    // The gold face and engraved rim remain the same size and keep rotating.
                                     drawOval(
                                         brush = Brush.linearGradient(
                                             listOf(Color(0xFFFFF2A8), Color(0xFFFFC52E), Color(0xFF9B5600), Color(0xFFFFD95B), Color(0xFF6E3900)),
