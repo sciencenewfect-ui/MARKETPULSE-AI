@@ -139,10 +139,14 @@ fun AuthGate(
                         return@addSnapshotListener
                     }
 
-                    status = snapshot.getString("subscriptionStatus")
+                    val savedStatus = snapshot.getString("subscriptionStatus")
                         ?.lowercase() ?: "inactive"
-
                     plan = snapshot.getString("plan") ?: "none"
+                    val lifetime = snapshot.getBoolean("isLifetime") ?: (plan == "lifetime")
+                    val expiryMillis = snapshot.getTimestamp("expiresAt")?.toDate()?.time
+                    status = if (savedStatus == "active" && !lifetime &&
+                        expiryMillis != null && expiryMillis <= System.currentTimeMillis()
+                    ) "expired" else savedStatus
 
                     profileReady = true
                     loading = false
