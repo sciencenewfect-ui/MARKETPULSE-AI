@@ -2098,7 +2098,7 @@ private fun TradingDashboard(
     MaterialTheme(colorScheme = dark) {
         Scaffold(containerColor = dark.background) { padding ->
             LazyColumn(
-                userScrollEnabled = !isHistoryLoading,
+                userScrollEnabled = true,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
@@ -3194,7 +3194,7 @@ fun CandlestickChart(
                             val index = (
                                 (point.x - left - panX) / (slot * xZoom)
                             ).toInt()
-                            selectedIndex = index.coerceIn(0, data.lastIndex)
+                            if (data.isNotEmpty()) selectedIndex = index.coerceIn(0, data.lastIndex)
                         }
                     }
             ) {
@@ -3289,7 +3289,7 @@ fun CandlestickChart(
                     )
                 }
 
-                val current = livePrice ?: visibleCandles.last().close
+                val current = livePrice ?: visibleCandles.lastOrNull()?.close ?: minPrice
                 val currentY = yFor(current)
 
                 if (currentY in top..bottom) {
