@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 
 @Composable
 fun AuthGate(
@@ -36,6 +37,8 @@ fun AuthGate(
     var profileReady by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("inactive") }
     var plan by remember { mutableStateOf("none") }
+    var membershipExpiryMillis by remember { mutableStateOf<Long?>(null) }
+    var lifetimeMembership by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var reloadKey by remember { mutableIntStateOf(0) }
 
@@ -65,6 +68,8 @@ fun AuthGate(
             profileReady = false
             status = "inactive"
             plan = "none"
+            membershipExpiryMillis = null
+            lifetimeMembership = false
             message = ""
         }
 
@@ -144,6 +149,8 @@ fun AuthGate(
                     plan = snapshot.getString("plan") ?: "none"
                     val lifetime = snapshot.getBoolean("isLifetime") ?: (plan == "lifetime")
                     val expiryMillis = snapshot.getTimestamp("expiresAt")?.toDate()?.time
+                    lifetimeMembership = lifetime
+                    membershipExpiryMillis = expiryMillis
                     status = if (savedStatus == "active" && !lifetime &&
                         expiryMillis != null && expiryMillis <= System.currentTimeMillis()
                     ) "expired" else savedStatus
@@ -177,6 +184,17 @@ fun AuthGate(
             onDispose {
                 registration.remove()
             }
+        }
+    }
+
+    LaunchedEffect(profileReady, status, membershipExpiryMillis, lifetimeMembership) {
+        val expiry = membershipExpiryMillis
+        if (profileReady && status.equals("active", ignoreCase = true) &&
+            !lifetimeMembership && expiry != null
+        ) {
+            val remaining = expiry - System.currentTimeMillis()
+            if (remaining > 0L) delay(remaining)
+            if (System.currentTimeMillis() >= expiry) status = "expired"
         }
     }
 
