@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Simple MARKETPULSE AI brand tile -->
+    <path
+        android:fillColor="#101B3F"
+        android:pathData="M18,0 L90,0 Q108,0 108,18 L108,90 Q108,108 90,108 L18,108 Q0,108 0,90 L0,18 Q0,0 18,0 Z" />
+
+    <path
+        android:fillColor="#48D7C4"
+        android:pathData="M17,76 L17,32 L27,32 L39,51 L51,32 L61,32 L61,76 L50,76 L50,49 L39,66 L28,49 L28,76 Z" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M68,32 L85,32 Q99,32 99,46 Q99,60 85,60 L79,60 L79,76 L68,76 Z M79,42 L79,50 L85,50 Q88,50 88,46 Q88,42 85,42 Z" />
+</vector>
