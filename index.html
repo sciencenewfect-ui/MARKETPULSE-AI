@@ -3,126 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#071426">
-<title>MARKETPULSE AI — Understand the Market | AGLAYUG TECH</title>
-<meta name="description" content="Explore market structure, support and resistance, trend analysis and candle-based pressure insights with MARKETPULSE AI by AGLAYUG TECH.">
+<meta name="theme-color" content="#080f25">
+<title>Download MARKETPULSE AI | AGLAYUG TECH</title>
+<meta name="description" content="Download MARKETPULSE AI, a crypto market analysis and trading setup tool by AGLAYUG TECH.">
 <style>
-:root{color-scheme:dark;--bg:#061222;--panel:#0d2038;--panel2:#102945;--line:#244766;--teal:#45e0c2;--blue:#5b9cff;--muted:#a9bbce;--white:#f5fbff}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:radial-gradient(ellipse at 50% -15%,#1b4770 0,transparent 48%),linear-gradient(180deg,#071426,#08182b 58%,#061222);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--white);min-height:100vh}
-a{color:inherit}
-.wrap{width:min(100% - 36px,980px);margin:auto}
-header{display:flex;align-items:center;justify-content:space-between;padding:24px 0 34px}
-.brand{display:flex;align-items:center;gap:12px;text-decoration:none}
-.mark{width:48px;height:48px;border-radius:15px;background:linear-gradient(135deg,#55e2cc,#438df2);display:grid;place-items:center;color:#071426;font-weight:950;font-size:22px;box-shadow:0 8px 30px #39cdbb38}
-.brand-name{font-size:clamp(18px,4vw,25px);font-weight:850;letter-spacing:.5px}.brand-name span{color:var(--teal)}
-.top-tag{font-size:11px;letter-spacing:1.6px;color:#9bb4cc;border:1px solid #294661;padding:9px 12px;border-radius:99px}
-.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:34px;align-items:center;padding:26px 0 50px}
-.eyebrow{display:inline-flex;align-items:center;gap:8px;color:var(--teal);font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 12px var(--teal)}
-h1{font-size:clamp(38px,6.4vw,66px);line-height:1.02;letter-spacing:-2px;margin:18px 0 16px;font-weight:850}
-h1 em{font-style:normal;background:linear-gradient(90deg,#5be4ce,#74aaff);background-clip:text;color:transparent}
-.lead{font-size:16px;line-height:1.75;color:#b9cadd;max-width:520px;margin:0 0 25px}
-.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:15px 21px;border-radius:13px;text-decoration:none;font-weight:850;font-size:14px;transition:transform .2s,filter .2s}
-.btn:hover{transform:translateY(-2px);filter:brightness(1.08)}
-.primary{background:linear-gradient(105deg,#13b99e,#087f8d);box-shadow:0 10px 30px #00b99b30;color:white}
-.secondary{border:1px solid #355575;background:#10243b;color:#d9e9f7}
-.note{font-size:11px;color:#91a8bf;margin-top:13px}
-.preview{position:relative;border:1px solid #2a5270;border-radius:24px;padding:17px;background:linear-gradient(145deg,#122e4d,#0a1b31);box-shadow:0 25px 80px #0006;overflow:hidden}
-.preview:before{content:"";position:absolute;width:230px;height:230px;border-radius:50%;background:#35d8c51c;filter:blur(50px);right:-70px;top:-90px}
-.screen-top{display:flex;justify-content:space-between;align-items:center;color:#9eb6cc;font-size:11px;margin-bottom:16px;position:relative}
-.live{color:#50e0be;font-weight:800;letter-spacing:1px}
-.chartbox{border:1px solid #254664;background:#091a2d;border-radius:15px;padding:14px;position:relative}
-.chart-title{display:flex;justify-content:space-between;font-size:12px;color:#dceafa;font-weight:750}
-.chart-sub{font-size:10px;color:#8ca7bf;margin-top:5px}
-.chart{width:100%;height:155px;display:block;margin-top:8px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-.stat{background:#0b1d32;border:1px solid #25425e;border-radius:11px;padding:10px 8px}
-.stat b{display:block;color:var(--teal);font-size:13px}.stat span{font-size:9px;color:#9bb0c5}
-.section{padding:35px 0}
-.section-head{text-align:center;margin-bottom:22px}
-.kicker{font-size:10px;letter-spacing:2px;color:var(--teal);font-weight:850}
-h2{font-size:clamp(24px,4vw,34px);margin:9px 0;color:#f1f8ff;letter-spacing:-.6px}
-.section-head p{color:var(--muted);font-size:14px;line-height:1.6;margin:0 auto;max-width:560px}
-.features{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.feature{padding:18px 15px;border-radius:16px;border:1px solid #203f5c;background:linear-gradient(145deg,#10263f,#0b1c31);min-height:145px}
-.ico{width:34px;height:34px;border-radius:10px;background:#123e4a;color:var(--teal);display:grid;place-items:center;font-weight:900;font-size:16px;margin-bottom:13px}
-.feature h3{font-size:14px;margin:0 0 7px}.feature p{font-size:12px;line-height:1.55;color:#a9bbce;margin:0}
-.download-panel{border:1px solid #286078;border-radius:22px;background:radial-gradient(circle at 90% 0,#1b5b6b55,transparent 45%),linear-gradient(135deg,#102d49,#0c2037);padding:28px;text-align:center;box-shadow:0 20px 60px #0003}
-.download-panel p{color:#b6cadd;font-size:13px;line-height:1.6;margin:8px auto 20px;max-width:530px}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:left;margin-top:23px}
-.step{background:#091a2d;border:1px solid #25445f;border-radius:13px;padding:14px}
-.num{color:var(--teal);font-size:11px;font-weight:900;letter-spacing:1px}.step b{display:block;font-size:12px;margin:6px 0}.step span{font-size:11px;line-height:1.5;color:#9fb2c7}
-.disclaimer{border:1px solid #394a5d;background:#0a1728;border-radius:14px;padding:16px;color:#aebed0;font-size:11px;line-height:1.7;margin-top:24px}
-.disclaimer strong{color:#e4edf6}
-.contact{text-align:center;padding:28px 0 38px;color:#a7bbce;font-size:12px}.contact a{color:var(--teal);font-weight:800;text-decoration:none}
-footer{border-top:1px solid #1b344d;padding:18px 0 26px;text-align:center;color:#718aa4;font-size:10px}
-@media(max-width:760px){.hero{grid-template-columns:1fr;gap:25px;padding-top:8px}.preview{max-width:520px;width:100%;margin:auto}.features{grid-template-columns:repeat(2,1fr)}header{padding-bottom:20px}.top-tag{font-size:9px}.steps{grid-template-columns:1fr}.download-panel{padding:23px 16px}}
-@media(max-width:390px){.wrap{width:min(100% - 26px,980px)}.brand-name{font-size:17px}.mark{width:43px;height:43px}.top-tag{padding:7px 8px}.features{gap:8px}.feature{padding:14px 11px}}
+:root{color-scheme:dark;--bg:#080f25;--panel:#101d38;--teal:#58dbc7;--muted:#aab8cc;--gold:#e4b34d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 0,#1b2e5a 0,#080f25 52%);font-family:Arial,Helvetica,sans-serif;color:#f7faff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+main{width:min(100%,520px);text-align:center}.brand{display:flex;align-items:center;justify-content:center;gap:13px;margin:8px 0 28px}.mark{width:58px;height:58px;border-radius:17px;background:linear-gradient(135deg,#54d9c5,#3985e9);display:grid;place-items:center;color:#071329;font-size:25px;font-weight:900}.brandname{font-size:clamp(23px,6vw,32px);font-weight:800;letter-spacing:1px}.brandname span{color:var(--teal)}
+.card{background:linear-gradient(145deg,#142a50,#10243d);border:1px solid #28476a;border-radius:25px;padding:30px 23px;box-shadow:0 22px 65px #0006}.eyebrow{color:var(--teal);font-weight:700;letter-spacing:1.4px;font-size:12px}.hero{font-size:30px;line-height:1.15;margin:15px 0 10px}.sub{color:#c3d0e3;line-height:1.55;margin:0 auto 24px;max-width:390px}.download{display:block;text-decoration:none;background:linear-gradient(100deg,#0a927a,#0b806f);color:white;font-size:18px;font-weight:800;padding:18px 15px;border-radius:15px;box-shadow:0 8px 22px #00a98b30}.download:active{transform:scale(.99)}.small{font-size:12px;color:#c4d0df;margin-top:12px}.features{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}.feature{background:#0b1730;border:1px solid #263b5b;border-radius:13px;padding:13px 8px;color:#dce8f5;font-size:13px}.feature b{display:block;color:var(--teal);margin-bottom:5px}.steps{text-align:left;background:#0b1730;border-radius:15px;padding:17px 18px;margin-top:20px}.steps h2{font-size:16px;margin:0 0 10px;color:var(--teal)}.steps ol{padding-left:20px;margin:0;color:#d1dbea;line-height:1.7;font-size:13px}.warning{font-size:12px;line-height:1.55;color:#d5ddeb;margin:18px 2px 0}.support{display:inline-block;margin-top:16px;color:var(--teal);text-decoration:none;font-weight:700}.foot{font-size:11px;color:#8292aa;margin-top:20px}
 </style>
 </head>
 <body>
-<div class="wrap">
-<header>
-<a class="brand" href="#" aria-label="MARKETPULSE AI home"><div class="mark">MP</div><div class="brand-name">MARKETPULSE <span>AI</span></div></a>
-<div class="top-tag">AGLAYUG TECH PRESENTS</div>
-</header>
 <main>
-<section class="hero">
-<div>
-<div class="eyebrow"><span class="dot"></span> Market analysis companion</div>
-<h1>Build your setup.<br><em>Read the market.</em></h1>
-<p class="lead">Explore market structure, support and resistance, trend analysis and candle-based pressure insights — brought together in MARKETPULSE AI.</p>
-<div class="actions">
-<a class="btn primary" href="https://github.com/sciencenewfect-ui/MARKETPULSE-AI/releases/download/marketpulse-build-50961199782-1/app-debug.apk">↓ &nbsp; DOWNLOAD ANDROID APK</a>
-<a class="btn secondary" href="#features">Explore features</a>
-</div>
-<div class="note">Android application • Download the APK and install on your device</div>
-</div>
-<div class="preview" aria-label="Illustrative market chart preview">
-<div class="screen-top"><span>MARKETPULSE AI / MARKET VIEW</span><span class="live">● ANALYSIS</span></div>
-<div class="chartbox">
-<div class="chart-title"><span>Market Structure</span><span style="color:#4ce0bd">Trend view</span></div>
-<div class="chart-sub">Illustrative chart • Not live market data</div>
-<svg class="chart" viewBox="0 0 420 155" role="img" aria-label="Illustrative rising and falling candlestick chart">
-<defs><linearGradient id="glow" x1="0" x2="1"><stop stop-color="#3bd8bd" stop-opacity=".08"/><stop offset="1" stop-color="#5b9cff" stop-opacity=".2"/></linearGradient></defs>
-<path d="M0 30H420M0 70H420M0 110H420" stroke="#203b55" stroke-dasharray="3 5"/>
-<path d="M0 125 L48 108 L88 115 L130 78 L174 91 L218 58 L258 70 L300 38 L345 52 L420 18 L420 155 L0 155Z" fill="url(#glow)"/>
-<path d="M0 125 L48 108 L88 115 L130 78 L174 91 L218 58 L258 70 L300 38 L345 52 L420 18" stroke="#48d9bd" stroke-width="2.5" fill="none"/>
-<g stroke-width="2"><path d="M35 72V119M52 82V119M88 92V132M105 70V111M139 57V93M156 67V105M190 42V82M207 48V93M242 34V72M259 44V82M292 18V55M309 29V66M344 23V61M361 31V75M390 5V43" stroke="#55dcbc"/></g>
-<g><rect x="30" y="88" width="10" height="19" rx="2" fill="#39c9ac"/><rect x="47" y="91" width="10" height="16" rx="2" fill="#e07c83"/><rect x="83" y="103" width="10" height="16" rx="2" fill="#e07c83"/><rect x="100" y="80" width="10" height="23" rx="2" fill="#39c9ac"/><rect x="134" y="66" width="10" height="19" rx="2" fill="#39c9ac"/><rect x="151" y="76" width="10" height="17" rx="2" fill="#e07c83"/><rect x="185" y="52" width="10" height="20" rx="2" fill="#39c9ac"/><rect x="202" y="61" width="10" height="19" rx="2" fill="#e07c83"/><rect x="237" y="44" width="10" height="17" rx="2" fill="#39c9ac"/><rect x="254" y="54" width="10" height="17" rx="2" fill="#e07c83"/><rect x="287" y="27" width="10" height="18" rx="2" fill="#39c9ac"/><rect x="304" y="39" width="10" height="17" rx="2" fill="#e07c83"/><rect x="339" y="31" width="10" height="17" rx="2" fill="#39c9ac"/><rect x="356" y="43" width="10" height="18" rx="2" fill="#e07c83"/><rect x="385" y="14" width="10" height="18" rx="2" fill="#39c9ac"/></g>
-</svg>
-</div>
-<div class="stats"><div class="stat"><b>Trend</b><span>Structure view</span></div><div class="stat"><b>S / R</b><span>Key levels</span></div><div class="stat"><b>Pressure</b><span>Candle insights</span></div></div>
-</div>
-</section>
-<section class="section" id="features">
-<div class="section-head"><div class="kicker">TOOLS IN ONE PLACE</div><h2>Explore the market with structure</h2><p>Use the app’s analysis views to study price behaviour and build a clearer trading plan.</p></div>
+<div class="brand"><div class="mark">MP</div><div class="brandname">MARKETPULSE <span>AI</span></div></div>
+<section class="card">
+<div class="eyebrow">AGLAYUG TECH PRESENTS</div>
+<h1 class="hero">Build your trading setup.<br>Understand the market.</h1>
+<p class="sub">Explore crypto market structure, support and resistance, trend analysis and candle-based pressure insights in one place.</p>
+<a class="download" href="https://github.com/sciencenewfect-ui/MARKETPULSE-AI/releases/download/marketpulse-build-50961199782-1/app-debug.apk">DOWNLOAD ANDROID APK</a>
+<div class="small">Android app • APK size approximately 14.2 MB • Build 560</div>
 <div class="features">
-<div class="feature"><div class="ico">↗</div><h3>Market Structure</h3><p>Observe trend direction and swing structure.</p></div>
-<div class="feature"><div class="ico">⌁</div><h3>Support / Resistance</h3><p>Review important price levels and structure.</p></div>
-<div class="feature"><div class="ico">◒</div><h3>Pressure Analysis</h3><p>Explore candle-based buying and selling pressure.</p></div>
-<div class="feature"><div class="ico">◷</div><h3>Multiple Timeframes</h3><p>Study available timeframe views in the app.</p></div>
+<div class="feature"><b>Market Structure</b>Trend and swing view</div>
+<div class="feature"><b>Support / Resistance</b>Key price levels</div>
+<div class="feature"><b>Pressure Analysis</b>Candle-based insights</div>
+<div class="feature"><b>Multiple Timeframes</b>1m, 5m, 15m and 1h</div>
 </div>
+<div class="steps"><h2>How to install</h2><ol><li>Tap the download button above.</li><li>Open the downloaded APK file.</li><li>If Android asks, allow installation from this source.</li><li>Tap Install and then open MARKETPULSE AI.</li></ol></div>
+<p class="warning"><b>Important:</b> MARKETPULSE AI is an educational and analytical tool. Its analysis indicates probabilities, not guaranteed outcomes. Test every setup in demo/paper trading first, review the results, and only consider real trading after understanding the risks. This is not investment or trading advice. Crypto markets are highly risky.</p>
+<a class="support" href="https://wa.me/918306939090">Need the app link or help? WhatsApp 8306939090</a>
 </section>
-<section class="section">
-<div class="download-panel">
-<div class="kicker">GET STARTED</div><h2>Try MARKETPULSE AI</h2>
-<p>Download the Android APK, install it on your device and explore the available market-analysis features.</p>
-<a class="btn primary" href="https://github.com/sciencenewfect-ui/MARKETPULSE-AI/releases/download/marketpulse-build-50961199782-1/app-debug.apk">↓ &nbsp; DOWNLOAD APK</a>
-<div class="steps">
-<div class="step"><span class="num">STEP 01</span><b>Download</b><span>Tap the APK download button.</span></div>
-<div class="step"><span class="num">STEP 02</span><b>Allow install</b><span>If prompted, allow this browser to install unknown apps.</span></div>
-<div class="step"><span class="num">STEP 03</span><b>Install & open</b><span>Open the APK, tap Install, then launch the app.</span></div>
-</div>
-</div>
-<div class="disclaimer"><strong>Important notice:</strong> MARKETPULSE AI is an educational and analytical tool. Its analysis indicates probabilities, not guaranteed outcomes. Trading setups should be independently reviewed and tested in demo/paper trading before any live trading decision. This page and the app do not provide investment advice. Trading, especially crypto trading, involves substantial risk and possible loss.</div>
-</section>
-<div class="contact">Need help with the app? <a href="https://wa.me/918306939090">Contact us on WhatsApp · +91 8306939090</a></div>
+<div class="foot">© AGLAYUG TECH • MARKETPULSE AI</div>
 </main>
-<footer>© AGLAYUG TECH · MARKETPULSE AI</footer>
-</div>
 </body>
 </html>
