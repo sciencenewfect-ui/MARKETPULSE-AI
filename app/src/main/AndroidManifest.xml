@@ -8,6 +8,8 @@
     <application
         android:name=".MarketPulseApplication"
         android:label="MARKETPULSE AI"
+        android:icon="@drawable/ic_marketpulse_launcher"
+        android:roundIcon="@drawable/ic_marketpulse_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
