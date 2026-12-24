@@ -1949,6 +1949,57 @@ fun App() {
 }
 
 @Composable
+private fun CompactAccountOverview() {
+    val background = Color(0xFF101B28)
+    val muted = Color(0xFF8FA3B8)
+    val white = Color(0xFFEAF1F8)
+    val profit = Color(0xFF35D39A)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(background)
+            .border(1.dp, Color(0xFF26394B), RoundedCornerShape(9.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("ACCOUNT OVERVIEW", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("SIMULATED", color = Color(0xFFFFC16B), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("P/L", color = muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
+                Text("+₹2,450.00", color = profit, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            @Composable
+            fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+                Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(label, color = muted, fontSize = 6.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(value, color = white, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            }
+            Metric("BALANCE", "₹10.00L", Modifier.weight(1f))
+            Metric("EQUITY", "₹10.0245L", Modifier.weight(1f))
+            Metric("MARGIN", "₹0.00", Modifier.weight(0.75f))
+            Metric("FREE MARGIN", "₹10.0245L", Modifier.weight(1.15f))
+            Metric("LEVEL", "N/A", Modifier.weight(0.55f))
+        }
+    }
+}
+
+@Composable
 private fun TradingDashboard(
     onOpenCoinSwitch: () -> Unit
 ) {
@@ -2123,6 +2174,8 @@ private fun TradingDashboard(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item { CompactAccountOverview() }
+
                 item {
                     Row(
                         modifier = Modifier
