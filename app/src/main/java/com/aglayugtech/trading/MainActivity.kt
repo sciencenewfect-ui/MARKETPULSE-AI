@@ -2020,14 +2020,14 @@ private fun CompactAccountOverview(
         Text(
             "ACCOUNT OVERVIEW",
             color = white,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
         )
         Text(
             "Standard #344467567 MT5",
             color = white,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
         Row(
@@ -2036,8 +2036,8 @@ private fun CompactAccountOverview(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("BALANCE", color = muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                Text(inrFormat.format(balanceInr), color = Color(0xFF171C20), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+                Text("BALANCE", color = muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                Text(inrFormat.format(balanceInr), color = Color(0xFF171C20), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
             }
             Column(Modifier.weight(1f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("POSITION P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
