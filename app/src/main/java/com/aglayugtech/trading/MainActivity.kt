@@ -1964,55 +1964,57 @@ fun App() {
 }
 
 @Composable
-private fun CompactAccountOverview(modifier: Modifier = Modifier) {
+private fun CompactAccountOverview(
+    modifier: Modifier = Modifier,
+    floatingPnl: Double,
+    realizedPnl: Double
+) {
     val background = Color(0xFF101B28)
     val muted = Color(0xFF8FA3B8)
     val white = Color(0xFFEAF1F8)
-    val profit = Color(0xFF35D39A)
-
+    val pnlColor = if (floatingPnl >= 0.0) Color(0xFF35D39A) else Color(0xFFFF7185)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(9.dp))
             .background(background)
             .border(1.dp, Color(0xFF26394B), RoundedCornerShape(9.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("ACCOUNT OVERVIEW", color = white, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("ACCOUNT OVERVIEW • DEMO", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("1 LOT = 1 BTC", color = muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             @Composable
-            fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
-                Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(label, color = muted, fontSize = 6.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            fun Metric(label: String, value: String, weight: Float) {
+                Column(Modifier.weight(weight), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Text(label, color = muted, fontSize = 6.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(value, color = white, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
-            // No broker account is connected yet; never display illustrative values as real funds.
-            Metric("BALANCE", "—", Modifier.weight(1f))
-            Metric("EQUITY", "—", Modifier.weight(1f))
-            Metric("MARGIN", "—", Modifier.weight(0.75f))
-            Metric("FREE MARGIN", "—", Modifier.weight(1.15f))
-            Metric("LEVEL", "—", Modifier.weight(0.55f))
+            Metric("BALANCE", "₹10,00,000", 1.25f)
+            Metric("EQUITY", "₹10,00,000*", 1.25f)
+            Metric("MARGIN", "—", 0.7f)
+            Metric("FREE MARGIN", "—", 1.0f)
+            Metric("LEVEL", "—", 0.55f)
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("FLOATING P/L", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text("—", color = profit, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text("FLOATING P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text("CLOSED: ${if (realizedPnl >= 0) "+" else ""}${String.format(Locale.US, "%.2f", realizedPnl)} USDT", color = muted, fontSize = 7.sp)
+            }
+            Text("${if (floatingPnl >= 0) "+" else ""}${String.format(Locale.US, "%.2f", floatingPnl)} USDT",
+                color = pnlColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
+        Divider(color = Color(0xFF26394B), thickness = 0.5.dp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("DISCLAIMER: Educational analysis only. Signals are not guaranteed.", color = Color(0xFFDCE6F1), fontSize = 6.5.sp, maxLines = 1)
+            Text("WhatsApp +91 8306939090", color = Color(0xFF55D6BE), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Text("*Equity shown in INR; USDT P/L conversion awaits a live FX rate. Demo only — no broker connected.",
+            color = muted, fontSize = 6.sp, maxLines = 1)
     }
 }
 
@@ -2287,11 +2289,16 @@ private fun TradingDashboard(
                     )
                     .padding(padding)
             ) {
+                val dashboardFloatingPnl = demoOpenTrade?.let { open ->
+                    val live = price
+                    if (live == null) 0.0 else if (open.side == DemoTradeSide.BUY)
+                        (live - open.entryPrice) * DEMO_LOT_BTC
+                    else (open.entryPrice - live) * DEMO_LOT_BTC
+                } ?: 0.0
                 CompactAccountOverview(
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 5.dp)
-                )
-                FixedAccountContactStrip(
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 5.dp)
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                    floatingPnl = dashboardFloatingPnl,
+                    realizedPnl = demoRealizedUsdt
                 )
                 LazyColumn(
                     userScrollEnabled = true,
