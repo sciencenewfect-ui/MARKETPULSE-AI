@@ -1966,21 +1966,24 @@ fun App() {
 @Composable
 private fun CompactAccountOverview(
     modifier: Modifier = Modifier,
-    floatingPnl: Double,
-    realizedPnl: Double
+    balanceInr: Double,
+    equityInr: Double,
+    floatingPnlInr: Double,
+    realizedPnlInr: Double
 ) {
     val background = Color(0xFF101B28)
     val muted = Color(0xFF8FA3B8)
     val white = Color(0xFFEAF1F8)
-    val pnlColor = if (floatingPnl >= 0.0) Color(0xFF35D39A) else Color(0xFFFF7185)
+    val pnlColor = if (floatingPnlInr >= 0.0) Color(0xFF35D39A) else Color(0xFFFF7185)
+    val inrFormat = remember { java.text.NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(9.dp))
             .background(background)
             .border(1.dp, Color(0xFF26394B), RoundedCornerShape(9.dp))
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("ACCOUNT OVERVIEW • DEMO", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -1988,14 +1991,14 @@ private fun CompactAccountOverview(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             @Composable
-            fun Metric(label: String, value: String, weight: Float) {
+            fun Metric(label: String, value: String, weight: Float, emphasize: Boolean = false) {
                 Column(Modifier.weight(weight), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     Text(label, color = muted, fontSize = 6.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(value, color = white, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(value, color = white, fontSize = if (emphasize) 10.sp else 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
-            Metric("BALANCE", "₹10,00,000", 1.25f)
-            Metric("EQUITY", "₹10,00,000*", 1.25f)
+            Metric("BALANCE", inrFormat.format(balanceInr), 1.3f, true)
+            Metric("EQUITY", inrFormat.format(equityInr), 1.3f, true)
             Metric("MARGIN", "—", 0.7f)
             Metric("FREE MARGIN", "—", 1.0f)
             Metric("LEVEL", "—", 0.55f)
@@ -2003,20 +2006,12 @@ private fun CompactAccountOverview(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text("FLOATING P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                Text("CLOSED: ${if (realizedPnl >= 0) "+" else ""}${String.format(Locale.US, "%.2f", realizedPnl)} USDT", color = muted, fontSize = 7.sp)
+                Text("CLOSED: ${inrFormat.format(realizedPnlInr)}", color = muted, fontSize = 8.sp)
             }
-            Text("${if (floatingPnl >= 0) "+" else ""}${String.format(Locale.US, "%.2f", floatingPnl)} USDT",
+            Text("${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}",
                 color = pnlColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         Divider(color = Color(0xFF26394B), thickness = 0.5.dp)
-        Text(
-            "DISCLAIMER: Educational analysis only. Signals are not guaranteed.",
-            modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFFDCE6F1),
-            fontSize = 6.5.sp,
-            maxLines = 1,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
         Text(
             "WHATSAPP  +91 8306939090",
             modifier = Modifier.fillMaxWidth(),
@@ -2026,8 +2021,6 @@ private fun CompactAccountOverview(
             maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
-        Text("*Equity shown in INR; USDT P/L conversion awaits a live FX rate. Demo only — no broker connected.",
-            color = muted, fontSize = 6.sp, maxLines = 1)
     }
 }
 
@@ -2148,6 +2141,7 @@ private fun TradingDashboard(
     var demoOpenTrade by remember { mutableStateOf<DemoTrade?>(null) }
     val demoTradeHistory = remember { mutableStateListOf<DemoTrade>() }
     var demoRealizedUsdt by remember { mutableDoubleStateOf(0.0) }
+    var usdtInrRate by remember { mutableStateOf<Double?>(null) }
 
     // A separate confirmed Support/Resistance selection is retained per timeframe.
     val manualPivotSelections = remember { mutableStateMapOf<String, ManualPivotSelection>() }
@@ -2158,6 +2152,27 @@ private fun TradingDashboard(
     // Every selected symbol/timeframe has its own feed key. Late callbacks from
     // a previously selected timeframe are ignored.
     var activeFeedKey by remember { mutableStateOf("BTCUSDT|1m") }
+
+    LaunchedEffect(Unit) {
+        val fxClient = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build()
+        while (true) {
+            val rate = withContext(Dispatchers.IO) {
+                runCatching {
+                    val request = Request.Builder()
+                        .url("https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=inr")
+                        .get()
+                        .build()
+                    fxClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) null
+                        else JSONObject(response.body?.string().orEmpty())
+                            .getJSONObject("tether").getDouble("inr")
+                    }
+                }.getOrNull()
+            }
+            if (rate != null && rate > 0.0) usdtInrRate = rate
+            delay(60_000L)
+        }
+    }
 
     val dark = darkColorScheme(
         primary = Color(0xFF55D6BE),
@@ -2301,16 +2316,22 @@ private fun TradingDashboard(
                     )
                     .padding(padding)
             ) {
-                val dashboardFloatingPnl = demoOpenTrade?.let { open ->
+                val dashboardFloatingPnlUsdt = demoOpenTrade?.let { open ->
                     val live = price
                     if (live == null) 0.0 else if (open.side == DemoTradeSide.BUY)
                         (live - open.entryPrice) * DEMO_LOT_BTC
                     else (open.entryPrice - live) * DEMO_LOT_BTC
                 } ?: 0.0
+                val fx = usdtInrRate
+                val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
+                val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
+                val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr
                 CompactAccountOverview(
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-                    floatingPnl = dashboardFloatingPnl,
-                    realizedPnl = demoRealizedUsdt
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+                    balanceInr = demoBalanceInr,
+                    equityInr = demoBalanceInr + dashboardFloatingPnlInr,
+                    floatingPnlInr = dashboardFloatingPnlInr,
+                    realizedPnlInr = dashboardRealizedPnlInr
                 )
                 LazyColumn(
                     userScrollEnabled = true,
