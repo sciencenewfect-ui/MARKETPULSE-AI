@@ -2022,9 +2022,10 @@ private fun CompactAccountOverview(
             // background at the sides and behind the account panel.
             .background(background)
             .border(1.dp, Color(0xFFD9574F))
-            .padding(horizontal = 22.dp, vertical = 5.dp),
-        // Slightly more breathing room while keeping the account panel compact.
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 22.dp, vertical = 9.dp),
+        // A little extra vertical room keeps the account label and both figures
+        // comfortably inside the bordered white panel.
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Text(
             "Standard #344467567 MT5",
