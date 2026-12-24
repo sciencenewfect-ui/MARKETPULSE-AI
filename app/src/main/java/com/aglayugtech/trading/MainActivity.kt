@@ -1,5 +1,9 @@
 package com.aglayugtech.trading
 
+import android.app.AlertDialog
+import android.content.Intent
+import java.io.File
+
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.AudioManager
@@ -1922,8 +1926,38 @@ class PublicMarketFeed {
 }
 
 class MainActivity : ComponentActivity() {
+
+    private fun showPreviousCrashReportIfAvailable() {
+        val reportFile = File(filesDir, "marketpulse-last-crash.txt")
+        if (!reportFile.exists()) return
+
+        val report = runCatching { reportFile.readText() }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: return
+
+        AlertDialog.Builder(this)
+            .setTitle("Previous app crash detected")
+            .setMessage(
+                "A diagnostic report from the previous crash was saved. " +
+                    "Review it before sharing; it may contain technical details. " +
+                    "Your password is not intentionally collected.\n\n" +
+                    report.take(1800)
+            )
+            .setPositiveButton("Share report") { _, _ ->
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "MARKETPULSE AI crash report")
+                    putExtra(Intent.EXTRA_TEXT, report)
+                }
+                startActivity(Intent.createChooser(shareIntent, "Share crash report"))
+            }
+            .setNeutralButton("Delete report") { _, _ -> reportFile.delete() }
+            .setNegativeButton("Later", null)
+            .show()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        showPreviousCrashReportIfAvailable()
 
         setContent {
             AuthGate { uid, email, status, plan ->
