@@ -2022,13 +2022,13 @@ private fun CompactAccountOverview(
             // background at the sides and behind the account panel.
             .background(background)
             .border(0.7.dp, Color(0xFF202020))
-            .padding(horizontal = 22.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(horizontal = 22.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         Text(
             "ACCOUNT OVERVIEW",
             color = white,
-            fontSize = 14.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold
         )
         Text(
@@ -2044,15 +2044,15 @@ private fun CompactAccountOverview(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1.3f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("BALANCE", color = muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                Text(inrFormat.format(balanceInr), color = Color(0xFF171C20), fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+                Text("BALANCE", color = muted, fontSize = 7.sp, fontWeight = FontWeight.SemiBold)
+                Text(inrFormat.format(balanceInr), color = Color(0xFF171C20), fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
             }
             Column(Modifier.weight(0.9f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("POSITION P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
                     color = if (fxAvailable) pnlColor else muted,
-                    fontSize = 17.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
