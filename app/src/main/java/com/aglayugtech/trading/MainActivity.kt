@@ -2047,13 +2047,6 @@ private fun FixedAccountContactStrip(modifier: Modifier = Modifier) {
             .padding(horizontal = 9.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(
-            "DISCLAIMER: Educational analysis only. Signals are not guaranteed; verify independently.",
-            color = Color(0xFF172033),
-            fontSize = 8.sp,
-            lineHeight = 10.sp,
-            fontWeight = FontWeight.Medium
-        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2345,7 +2338,7 @@ private fun TradingDashboard(
                     }
                     // Seamless continuous ticker: repeat the complete message strip with no empty interval.
                     val tickerMessages = listOf(
-                        "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only. It does not provide financial, investment or trading advice. All analysis, indicators and signals are for information purposes only and may be inaccurate or delayed. They do not guarantee profits or future results. Cryptocurrency and derivatives trading involve substantial risk, including the possible loss of your capital. Always do your own research and make independent trading decisions. AGLAYUG TECH is not responsible for losses arising from trading decisions.",
+                        "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. It indicates probabilities, not guarantees; analysis, indicators and signals may be inaccurate or delayed. Demo trades are simulated only to demonstrate results, not promised profits. Learn the app, backtest setups and practise in demo mode before considering live trading. Cryptocurrency and derivatives trading involve substantial risk, including loss of capital. Always do your own research and make independent decisions. Trade at your own risk. AGLAYUG TECH is not responsible for trading losses. AGLAYUG TECH is not a SEBI-registered investment adviser.",
                         "STEP 1 - TREND: Identify the market trend on your selected timeframe.",
                         "STEP 2 - PRESSURE: Check buying and selling pressure using candle bodies and wicks.",
                         "STEP 3 - SUPPORT / RESISTANCE: Identify confirmed support and resistance levels.",
@@ -3657,21 +3650,7 @@ private fun MarketPulseContactBadge() {
                 color = Color(0xFFE4EDF7),
                 style = MaterialTheme.typography.labelSmall
             )
-            // White disclaimer panel with a clear border and dark readable text.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Color.White, RoundedCornerShape(6.dp))
-                    .background(Color(0xFFF7F9FC), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 9.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    "This video and MARKETPULSE AI are for educational purposes only. The app indicates probabilities, not guarantees. Setups are demonstrated with simulated demo trades to show their results, not promised profits. Like a setup? Learn the app and backtest it yourself. Practise in demo mode before considering live trading, at your own risk. I am not a SEBI-registered investment adviser.",
-                    color = Color(0xFF172033),
-                    style = MaterialTheme.typography.labelSmall,
-                    lineHeight = 14.sp
-                )
-            }
+
         }
     }
 }
