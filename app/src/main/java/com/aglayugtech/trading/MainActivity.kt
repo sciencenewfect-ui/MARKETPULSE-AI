@@ -4279,8 +4279,8 @@ private fun CompactTrendPressurePanel(
     candles: List<Candle>,
     selectedPivot: ManualPivotSelection?
 ) {
-    val accent = Color.White
-    val red = Color.White
+    val accent = Color(0xFF55D6BE)
+    val red = Color(0xFFFF7185)
     val muted = Color.White
     val panel = Color(0xFF000000)
 
@@ -4323,8 +4323,8 @@ private fun CompactTrendPressurePanel(
     fun PressureLine(label: String, value: Double, color: Color) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
-                Text(pct(value), color = Color.White, style = MaterialTheme.typography.labelMedium,
+                Text(label, color = color, style = MaterialTheme.typography.labelSmall)
+                Text(pct(value), color = color, style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold)
             }
             Box(
@@ -4391,9 +4391,9 @@ private fun CompactTrendPressurePanel(
                         Modifier.fillMaxWidth().padding(9.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("GREEN CANDLES", color = Color.White,
+                        Text("GREEN CANDLES", color = accent,
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text(greenCandles.size.toString(), color = Color.White,
+                        Text(greenCandles.size.toString(), color = accent,
                             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         HorizontalDivider(color = Color.White.copy(alpha = 0.35f))
                         PressureLine("BUYING", greenPressure.first, accent)
@@ -4408,9 +4408,9 @@ private fun CompactTrendPressurePanel(
                         Modifier.fillMaxWidth().padding(9.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("RED CANDLES", color = Color.White,
+                        Text("RED CANDLES", color = red,
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text(redCandles.size.toString(), color = Color.White,
+                        Text(redCandles.size.toString(), color = red,
                             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         HorizontalDivider(color = Color.White.copy(alpha = 0.35f))
                         PressureLine("BUYING", redPressure.first, accent)
