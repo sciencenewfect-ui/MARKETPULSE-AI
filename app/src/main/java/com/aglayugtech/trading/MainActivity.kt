@@ -1967,9 +1967,9 @@ fun App() {
 private fun CompactAccountOverview(
     modifier: Modifier = Modifier,
     balanceInr: Double,
-    equityInr: Double,
     floatingPnlInr: Double,
-    realizedPnlInr: Double
+    realizedPnlInr: Double,
+    fxAvailable: Boolean
 ) {
     val background = Color(0xFF101B28)
     val muted = Color(0xFF8FA3B8)
@@ -1982,33 +1982,31 @@ private fun CompactAccountOverview(
             .clip(RoundedCornerShape(9.dp))
             .background(background)
             .border(1.dp, Color(0xFF26394B), RoundedCornerShape(9.dp))
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("ACCOUNT OVERVIEW", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            @Composable
-            fun Metric(label: String, value: String, weight: Float, emphasize: Boolean = false) {
-                Column(Modifier.weight(weight), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    Text(label, color = muted, fontSize = 6.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(value, color = white, fontSize = if (emphasize) 10.sp else 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                }
+        Text("ACCOUNT OVERVIEW", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("BALANCE", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text(inrFormat.format(balanceInr), color = white, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text("CLOSED P/L: ${if (fxAvailable) inrFormat.format(realizedPnlInr) else "FX rate pending"}",
+                    color = muted, fontSize = 7.sp, maxLines = 1)
             }
-            Metric("BALANCE", inrFormat.format(balanceInr), 1.3f, true)
-            Metric("EQUITY", inrFormat.format(equityInr), 1.3f, true)
-            Metric("MARGIN", "—", 0.7f)
-            Metric("FREE MARGIN", "—", 1.0f)
-            Metric("LEVEL", "—", 0.55f)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("FLOATING P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                Text("CLOSED: ${inrFormat.format(realizedPnlInr)}", color = muted, fontSize = 8.sp)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("POSITION P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
+                    color = if (fxAvailable) pnlColor else muted,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
             }
-            Text("${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}",
-                color = pnlColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         Divider(color = Color(0xFF26394B), thickness = 0.5.dp)
         Text(
@@ -2327,9 +2325,9 @@ private fun TradingDashboard(
                 CompactAccountOverview(
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
                     balanceInr = demoBalanceInr,
-                    equityInr = demoBalanceInr + dashboardFloatingPnlInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
-                    realizedPnlInr = dashboardRealizedPnlInr
+                    realizedPnlInr = dashboardRealizedPnlInr,
+                    fxAvailable = fx != null
                 )
                 LazyColumn(
                     userScrollEnabled = true,
