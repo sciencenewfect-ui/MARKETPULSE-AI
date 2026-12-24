@@ -3818,7 +3818,7 @@ private fun StructureLineChart(
     }
     // Default to 120 candles; pinch horizontally to widen/narrow the
     // visible candle window and drag to pan through loaded history.
-    val visibleCount = (120f / horizontalZoom).toInt().coerceIn(12, data.size)
+    val visibleCount = if (data.isEmpty()) 0 else (120f / horizontalZoom).toInt().coerceIn(1, data.size)
     val maxPan = (data.size - visibleCount).coerceAtLeast(0)
     val panOffset = horizontalPanCandles.toInt().coerceIn(0, maxPan)
     val visibleEndExclusive = (data.size - panOffset).coerceIn(visibleCount, data.size)
