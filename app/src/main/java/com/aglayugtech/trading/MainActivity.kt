@@ -2022,10 +2022,9 @@ private fun CompactAccountOverview(
             // background at the sides and behind the account panel.
             .background(background)
             .border(1.dp, Color(0xFFD9574F))
-            .padding(horizontal = 22.dp, vertical = 9.dp),
-        // A little extra vertical room keeps the account label and both figures
-        // comfortably inside the bordered white panel.
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .padding(horizontal = 22.dp, vertical = 5.dp),
+        // Keep the original compact card height; only its visual position is shifted down.
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(
             "Standard #344467567 MT5",
@@ -2314,7 +2313,7 @@ private fun TradingDashboard(
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
                 CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
+                    modifier = Modifier.fillMaxWidth().offset(y = 6.dp).padding(top = 2.dp, bottom = 1.dp),
                     balanceInr = demoBalanceInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
