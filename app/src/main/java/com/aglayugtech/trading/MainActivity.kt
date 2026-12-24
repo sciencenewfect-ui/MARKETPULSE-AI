@@ -2022,8 +2022,10 @@ private fun CompactAccountOverview(
             // background at the sides and behind the account panel.
             .background(background)
             .border(1.dp, Color.Black)
-            .padding(horizontal = 22.dp, vertical = 0.dp),
-        verticalArrangement = Arrangement.spacedBy((-2).dp)
+            .padding(horizontal = 22.dp, vertical = 2.dp),
+        // Keep a small, even gap so labels remain readable without
+        // making the compact account panel taller than necessary.
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
             "ACCOUNT OVERVIEW",
