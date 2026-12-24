@@ -2011,8 +2011,12 @@ private fun CompactAccountOverview(
         Divider(color = Color(0xFF26394B), thickness = 0.5.dp)
         Text(
             "WHATSAPP  +91 8306939090",
-            modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFF55D6BE),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color.White)
+                .padding(vertical = 5.dp),
+            color = Color(0xFF087F68),
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
