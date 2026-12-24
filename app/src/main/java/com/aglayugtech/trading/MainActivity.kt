@@ -1949,34 +1949,28 @@ fun App() {
 }
 
 @Composable
-private fun CompactAccountOverview() {
+private fun CompactAccountOverview(modifier: Modifier = Modifier) {
     val background = Color(0xFF101B28)
     val muted = Color(0xFF8FA3B8)
     val white = Color(0xFFEAF1F8)
     val profit = Color(0xFF35D39A)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(9.dp))
             .background(background)
             .border(1.dp, Color(0xFF26394B), RoundedCornerShape(9.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("ACCOUNT OVERVIEW", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("SIMULATED", color = Color(0xFFFFC16B), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("P/L", color = muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
-                Text("+₹2,450.00", color = profit, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+            Text("ACCOUNT OVERVIEW", color = white, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("SIMULATED", color = Color(0xFFFFC16B), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1995,6 +1989,43 @@ private fun CompactAccountOverview() {
             Metric("MARGIN", "₹0.00", Modifier.weight(0.75f))
             Metric("FREE MARGIN", "₹10.0245L", Modifier.weight(1.15f))
             Metric("LEVEL", "N/A", Modifier.weight(0.55f))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("FLOATING P/L", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("+₹2,450.00", color = profit, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun FixedAccountContactStrip(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color(0xFFF7F9FC))
+            .border(1.dp, Color(0xFFD7DEE8), RoundedCornerShape(7.dp))
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            "DISCLAIMER: Educational analysis only. Signals are not guaranteed; verify independently. Simulated figures only.",
+            color = Color(0xFF172033),
+            fontSize = 8.sp,
+            lineHeight = 10.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("WHATSAPP SUPPORT", color = Color(0xFF147A54), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Text("+91 8306939090", color = Color(0xFF172033), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
@@ -2156,8 +2187,7 @@ private fun TradingDashboard(
 
     MaterialTheme(colorScheme = dark) {
         Scaffold(containerColor = Color.Transparent) { padding ->
-            LazyColumn(
-                userScrollEnabled = true,
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
@@ -2171,11 +2201,21 @@ private fun TradingDashboard(
                         )
                     )
                     .padding(padding)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item { CompactAccountOverview() }
-
+                CompactAccountOverview(
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 5.dp)
+                )
+                FixedAccountContactStrip(
+                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 5.dp)
+                )
+                LazyColumn(
+                    userScrollEnabled = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 item {
                     Row(
                         modifier = Modifier
@@ -2611,6 +2651,7 @@ private fun TradingDashboard(
                         "Informational analysis only. No orders, deposits, or guaranteed signals. Always verify market data and test before risking capital.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                }
                 }
             }
         }
@@ -3576,9 +3617,16 @@ fun CandlestickChart(
                     )
                 }
 
-                // Live Step 2 overlay: both sides are always displayed separately.
-                val overlayPaint = android.graphics.Paint().apply {
-                    color = android.graphics.Color.WHITE
+                // Visible colour-coded BUY / SELL pressure markers on the chart.
+                val buyingPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.rgb(53, 211, 154)
+                    textSize = 10.dp.toPx()
+                    isAntiAlias = true
+                    isFakeBoldText = true
+                    setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
+                }
+                val sellingPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.rgb(255, 91, 112)
                     textSize = 10.dp.toPx()
                     isAntiAlias = true
                     isFakeBoldText = true
@@ -3587,13 +3635,13 @@ fun CandlestickChart(
 
                 val buyingText = String.format(
                     Locale.US,
-                    "BUY %.1f%%  %s",
+                    "● BUY %.1f%%  %s",
                     analysis.buyingPercent,
                     analysis.buyingSignal
                 )
                 val sellingText = String.format(
                     Locale.US,
-                    "SELL %.1f%%  %s",
+                    "● SELL %.1f%%  %s",
                     analysis.sellingPercent,
                     analysis.sellingSignal
                 )
@@ -3601,14 +3649,14 @@ fun CandlestickChart(
                 drawContext.canvas.nativeCanvas.drawText(
                     buyingText,
                     left + 6.dp.toPx(),
-                    top + 16.dp.toPx(),
-                    overlayPaint
+                    top + 17.dp.toPx(),
+                    buyingPaint
                 )
                 drawContext.canvas.nativeCanvas.drawText(
                     sellingText,
                     left + 6.dp.toPx(),
-                    top + 30.dp.toPx(),
-                    overlayPaint
+                    top + 32.dp.toPx(),
+                    sellingPaint
                 )
             }
 
