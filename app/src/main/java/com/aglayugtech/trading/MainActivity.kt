@@ -4319,23 +4319,37 @@ private fun CompactTrendPressurePanel(
     val overallPressure = pressureFor(trendCandles.filter { it.close != it.open })
     fun pct(value: Double) = String.format(Locale.US, "%.1f%%", value)
 
+    // Highlight the trend-aligned pressure with larger typography, without changing its measured value.
+    val isUpTrend = selectedPivot != null && !selectedPivot.isHigh
+    val isDownTrend = selectedPivot != null && selectedPivot.isHigh
+
     @Composable
-    fun PressureLine(label: String, value: Double, color: Color) {
+    fun PressureLine(label: String, value: Double, color: Color, isDominant: Boolean = false) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, color = color, style = MaterialTheme.typography.labelSmall)
-                Text(pct(value), color = color, style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    label,
+                    color = color,
+                    fontSize = if (isDominant) 15.sp else 11.sp,
+                    fontWeight = if (isDominant) FontWeight.Bold else FontWeight.Medium
+                )
+                Text(
+                    pct(value),
+                    color = color,
+                    fontSize = if (isDominant) 21.sp else 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
             Box(
-                Modifier.fillMaxWidth().height(4.dp)
+                Modifier.fillMaxWidth().height(if (isDominant) 6.dp else 4.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color(0xFF303030))
             ) {
                 Box(
-                    Modifier.fillMaxWidth() .fillMaxHeight()
+                    Modifier.fillMaxWidth(value.toFloat().div(100f).coerceIn(0f, 1f)).fillMaxHeight()
                         .clip(RoundedCornerShape(50))
-                        .background(color.copy(alpha = (value / 100.0).coerceIn(0.03, 1.0).toFloat()))
+                        .background(color)
                 )
             }
         }
@@ -4396,8 +4410,8 @@ private fun CompactTrendPressurePanel(
                         Text(greenCandles.size.toString(), color = accent,
                             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         HorizontalDivider(color = Color.White.copy(alpha = 0.35f))
-                        PressureLine("BUYING", greenPressure.first, accent)
-                        PressureLine("SELLING", greenPressure.second, red)
+                        PressureLine("BUYING", greenPressure.first, accent, isDominant = isUpTrend)
+                        PressureLine("SELLING", greenPressure.second, red, isDominant = isDownTrend)
                     }
                 }
                 Card(
@@ -4413,8 +4427,8 @@ private fun CompactTrendPressurePanel(
                         Text(redCandles.size.toString(), color = red,
                             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         HorizontalDivider(color = Color.White.copy(alpha = 0.35f))
-                        PressureLine("BUYING", redPressure.first, accent)
-                        PressureLine("SELLING", redPressure.second, red)
+                        PressureLine("BUYING", redPressure.first, accent, isDominant = isUpTrend)
+                        PressureLine("SELLING", redPressure.second, red, isDominant = isDownTrend)
                     }
                 }
             }
@@ -4430,8 +4444,8 @@ private fun CompactTrendPressurePanel(
                 ) {
                     Text("OVERALL PRESSURE • GREEN + RED", color = Color.White,
                         style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    PressureLine("TOTAL BUYING", overallPressure.first, accent)
-                    PressureLine("TOTAL SELLING", overallPressure.second, red)
+                    PressureLine("TOTAL BUYING", overallPressure.first, accent, isDominant = isUpTrend)
+                    PressureLine("TOTAL SELLING", overallPressure.second, red, isDominant = isDownTrend)
                 }
             }
         }
