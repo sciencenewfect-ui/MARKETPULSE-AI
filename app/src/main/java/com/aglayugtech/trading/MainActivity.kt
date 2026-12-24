@@ -2514,11 +2514,9 @@ private fun TradingDashboard(
                             else manualPivotSelections[activePivotKey] = selection
                         }
                     )
-                    TrendPressurePanel(
-                        report = effectiveReport,
+                    CompactTrendPressurePanel(
                         timeframe = tf,
                         candles = candles,
-                        positionState = positionStates[positionKey] ?: PositionEngineState(),
                         selectedPivot = manualPivotSelections[activePivotKey]
                     )
                     MarketPulseContactBadge()
@@ -4270,6 +4268,108 @@ private fun StructureLineChart(
                     Text("SET LEVEL चुनें और किसी CONFIRMED SUPPORT (LOW) या RESISTANCE (HIGH) बिंदु को टैप करें। नीचे Dashboard उसी Pivot से सभी Pressure की गणना करेगा.",
                         color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactTrendPressurePanel(
+    timeframe: String,
+    candles: List<Candle>,
+    selectedPivot: ManualPivotSelection?
+) {
+    val accent = Color(0xFF55D6BE)
+    val red = Color(0xFFFF7185)
+    val muted = Color(0xFF9FB0C8)
+    val panel = Color(0xFF111827)
+
+    val trendCandles = remember(selectedPivot, candles) {
+        val start = selectedPivot?.let { selection ->
+            candles.indexOfFirst { it.time == selection.candleTime }
+                .let { if (it >= 0) it else candles.size }
+        } ?: candles.size
+        candles.drop(start).filter { it.isClosed }
+    }
+    val greenCount = trendCandles.count { it.close > it.open }
+    val redCount = trendCandles.count { it.close < it.open }
+
+    fun pressureFor(group: List<Candle>): Pair<Double, Double> {
+        var buy = 0.0
+        var sell = 0.0
+        var count = 0
+        group.forEach { candle ->
+            val range = (candle.high - candle.low).coerceAtLeast(0.0)
+            if (range <= 0.0 || candle.close == candle.open) return@forEach
+            val body = abs(candle.close - candle.open)
+            val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
+            val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
+            val green = candle.close > candle.open
+            val buyers = if (green) body + lowerWick else lowerWick
+            val sellers = if (green) upperWick else body + upperWick
+            buy += buyers / range * 100.0
+            sell += sellers / range * 100.0
+            count++
+        }
+        return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
+    }
+
+    val greenPressure = pressureFor(trendCandles.filter { it.close > it.open })
+    val redPressure = pressureFor(trendCandles.filter { it.close < it.open })
+    val overallPressure = pressureFor(trendCandles.filter { it.close != it.open })
+    fun pct(value: Double) = String.format(Locale.US, "%.1f%%", value)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("TREND SNAPSHOT • $timeframe", color = accent, style = MaterialTheme.typography.labelMedium)
+                Text(if (selectedPivot == null) "SELECT LEVEL" else if (selectedPivot.isHigh) "DOWN" else "UP",
+                    color = if (selectedPivot?.isHigh == true) red else accent,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(Triple("TOTAL", trendCandles.size.toString(), Color.White),
+                    Triple("GREEN", greenCount.toString(), accent),
+                    Triple("RED", redCount.toString(), red)).forEach { item ->
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        colors = CardDefaults.cardColors(containerColor = panel)
+                    ) {
+                        Column(Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
+                            Text(item.first, color = muted, style = MaterialTheme.typography.labelSmall)
+                            Text(item.second, color = item.third, style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = panel)) {
+                    Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("GREEN BUY / SELL", color = accent, style = MaterialTheme.typography.labelSmall)
+                        Text("${pct(greenPressure.first)} / ${pct(greenPressure.second)}",
+                            color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = panel)) {
+                    Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("RED BUY / SELL", color = red, style = MaterialTheme.typography.labelSmall)
+                        Text("${pct(redPressure.first)} / ${pct(redPressure.second)}",
+                            color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("TOTAL BUY  ${pct(overallPressure.first)}", color = accent,
+                    style = MaterialTheme.typography.labelSmall)
+                Text("TOTAL SELL  ${pct(overallPressure.second)}", color = red,
+                    style = MaterialTheme.typography.labelSmall)
             }
         }
     }
