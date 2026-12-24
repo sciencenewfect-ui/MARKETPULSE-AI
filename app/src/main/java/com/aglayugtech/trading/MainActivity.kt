@@ -2315,8 +2315,9 @@ private fun TradingDashboard(
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
+                Spacer(Modifier.height(40.dp))
                 CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().offset(y = 40.dp).padding(top = 2.dp, bottom = 1.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
                     balanceInr = demoBalanceInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
@@ -2331,146 +2332,156 @@ private fun TradingDashboard(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF000000)),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(Color(0xFF55D6BE), Color(0xFF3B82F6))
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                "MP",
-                                color = Color(0xFF081321),
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-1).sp
-                            )
-                        }
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                "MARKETPULSE",
-                                color = Color(0xFFE8F5FF),
-                                fontSize = 24.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontStyle = FontStyle.Italic,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.1.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                "AI",
-                                color = Color(0xFF55D6BE),
-                                fontSize = 24.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontStyle = FontStyle.Italic,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.8.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    // Seamless continuous ticker: repeat the complete message strip with no empty interval.
-                    val tickerMessages = listOf(
-                        "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. It indicates probabilities, not guarantees; analysis, indicators and signals may be inaccurate or delayed. Demo trades are simulated only to demonstrate results, not promised profits. Learn the app, backtest setups and practise in demo mode before considering live trading. Cryptocurrency and derivatives trading involve substantial risk, including loss of capital. Always do your own research and make independent decisions. Trade at your own risk. AGLAYUG TECH is not responsible for trading losses. AGLAYUG TECH is not a SEBI-registered investment adviser.",
-                        "STEP 1 - TREND: Identify the market trend on your selected timeframe.",
-                        "STEP 2 - PRESSURE: Check buying and selling pressure using candle bodies and wicks.",
-                        "STEP 3 - SUPPORT / RESISTANCE: Identify confirmed support and resistance levels.",
-                        "STEP 4 - TRADE SETUP: Combine trend, pressure and confirmed levels before considering an entry, stop-loss and target."
-                    )
-                    val tickerStrip = tickerMessages.joinToString("     •     ") + "     •     "
-                    var tickerTextWidthPx by remember { mutableIntStateOf(0) }
-                    val tickerOffset = remember { androidx.compose.animation.core.Animatable(0f) }
-                    val tickerDensity = LocalDensity.current
-                    LaunchedEffect(tickerTextWidthPx) {
-                        if (tickerTextWidthPx > 0) {
-                            tickerOffset.snapTo(0f)
-                            while (true) {
-                                tickerOffset.animateTo(
-                                    targetValue = tickerTextWidthPx.toFloat(),
-                                    animationSpec = tween(
-                                        durationMillis = (tickerTextWidthPx * 14).coerceAtLeast(5000),
-                                        easing = LinearEasing
-                                    )
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF55D6BE), Color(0xFF3B82F6))
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "MP",
+                                    color = Color(0xFF081321),
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-1).sp
                                 )
-                                // The second identical copy is now in the first copy's exact position.
-                                tickerOffset.snapTo(0f)
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    "MARKETPULSE",
+                                    color = Color(0xFFE8F5FF),
+                                    fontSize = 24.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontStyle = FontStyle.Italic,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.1.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    "AI",
+                                    color = Color(0xFF55D6BE),
+                                    fontSize = 24.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontStyle = FontStyle.Italic,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.8.sp,
+                                    maxLines = 1
+                                )
                             }
                         }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .clipToBounds()
-                            // Uniform gold background: no bright center or shimmer gradient.
-                            .background(Color(0xFFB8860B)),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(
+                        // Seamless continuous ticker: repeat the complete message strip with no empty interval.
+                        val tickerMessages = listOf(
+                            "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. It indicates probabilities, not guarantees; analysis, indicators and signals may be inaccurate or delayed. Demo trades are simulated only to demonstrate results, not promised profits. Learn the app, backtest setups and practise in demo mode before considering live trading. Cryptocurrency and derivatives trading involve substantial risk, including loss of capital. Always do your own research and make independent decisions. Trade at your own risk. AGLAYUG TECH is not responsible for trading losses. AGLAYUG TECH is not a SEBI-registered investment adviser.",
+                            "STEP 1 - TREND: Identify the market trend on your selected timeframe.",
+                            "STEP 2 - PRESSURE: Check buying and selling pressure using candle bodies and wicks.",
+                            "STEP 3 - SUPPORT / RESISTANCE: Identify confirmed support and resistance levels.",
+                            "STEP 4 - TRADE SETUP: Combine trend, pressure and confirmed levels before considering an entry, stop-loss and target."
+                        )
+                        val tickerStrip = tickerMessages.joinToString("     •     ") + "     •     "
+                        var tickerTextWidthPx by remember { mutableIntStateOf(0) }
+                        val tickerOffset = remember { androidx.compose.animation.core.Animatable(0f) }
+                        val tickerDensity = LocalDensity.current
+                        LaunchedEffect(tickerTextWidthPx) {
+                            if (tickerTextWidthPx > 0) {
+                                tickerOffset.snapTo(0f)
+                                while (true) {
+                                    tickerOffset.animateTo(
+                                        targetValue = tickerTextWidthPx.toFloat(),
+                                        animationSpec = tween(
+                                            durationMillis = (tickerTextWidthPx * 14).coerceAtLeast(5000),
+                                            easing = LinearEasing
+                                        )
+                                    )
+                                    // The second identical copy is now in the first copy's exact position.
+                                    tickerOffset.snapTo(0f)
+                                }
+                            }
+                        }
+                        Box(
                             modifier = Modifier
-                                .wrapContentWidth(unbounded = true)
-                                .offset(x = -with(tickerDensity) { tickerOffset.value.toDp() })
+                                .fillMaxWidth()
+                                .height(28.dp)
+                                .clipToBounds()
+                                // Uniform gold background: no bright center or shimmer gradient.
+                                .background(Color(0xFFB8860B)),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Text(
-                                tickerStrip,
-                                modifier = Modifier.onSizeChanged { tickerTextWidthPx = it.width },
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Text(
-                                tickerStrip,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .wrapContentWidth(unbounded = true)
+                                    .offset(x = -with(tickerDensity) { tickerOffset.value.toDp() })
+                            ) {
+                                Text(
+                                    tickerStrip,
+                                    modifier = Modifier.onSizeChanged { tickerTextWidthPx = it.width },
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    tickerStrip,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = onOpenCoinSwitch,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF087F68),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(vertical = 16.dp)
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("OPEN COINSWITCH ACCOUNT", fontWeight = FontWeight.Bold)
+                                Text("FIU-IND registered platform • Learn more", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        // Fixed affiliate disclosure: keep it stationary and wrap onto multiple lines.
+                        Text(
+                            "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.",
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFF9AAAC2),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            softWrap = true
+                        )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = onOpenCoinSwitch,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF087F68),
-                            contentColor = Color.White
-                        ),
-                        contentPadding = PaddingValues(vertical = 16.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("OPEN COINSWITCH ACCOUNT", fontWeight = FontWeight.Bold)
-                            Text("FIU-IND registered platform • Learn more", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    // Fixed affiliate disclosure: keep it stationary and wrap onto multiple lines.
-                    Text(
-                        "Affiliate disclosure: If you register through this link, AGLAYUG TECH may receive a referral benefit.",
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFF9AAAC2),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        softWrap = true
-                    )
                 }
-
                 item {
                     WhatsAppDisclaimerCard()
                 }
