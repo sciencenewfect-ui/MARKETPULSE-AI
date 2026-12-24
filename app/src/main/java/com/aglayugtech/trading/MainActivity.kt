@@ -2018,14 +2018,17 @@ private fun CompactAccountOverview(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // Full-bleed independent account surface: hide the app's blue
-            // background at the sides and behind the account panel.
+            // Keep the white account surface in its original position.
             .background(background)
             .border(1.dp, Color(0xFFD9574F))
-            .padding(horizontal = 22.dp, vertical = 5.dp),
-        // Keep the original compact card height; only its visual position is shifted down.
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 22.dp, vertical = 5.dp)
     ) {
+        // Move the account text and figures down inside the surface,
+        // without shifting the white background card itself.
+        Column(
+            modifier = Modifier.offset(y = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
         Text(
             "Standard #344467567 MT5",
             color = white,
@@ -2054,6 +2057,7 @@ private fun CompactAccountOverview(
                     maxLines = 1
                 )
             }
+        }
         }
     }
 }
@@ -2313,7 +2317,7 @@ private fun TradingDashboard(
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
                 CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().offset(y = 16.dp).padding(top = 2.dp, bottom = 1.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
                     balanceInr = demoBalanceInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
