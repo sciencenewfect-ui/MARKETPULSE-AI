@@ -1982,10 +1982,9 @@ private fun CompactAccountOverview(
             .clip(RoundedCornerShape(9.dp))
             .background(background)
             .border(1.dp, Color(0xFF26394B), RoundedCornerShape(9.dp))
-            .padding(horizontal = 9.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
-        Text("ACCOUNT OVERVIEW", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1994,8 +1993,6 @@ private fun CompactAccountOverview(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("BALANCE", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                 Text(inrFormat.format(balanceInr), color = white, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                Text("CLOSED P/L: ${if (fxAvailable) inrFormat.format(realizedPnlInr) else "FX rate pending"}",
-                    color = muted, fontSize = 7.sp, maxLines = 1)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("POSITION P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
@@ -2015,9 +2012,9 @@ private fun CompactAccountOverview(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
                 .background(Color.White)
-                .padding(vertical = 5.dp),
+                .padding(vertical = 3.dp),
             color = Color(0xFF087F68),
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
