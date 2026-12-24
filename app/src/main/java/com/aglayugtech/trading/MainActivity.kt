@@ -2023,10 +2023,9 @@ private fun CompactAccountOverview(
             .border(1.dp, Color(0xFFD9574F))
             .padding(horizontal = 22.dp, vertical = 5.dp)
     ) {
-        // Move the account text and figures down by about the marked box height.
-        // Use top padding so the white card grows enough to contain the content.
+        // Keep the account content close to the top edge; remove the extra blank band.
         Column(
-            modifier = Modifier.padding(top = 30.dp),
+            modifier = Modifier.padding(top = 0.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
         Text(
