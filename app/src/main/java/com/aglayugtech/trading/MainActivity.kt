@@ -1970,7 +1970,6 @@ private fun CompactAccountOverview(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("ACCOUNT OVERVIEW", color = white, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("SIMULATED", color = Color(0xFFFFC16B), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1984,11 +1983,12 @@ private fun CompactAccountOverview(modifier: Modifier = Modifier) {
                     Text(value, color = white, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
-            Metric("BALANCE", "₹10.00L", Modifier.weight(1f))
-            Metric("EQUITY", "₹10.0245L", Modifier.weight(1f))
-            Metric("MARGIN", "₹0.00", Modifier.weight(0.75f))
-            Metric("FREE MARGIN", "₹10.0245L", Modifier.weight(1.15f))
-            Metric("LEVEL", "N/A", Modifier.weight(0.55f))
+            // No broker account is connected yet; never display illustrative values as real funds.
+            Metric("BALANCE", "—", Modifier.weight(1f))
+            Metric("EQUITY", "—", Modifier.weight(1f))
+            Metric("MARGIN", "—", Modifier.weight(0.75f))
+            Metric("FREE MARGIN", "—", Modifier.weight(1.15f))
+            Metric("LEVEL", "—", Modifier.weight(0.55f))
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1996,7 +1996,7 @@ private fun CompactAccountOverview(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("FLOATING P/L", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text("+₹2,450.00", color = profit, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text("—", color = profit, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
 }
@@ -2013,7 +2013,7 @@ private fun FixedAccountContactStrip(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            "DISCLAIMER: Educational analysis only. Signals are not guaranteed; verify independently. Simulated figures only.",
+            "DISCLAIMER: Educational analysis only. Signals are not guaranteed; verify independently.",
             color = Color(0xFF172033),
             fontSize = 8.sp,
             lineHeight = 10.sp,
