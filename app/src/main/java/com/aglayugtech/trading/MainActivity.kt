@@ -4279,10 +4279,10 @@ private fun CompactTrendPressurePanel(
     candles: List<Candle>,
     selectedPivot: ManualPivotSelection?
 ) {
-    val accent = Color(0xFF55D6BE)
-    val red = Color(0xFFFF7185)
-    val muted = Color(0xFF9FB0C8)
-    val panel = Color(0xFF111827)
+    val accent = Color.White
+    val red = Color.White
+    val muted = Color.White
+    val panel = Color(0xFF000000)
 
     val trendCandles = remember(selectedPivot, candles) {
         val start = selectedPivot?.let { selection ->
@@ -4323,14 +4323,14 @@ private fun CompactTrendPressurePanel(
     fun PressureLine(label: String, value: Double, color: Color) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, color = muted, style = MaterialTheme.typography.labelSmall)
+                Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
                 Text(pct(value), color = Color.White, style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold)
             }
             Box(
                 Modifier.fillMaxWidth().height(4.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF263548))
+                    .background(Color(0xFF303030))
             ) {
                 Box(
                     Modifier.fillMaxWidth() .fillMaxHeight()
@@ -4343,14 +4343,14 @@ private fun CompactTrendPressurePanel(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726))
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF000000))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("TREND SNAPSHOT • $timeframe", color = accent,
+                Text("TREND SNAPSHOT • $timeframe", color = Color.White,
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text(
                     if (selectedPivot == null) "SELECT LEVEL" else if (selectedPivot.isHigh) "DOWN TREND" else "UP TREND",
@@ -4371,9 +4371,9 @@ private fun CompactTrendPressurePanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("TOTAL CLOSED CANDLES", color = muted,
+                        Text("TOTAL CLOSED CANDLES", color = Color.White,
                             style = MaterialTheme.typography.labelSmall)
-                        Text("From selected pivot", color = muted,
+                        Text("From selected pivot", color = Color.White,
                             style = MaterialTheme.typography.labelSmall)
                     }
                     Text(trendCandles.size.toString(), color = Color.White,
@@ -4385,34 +4385,34 @@ private fun CompactTrendPressurePanel(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Card(
                     modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF000000))
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(9.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("GREEN CANDLES", color = accent,
+                        Text("GREEN CANDLES", color = Color.White,
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text(greenCandles.size.toString(), color = accent,
+                        Text(greenCandles.size.toString(), color = Color.White,
                             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        HorizontalDivider(color = accent.copy(alpha = 0.35f))
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.35f))
                         PressureLine("BUYING", greenPressure.first, accent)
                         PressureLine("SELLING", greenPressure.second, red)
                     }
                 }
                 Card(
                     modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF3A202B))
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF000000))
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(9.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("RED CANDLES", color = red,
+                        Text("RED CANDLES", color = Color.White,
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text(redCandles.size.toString(), color = red,
+                        Text(redCandles.size.toString(), color = Color.White,
                             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        HorizontalDivider(color = red.copy(alpha = 0.35f))
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.35f))
                         PressureLine("BUYING", redPressure.first, accent)
                         PressureLine("SELLING", redPressure.second, red)
                     }
