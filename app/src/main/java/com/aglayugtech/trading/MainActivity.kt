@@ -2003,9 +2003,9 @@ private fun CompactAccountOverview(
     realizedPnlInr: Double,
     fxAvailable: Boolean
 ) {
-    val background = Color(0xFF101B28)
-    val muted = Color(0xFF8FA3B8)
-    val white = Color(0xFFEAF1F8)
+    val background = Color(0xFFFFFFFF)
+    val muted = Color(0xFF667085)
+    val white = Color(0xFF17212F)
     val pnlColor = if (floatingPnlInr >= 0.0) Color(0xFF35D39A) else Color(0xFFFF7185)
     val inrFormat = remember { java.text.NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
     Column(
