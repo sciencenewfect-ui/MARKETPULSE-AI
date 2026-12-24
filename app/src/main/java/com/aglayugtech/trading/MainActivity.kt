@@ -2028,13 +2028,6 @@ private fun CompactAccountOverview(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            "ACCOUNT OVERVIEW",
-            color = white,
-            fontSize = 11.sp,
-            lineHeight = 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
             "Standard #344467567 MT5",
             color = white,
             fontSize = 7.sp,
