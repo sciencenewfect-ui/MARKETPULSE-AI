@@ -2073,7 +2073,7 @@ private fun DemoTradeButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(54.dp),
+        modifier = Modifier.size(40.dp),
         shape = RoundedCornerShape(50),
         contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
@@ -2549,27 +2549,15 @@ private fun TradingDashboard(
                 }
 
                 item {
-                    Text(
-                        "SUPPORT–RESISTANCE STRUCTURE • $tf",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF7AA7FF)
-                    )
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        StructureLineChart(
-                            timeframe = tf,
-                            data = candles,
-                            livePrice = price,
-                            analysis = effectiveReport,
-                            rule3Swings = rule3Swings,
-                            selectedPivot = manualPivotSelections[activePivotKey],
-                            onPivotSelected = { selection ->
-                                if (selection == null) manualPivotSelections.remove(activePivotKey)
-                                else manualPivotSelections[activePivotKey] = selection
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "SUPPORT–RESISTANCE STRUCTURE • $tf",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFF7AA7FF)
                         )
                         Row(
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
                         ) {
                             DemoTradeButton(
                                 color = Color(0xFF16A36A),
@@ -2586,6 +2574,7 @@ private fun TradingDashboard(
                                     }
                                 }
                             )
+                            Spacer(Modifier.width(8.dp))
                             DemoTradeButton(
                                 color = Color(0xFFD94350),
                                 enabled = price != null && (demoOpenTrade == null || demoOpenTrade?.side == DemoTradeSide.SELL),
@@ -2602,6 +2591,18 @@ private fun TradingDashboard(
                                 }
                             )
                         }
+                        StructureLineChart(
+                            timeframe = tf,
+                            data = candles,
+                            livePrice = price,
+                            analysis = effectiveReport,
+                            rule3Swings = rule3Swings,
+                            selectedPivot = manualPivotSelections[activePivotKey],
+                            onPivotSelected = { selection ->
+                                if (selection == null) manualPivotSelections.remove(activePivotKey)
+                                else manualPivotSelections[activePivotKey] = selection
+                            }
+                        )
                     }
                     CompactTrendPressurePanel(
                         timeframe = tf,
