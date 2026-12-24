@@ -1743,6 +1743,7 @@ class PublicMarketFeed {
     @Volatile private var latestCandleOpenTime: Long? = null
     @Volatile private var latestCandleOpenPrice: Double? = null
     @Volatile private var tradeStreamConnectedAt: Long? = null
+    @Volatile private var lastTradePricePublishAt: Long = 0L
 
     fun connect(
         symbol: String,
@@ -1849,6 +1850,11 @@ class PublicMarketFeed {
                         val trade = JSONObject(text)
                         val tradePrice = trade.getString("p").toDouble()
                         val tradeTime = trade.optLong("T", System.currentTimeMillis())
+                        // Publish faster trade ticks to keep the displayed demo P/L responsive.
+                        if (tradeTime - lastTradePricePublishAt >= 250L) {
+                            lastTradePricePublishAt = tradeTime
+                            onPrice(tradePrice)
+                        }
                         val eventCandleTime = tradeTime - (tradeTime % intervalMillis)
                         val candleTime = latestCandleOpenTime
                         val candleOpen = latestCandleOpenPrice
@@ -1914,6 +1920,7 @@ class PublicMarketFeed {
         tickerSocket?.close(1000, "screen closed")
         candleSocket?.close(1000, "screen closed")
         tradeSocket?.close(1000, "screen closed")
+        lastTradePricePublishAt = 0L
         tickerSocket = null
         candleSocket = null
         tradeSocket = null
