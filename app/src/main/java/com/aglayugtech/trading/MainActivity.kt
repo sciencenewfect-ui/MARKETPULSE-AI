@@ -1567,6 +1567,21 @@ object MarketPulseCompleteStructureShiftEngine {
  */
 enum class PositionSide { FLAT, BUY, SELL }
 
+enum class DemoTradeSide { BUY, SELL }
+
+data class DemoTrade(
+    val side: DemoTradeSide,
+    val entryPrice: Double,
+    val entryTime: Long,
+    val exitPrice: Double? = null,
+    val exitTime: Long? = null,
+    val pnlUsdt: Double? = null
+)
+
+private const val DEMO_START_BALANCE_INR = 1_000_000.0
+private const val DEMO_LOT_BTC = 1.0
+
+
 data class PositionEngineState(
     val side: PositionSide = PositionSide.FLAT,
     val entryPrice: Double? = null,
@@ -2002,6 +2017,70 @@ private fun CompactAccountOverview(modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun DemoTradeButton(
+    label: String,
+    color: Color,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(54.dp),
+        shape = RoundedCornerShape(50),
+        contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = color,
+            disabledContainerColor = color.copy(alpha = 0.35f)
+        )
+    ) {
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+private fun DemoTradeSummary(
+    openTrade: DemoTrade?,
+    currentPrice: Double?,
+    floatingPnl: Double,
+    realizedPnl: Double,
+    history: List<DemoTrade>
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101B28))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("DEMO TRADING • 1 LOT = 1 BTC", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("Demo starting fund: ₹10,00,000 • Demo only — no broker order is sent.", color = Color(0xFF9FB1C5), fontSize = 10.sp)
+            Text(
+                if (openTrade == null) "POSITION: FLAT"
+                else "POSITION: ${openTrade.side} • Entry ${String.format(Locale.US, "%.2f", openTrade.entryPrice)} • Current ${currentPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}",
+                color = Color(0xFFEAF1F8), fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "FLOATING P/L: ${if (floatingPnl >= 0) "+" else ""}${String.format(Locale.US, "%.2f", floatingPnl)} USDT",
+                color = if (floatingPnl >= 0) Color(0xFF35D39A) else Color(0xFFFF7185),
+                fontSize = 14.sp, fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                "CLOSED P/L: ${if (realizedPnl >= 0) "+" else ""}${String.format(Locale.US, "%.2f", realizedPnl)} USDT • INR conversion pending live FX rate",
+                color = Color(0xFFB8C7D8), fontSize = 10.sp
+            )
+            Divider(color = Color(0xFF26394B))
+            Text("TRADE HISTORY", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (history.isEmpty()) Text("No closed demo trades yet.", color = Color(0xFF8FA3B8), fontSize = 10.sp)
+            history.take(8).forEach { trade ->
+                Text(
+                    "${trade.side}  Entry ${String.format(Locale.US, "%.2f", trade.entryPrice)} → Exit ${String.format(Locale.US, "%.2f", trade.exitPrice ?: 0.0)}  •  ${if ((trade.pnlUsdt ?: 0.0) >= 0) "+" else ""}${String.format(Locale.US, "%.2f", trade.pnlUsdt ?: 0.0)} USDT",
+                    color = Color(0xFFDCE6F1), fontSize = 10.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun FixedAccountContactStrip(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
@@ -2050,6 +2129,12 @@ private fun TradingDashboard(
     val rule3ConfirmedStore = remember { Rule3ConfirmedSwingStore() }
     // Independent stateful position lifecycle for every symbol/timeframe.
     val positionStates = remember { mutableStateMapOf<String, PositionEngineState>() }
+    // Manual Demo Trade is one global position across all symbols/timeframes.
+    // It is deliberately separate from the automatic analysis position engine.
+    var demoOpenTrade by remember { mutableStateOf<DemoTrade?>(null) }
+    val demoTradeHistory = remember { mutableStateListOf<DemoTrade>() }
+    var demoRealizedUsdt by remember { mutableDoubleStateOf(0.0) }
+
     // A separate confirmed Support/Resistance selection is retained per timeframe.
     val manualPivotSelections = remember { mutableStateMapOf<String, ManualPivotSelection>() }
     val activePivotKey = "$symbol|$tf"
@@ -2595,17 +2680,69 @@ private fun TradingDashboard(
                         style = MaterialTheme.typography.titleMedium,
                         color = Color(0xFF7AA7FF)
                     )
-                    StructureLineChart(
-                        timeframe = tf,
-                        data = candles,
-                        livePrice = price,
-                        analysis = effectiveReport,
-                        rule3Swings = rule3Swings,
-                        selectedPivot = manualPivotSelections[activePivotKey],
-                        onPivotSelected = { selection ->
-                            if (selection == null) manualPivotSelections.remove(activePivotKey)
-                            else manualPivotSelections[activePivotKey] = selection
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        StructureLineChart(
+                            timeframe = tf,
+                            data = candles,
+                            livePrice = price,
+                            analysis = effectiveReport,
+                            rule3Swings = rule3Swings,
+                            selectedPivot = manualPivotSelections[activePivotKey],
+                            onPivotSelected = { selection ->
+                                if (selection == null) manualPivotSelections.remove(activePivotKey)
+                                else manualPivotSelections[activePivotKey] = selection
+                            }
+                        )
+                        Row(
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DemoTradeButton(
+                                label = "BUY",
+                                color = Color(0xFF16A36A),
+                                enabled = price != null && (demoOpenTrade == null || demoOpenTrade?.side == DemoTradeSide.BUY),
+                                onClick = {
+                                    val current = price ?: return@DemoTradeButton
+                                    val open = demoOpenTrade
+                                    if (open == null) demoOpenTrade = DemoTrade(DemoTradeSide.BUY, current, System.currentTimeMillis())
+                                    else if (open.side == DemoTradeSide.BUY) {
+                                        val pnl = (current - open.entryPrice) * DEMO_LOT_BTC
+                                        demoTradeHistory.add(0, open.copy(exitPrice = current, exitTime = System.currentTimeMillis(), pnlUsdt = pnl))
+                                        demoRealizedUsdt += pnl
+                                        demoOpenTrade = null
+                                    }
+                                }
+                            )
+                            DemoTradeButton(
+                                label = "SELL",
+                                color = Color(0xFFD94350),
+                                enabled = price != null && (demoOpenTrade == null || demoOpenTrade?.side == DemoTradeSide.SELL),
+                                onClick = {
+                                    val current = price ?: return@DemoTradeButton
+                                    val open = demoOpenTrade
+                                    if (open == null) demoOpenTrade = DemoTrade(DemoTradeSide.SELL, current, System.currentTimeMillis())
+                                    else if (open.side == DemoTradeSide.SELL) {
+                                        val pnl = (open.entryPrice - current) * DEMO_LOT_BTC
+                                        demoTradeHistory.add(0, open.copy(exitPrice = current, exitTime = System.currentTimeMillis(), pnlUsdt = pnl))
+                                        demoRealizedUsdt += pnl
+                                        demoOpenTrade = null
+                                    }
+                                }
+                            )
                         }
+                    }
+                    val floatingDemoPnl = demoOpenTrade?.let { open ->
+                        val current = price
+                        if (current == null) 0.0 else if (open.side == DemoTradeSide.BUY)
+                            (current - open.entryPrice) * DEMO_LOT_BTC
+                        else (open.entryPrice - current) * DEMO_LOT_BTC
+                    } ?: 0.0
+                    DemoTradeSummary(
+                        openTrade = demoOpenTrade,
+                        currentPrice = price,
+                        floatingPnl = floatingDemoPnl,
+                        realizedPnl = demoRealizedUsdt,
+                        history = demoTradeHistory
                     )
                     CompactTrendPressurePanel(
                         timeframe = tf,
