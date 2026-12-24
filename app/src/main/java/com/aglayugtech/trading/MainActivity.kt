@@ -2011,20 +2011,6 @@ private fun CompactAccountOverview(
                 )
             }
         }
-        Divider(color = Color(0xFF26394B), thickness = 0.5.dp)
-        Text(
-            "WHATSAPP  +91 8306939090",
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color.White)
-                .padding(vertical = 5.dp),
-            color = Color(0xFF087F68),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
     }
 }
 
@@ -3660,30 +3646,6 @@ private fun MarketPulseContactBadge() {
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelMedium
             )
-            // Keep the complete WhatsApp contact visible at once on narrow phones.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    "+91 8306939090",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1
-                )
-                Text(
-                    "WHATSAPP FOR APP LINK & SUPPORT",
-                    color = Color(0xFFB8D7F4),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
             Text(
                 "TRADE CRYPTO WITH COINSWITCH",
                 color = Color(0xFF7CFFB2),
