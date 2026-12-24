@@ -2021,7 +2021,7 @@ private fun CompactAccountOverview(
             // Full-bleed independent account surface: hide the app's blue
             // background at the sides and behind the account panel.
             .background(background)
-            .border(1.dp, Color(0xFF222222))
+            .border(1.dp, Color(0xFFD9574F))
             .padding(horizontal = 22.dp, vertical = 4.dp),
         // Slightly more breathing room while keeping the account panel compact.
         verticalArrangement = Arrangement.spacedBy(4.dp)
