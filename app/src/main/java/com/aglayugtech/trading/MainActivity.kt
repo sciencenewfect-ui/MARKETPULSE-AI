@@ -2004,9 +2004,9 @@ private fun CompactAccountOverview(
     fxAvailable: Boolean
 ) {
     val background = Color(0xFFFFFFFF)
-    val muted = Color(0xFF667085)
-    val white = Color.Black
-    val pnlColor = if (floatingPnlInr >= 0.0) Color(0xFF35D39A) else Color(0xFFFF7185)
+    val muted = Color(0xFF737B80)
+    val white = Color(0xFF171C20)
+    val pnlColor = if (floatingPnlInr >= 0.0) Color(0xFF159B62) else Color(0xFFD84A55)
     val inrFormat = remember { java.text.NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
     Column(
         modifier = modifier
@@ -2020,14 +2020,14 @@ private fun CompactAccountOverview(
         Text(
             "ACCOUNT OVERVIEW",
             color = white,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
         )
         Text(
             "Standard #344467567 MT5",
             color = white,
             fontSize = 16.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1
         )
         Row(
@@ -2037,15 +2037,15 @@ private fun CompactAccountOverview(
         ) {
             Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("BALANCE", color = muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                Text(inrFormat.format(balanceInr), color = Color.Black, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false)
+                Text(inrFormat.format(balanceInr), color = Color(0xFF171C20), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
             }
             Column(Modifier.weight(1f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("POSITION P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
                     color = if (fxAvailable) pnlColor else muted,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
             }
