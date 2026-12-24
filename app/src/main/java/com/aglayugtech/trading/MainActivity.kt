@@ -2037,7 +2037,7 @@ private fun CompactAccountOverview(
         ) {
             Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("BALANCE", color = muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                Text(inrFormat.format(balanceInr), color = white, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text(inrFormat.format(balanceInr), color = white, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false)
             }
             Column(Modifier.weight(1f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("POSITION P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
