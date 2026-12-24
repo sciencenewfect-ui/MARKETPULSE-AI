@@ -4291,8 +4291,8 @@ private fun CompactTrendPressurePanel(
         } ?: candles.size
         candles.drop(start).filter { it.isClosed }
     }
-    val greenCount = trendCandles.count { it.close > it.open }
-    val redCount = trendCandles.count { it.close < it.open }
+    val greenCandles = trendCandles.filter { it.close > it.open }
+    val redCandles = trendCandles.filter { it.close < it.open }
 
     fun pressureFor(group: List<Candle>): Pair<Double, Double> {
         var buy = 0.0
@@ -4314,62 +4314,125 @@ private fun CompactTrendPressurePanel(
         return if (count == 0) 0.0 to 0.0 else buy / count to sell / count
     }
 
-    val greenPressure = pressureFor(trendCandles.filter { it.close > it.open })
-    val redPressure = pressureFor(trendCandles.filter { it.close < it.open })
+    val greenPressure = pressureFor(greenCandles)
+    val redPressure = pressureFor(redCandles)
     val overallPressure = pressureFor(trendCandles.filter { it.close != it.open })
     fun pct(value: Double) = String.format(Locale.US, "%.1f%%", value)
+
+    @Composable
+    fun PressureLine(label: String, value: Double, color: Color) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, color = muted, style = MaterialTheme.typography.labelSmall)
+                Text(pct(value), color = Color.White, style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold)
+            }
+            Box(
+                Modifier.fillMaxWidth().height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF263548))
+            ) {
+                Box(
+                    Modifier.fillMaxWidth() .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(color.copy(alpha = (value / 100.0).coerceIn(0.03, 1.0).toFloat()))
+                )
+            }
+        }
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726))
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("TREND SNAPSHOT • $timeframe", color = accent, style = MaterialTheme.typography.labelMedium)
-                Text(if (selectedPivot == null) "SELECT LEVEL" else if (selectedPivot.isHigh) "DOWN" else "UP",
+                Text("TREND SNAPSHOT • $timeframe", color = accent,
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    if (selectedPivot == null) "SELECT LEVEL" else if (selectedPivot.isHigh) "DOWN TREND" else "UP TREND",
                     color = if (selectedPivot?.isHigh == true) red else accent,
-                    style = MaterialTheme.typography.labelSmall)
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf(Triple("TOTAL", trendCandles.size.toString(), Color.White),
-                    Triple("GREEN", greenCount.toString(), accent),
-                    Triple("RED", redCount.toString(), red)).forEach { item ->
-                    Card(
-                        modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = panel)
+
+            // Total candle count stays in its own distinct summary card.
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = panel)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("TOTAL CLOSED CANDLES", color = muted,
+                            style = MaterialTheme.typography.labelSmall)
+                        Text("From selected pivot", color = muted,
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text(trendCandles.size.toString(), color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Green and red candle counts sit directly above their own buy/sell pressure.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Column(Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
-                            Text(item.first, color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(item.second, color = item.third, style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold)
-                        }
+                        Text("GREEN CANDLES", color = accent,
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(greenCandles.size.toString(), color = accent,
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        HorizontalDivider(color = accent.copy(alpha = 0.35f))
+                        PressureLine("BUYING", greenPressure.first, accent)
+                        PressureLine("SELLING", greenPressure.second, red)
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1f),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF3A202B))
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("RED CANDLES", color = red,
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(redCandles.size.toString(), color = red,
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        HorizontalDivider(color = red.copy(alpha = 0.35f))
+                        PressureLine("BUYING", redPressure.first, accent)
+                        PressureLine("SELLING", redPressure.second, red)
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = panel)) {
-                    Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("GREEN BUY / SELL", color = accent, style = MaterialTheme.typography.labelSmall)
-                        Text("${pct(greenPressure.first)} / ${pct(greenPressure.second)}",
-                            color = Color.White, style = MaterialTheme.typography.bodyMedium)
-                    }
+
+            // Combined pressure has its own separate full-width card.
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = panel)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(9.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("OVERALL PRESSURE • GREEN + RED", color = Color.White,
+                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    PressureLine("TOTAL BUYING", overallPressure.first, accent)
+                    PressureLine("TOTAL SELLING", overallPressure.second, red)
                 }
-                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = panel)) {
-                    Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("RED BUY / SELL", color = red, style = MaterialTheme.typography.labelSmall)
-                        Text("${pct(redPressure.first)} / ${pct(redPressure.second)}",
-                            color = Color.White, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("TOTAL BUY  ${pct(overallPressure.first)}", color = accent,
-                    style = MaterialTheme.typography.labelSmall)
-                Text("TOTAL SELL  ${pct(overallPressure.second)}", color = red,
-                    style = MaterialTheme.typography.labelSmall)
             }
         }
     }
