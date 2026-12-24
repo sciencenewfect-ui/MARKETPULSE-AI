@@ -1986,7 +1986,7 @@ private fun CompactAccountOverview(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("ACCOUNT OVERVIEW • DEMO", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("ACCOUNT OVERVIEW", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             @Composable
@@ -2057,8 +2057,7 @@ private fun DemoTradeSummary(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF101B28))
     ) {
         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("DEMO TRADING", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text("Demo starting fund: ₹10,00,000 • Demo only — no broker order is sent.", color = Color(0xFF9FB1C5), fontSize = 10.sp)
+            Text("TRADING", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Text(
                 if (openTrade == null) "POSITION: FLAT"
                 else "POSITION: ${openTrade.side} • Entry ${String.format(Locale.US, "%.2f", openTrade.entryPrice)} • Current ${currentPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}",
