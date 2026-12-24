@@ -2014,14 +2014,21 @@ private fun CompactAccountOverview(
             // Full-bleed independent account surface: hide the app's blue
             // background at the sides and behind the account panel.
             .background(background)
-            .padding(horizontal = 22.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 22.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
             "ACCOUNT OVERVIEW",
             color = white,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold
+        )
+        Text(
+            "Standard #344467567 MT5",
+            color = white,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
