@@ -2325,7 +2325,7 @@ private fun TradingDashboard(
                 val fx = usdtInrRate
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
-                val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr
+                val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
                 CompactAccountOverview(
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
                     balanceInr = demoBalanceInr,
