@@ -2514,6 +2514,13 @@ private fun TradingDashboard(
                             else manualPivotSelections[activePivotKey] = selection
                         }
                     )
+                    TrendPressurePanel(
+                        report = effectiveReport,
+                        timeframe = tf,
+                        candles = candles,
+                        positionState = positionStates[positionKey] ?: PositionEngineState(),
+                        selectedPivot = manualPivotSelections[activePivotKey]
+                    )
                     MarketPulseContactBadge()
                 }
 
@@ -2530,16 +2537,6 @@ private fun TradingDashboard(
                         timeframe = tf
                     )
                     MarketPulseContactBadge()
-                }
-
-                item {
-                    TrendPressurePanel(
-                        report = effectiveReport,
-                        timeframe = tf,
-                        candles = candles,
-                        positionState = positionStates[positionKey] ?: PositionEngineState(),
-                        selectedPivot = manualPivotSelections[activePivotKey]
-                    )
                 }
 
                 item {
