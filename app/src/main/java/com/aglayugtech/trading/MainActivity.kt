@@ -2034,7 +2034,7 @@ private fun CompactAccountOverview(
         Text(
             "Standard #344467567 MT5",
             color = white,
-            fontSize = 18.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
