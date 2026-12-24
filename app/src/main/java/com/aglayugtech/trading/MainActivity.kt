@@ -2020,7 +2020,6 @@ private fun CompactAccountOverview(
 
 @Composable
 private fun DemoTradeButton(
-    label: String,
     color: Color,
     enabled: Boolean,
     onClick: () -> Unit
@@ -2036,7 +2035,7 @@ private fun DemoTradeButton(
             disabledContainerColor = color.copy(alpha = 0.35f)
         )
     ) {
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.size(1.dp))
     }
 }
 
@@ -2705,7 +2704,6 @@ private fun TradingDashboard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             DemoTradeButton(
-                                label = "BUY",
                                 color = Color(0xFF16A36A),
                                 enabled = price != null && (demoOpenTrade == null || demoOpenTrade?.side == DemoTradeSide.BUY),
                                 onClick = {
@@ -2721,7 +2719,6 @@ private fun TradingDashboard(
                                 }
                             )
                             DemoTradeButton(
-                                label = "SELL",
                                 color = Color(0xFFD94350),
                                 enabled = price != null && (demoOpenTrade == null || demoOpenTrade?.side == DemoTradeSide.SELL),
                                 onClick = {
