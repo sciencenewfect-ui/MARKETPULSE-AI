@@ -2022,15 +2022,15 @@ private fun CompactAccountOverview(
             // background at the sides and behind the account panel.
             .background(background)
             .border(1.dp, Color(0xFFD9574F))
-            .padding(horizontal = 22.dp, vertical = 4.dp),
+            .padding(horizontal = 22.dp, vertical = 5.dp),
         // Slightly more breathing room while keeping the account panel compact.
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(
             "Standard #344467567 MT5",
             color = white,
-            fontSize = 8.sp,
-            lineHeight = 9.sp,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
@@ -2039,17 +2039,17 @@ private fun CompactAccountOverview(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1.3f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("BALANCE", color = muted, fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold)
-                Text(inrFormat.format(balanceInr), color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+            Column(Modifier.weight(1.3f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("BALANCE", color = muted, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(inrFormat.format(balanceInr), color = white, fontSize = 18.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
             }
-            Column(Modifier.weight(0.9f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("POSITION P/L", color = muted, fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(0.9f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("POSITION P/L", color = muted, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
                     color = if (fxAvailable) pnlColor else muted,
-                    fontSize = 17.sp,
-                    lineHeight = 19.sp,
+                    fontSize = 19.sp,
+                    lineHeight = 21.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
