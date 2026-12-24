@@ -361,7 +361,6 @@ private data class StructurePlotPoint(
  * ordered live trade observations; Rule 1 / Rule 2 calculations are not modified. */
 private fun confirmedRule3InteractionSwings(
     candles: List<Candle>,
-    paths: List<Rule3PricePath>,
     trend: String
 ): List<Rule3ConfirmedSwing> {
     // Rule 3 confirms only from fully closed candles. Intrabar paths are retained
@@ -1995,9 +1994,10 @@ private fun TradingDashboard(
     }
     // Rule 3 consumes its own live trade-path history; it is never fed back into
     // Rule 1 / Rule 2 pivot confirmation or their internal state.
-    val rule3Paths = rule3PathTracker.snapshots(symbol, tf)
-    val newRule3Swings = remember(candles, rule3Paths, fullReport.trend) {
-        confirmedRule3InteractionSwings(candles, rule3Paths, fullReport.trend)
+    // Rule 3 confirmation uses closed-candle OHLC data only. Avoid copying
+    // retained intrabar trade paths during unrelated price-driven recompositions.
+    val newRule3Swings = remember(candles, fullReport.trend) {
+        confirmedRule3InteractionSwings(candles, fullReport.trend)
     }
     rule3ConfirmedStore.merge(symbol, tf, newRule3Swings)
     val rule3Swings = rule3ConfirmedStore.snapshot(symbol, tf)
