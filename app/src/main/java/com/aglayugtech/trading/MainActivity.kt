@@ -1,9 +1,7 @@
 package com.aglayugtech.trading
 
 import android.app.AlertDialog
-import android.content.Intent
 import java.io.File
-
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.AudioManager
