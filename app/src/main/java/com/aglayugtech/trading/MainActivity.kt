@@ -2472,6 +2472,10 @@ private fun TradingDashboard(
                 }
 
                 item {
+                    WhatsAppDisclaimerCard()
+                }
+
+                item {
                     Text("CRYPTO MARKET", style = MaterialTheme.typography.titleMedium, color = Color(0xFFE8EEF8))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT").forEach { selectedSymbol ->
@@ -3670,6 +3674,49 @@ fun CandlestickChart(
  * A pivot is confirmed by the FIRST fully closed candle to its right:
  * bullish close after a Low, bearish close after a High.
  */
+@Composable
+private fun WhatsAppDisclaimerCard() {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF000000)),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                "WHATSAPP CONTACT",
+                color = Color(0xFF55D6BE),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium
+            )
+            Button(
+                onClick = {
+                    val whatsappUri = Uri.parse("https://wa.me/918306939090")
+                    context.startActivity(Intent(Intent.ACTION_VIEW, whatsappUri))
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF128C4A),
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(vertical = 8.dp)
+            ) {
+                Text("+91 8306939090", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. The displayed balance and profit/loss are demo values only; they are not real funds or broker account balances. Demo trades are simulated and do not promise profits. Crypto and derivatives trading involve substantial risk, including loss of capital. Do your own research and make independent decisions. AGLAYUG TECH is not responsible for trading losses and is not a SEBI-registered investment adviser.",
+                color = Color(0xFFB8B8B8),
+                fontSize = 8.sp,
+                lineHeight = 10.sp
+            )
+        }
+    }
+}
+
 @Composable
 private fun MarketPulseContactBadge() {
     Card(
