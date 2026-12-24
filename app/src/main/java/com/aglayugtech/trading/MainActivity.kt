@@ -1979,20 +1979,26 @@ private fun CompactAccountOverview(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(background)
-            .border(1.dp, Color(0xFF26394B), RoundedCornerShape(9.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(1.dp)
+            .border(1.dp, Color(0xFF26394B), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        Text(
+            "ACCOUNT OVERVIEW",
+            color = white,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("BALANCE", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                Text(inrFormat.format(balanceInr), color = white, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                Text("BALANCE", color = muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Text(inrFormat.format(balanceInr), color = white, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("POSITION P/L", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
@@ -2012,9 +2018,9 @@ private fun CompactAccountOverview(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
                 .background(Color.White)
-                .padding(vertical = 3.dp),
+                .padding(vertical = 5.dp),
             color = Color(0xFF087F68),
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -2284,7 +2290,7 @@ private fun TradingDashboard(
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
                 CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp).padding(top = 8.dp, bottom = 4.dp),
                     balanceInr = demoBalanceInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
