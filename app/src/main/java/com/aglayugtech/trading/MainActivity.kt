@@ -2009,10 +2009,23 @@ private fun CompactAccountOverview(
                 color = pnlColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         Divider(color = Color(0xFF26394B), thickness = 0.5.dp)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("DISCLAIMER: Educational analysis only. Signals are not guaranteed.", color = Color(0xFFDCE6F1), fontSize = 6.5.sp, maxLines = 1)
-            Text("WhatsApp +91 8306939090", color = Color(0xFF55D6BE), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
+        Text(
+            "DISCLAIMER: Educational analysis only. Signals are not guaranteed.",
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFFDCE6F1),
+            fontSize = 6.5.sp,
+            maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Text(
+            "WHATSAPP  +91 8306939090",
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF55D6BE),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
         Text("*Equity shown in INR; USDT P/L conversion awaits a live FX rate. Demo only — no broker connected.",
             color = muted, fontSize = 6.sp, maxLines = 1)
     }
