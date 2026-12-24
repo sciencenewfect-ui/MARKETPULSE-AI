@@ -2046,46 +2046,6 @@ private fun DemoTradeButton(
     }
 }
 
-@Composable
-private fun DemoTradeSummary(
-    openTrade: DemoTrade?,
-    currentPrice: Double?,
-    floatingPnl: Double,
-    realizedPnl: Double,
-    history: List<DemoTrade>
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF101B28))
-    ) {
-        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("TRADING", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text(
-                if (openTrade == null) "POSITION: FLAT"
-                else "POSITION: ${openTrade.side} • Entry ${String.format(Locale.US, "%.2f", openTrade.entryPrice)} • Current ${currentPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}",
-                color = Color(0xFFEAF1F8), fontSize = 11.sp, fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                "FLOATING P/L: ${if (floatingPnl >= 0) "+" else ""}${String.format(Locale.US, "%.2f", floatingPnl)} USDT",
-                color = if (floatingPnl >= 0) Color(0xFF35D39A) else Color(0xFFFF7185),
-                fontSize = 14.sp, fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                "CLOSED P/L: ${if (realizedPnl >= 0) "+" else ""}${String.format(Locale.US, "%.2f", realizedPnl)} USDT • INR conversion pending live FX rate",
-                color = Color(0xFFB8C7D8), fontSize = 10.sp
-            )
-            Divider(color = Color(0xFF26394B))
-            Text("TRADE HISTORY", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            if (history.isEmpty()) Text("No closed demo trades yet.", color = Color(0xFF8FA3B8), fontSize = 10.sp)
-            history.take(8).forEach { trade ->
-                Text(
-                    "${trade.side}  Entry ${String.format(Locale.US, "%.2f", trade.entryPrice)} → Exit ${String.format(Locale.US, "%.2f", trade.exitPrice ?: 0.0)}  •  ${if ((trade.pnlUsdt ?: 0.0) >= 0) "+" else ""}${String.format(Locale.US, "%.2f", trade.pnlUsdt ?: 0.0)} USDT",
-                    color = Color(0xFFDCE6F1), fontSize = 10.sp
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun FixedAccountContactStrip(modifier: Modifier = Modifier) {
@@ -2769,19 +2729,6 @@ private fun TradingDashboard(
                             )
                         }
                     }
-                    val floatingDemoPnl = demoOpenTrade?.let { open ->
-                        val current = price
-                        if (current == null) 0.0 else if (open.side == DemoTradeSide.BUY)
-                            (current - open.entryPrice) * DEMO_LOT_BTC
-                        else (open.entryPrice - current) * DEMO_LOT_BTC
-                    } ?: 0.0
-                    DemoTradeSummary(
-                        openTrade = demoOpenTrade,
-                        currentPrice = price,
-                        floatingPnl = floatingDemoPnl,
-                        realizedPnl = demoRealizedUsdt,
-                        history = demoTradeHistory
-                    )
                     CompactTrendPressurePanel(
                         timeframe = tf,
                         candles = candles,
