@@ -2021,17 +2021,16 @@ private fun CompactAccountOverview(
             // Full-bleed independent account surface: hide the app's blue
             // background at the sides and behind the account panel.
             .background(background)
-            .border(1.dp, Color.Black)
-            .padding(horizontal = 22.dp, vertical = 2.dp),
-        // Keep a small, even gap so labels remain readable without
-        // making the compact account panel taller than necessary.
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .border(1.dp, Color(0xFF222222))
+            .padding(horizontal = 22.dp, vertical = 4.dp),
+        // Slightly more breathing room while keeping the account panel compact.
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             "Standard #344467567 MT5",
             color = white,
-            fontSize = 7.sp,
-            lineHeight = 7.sp,
+            fontSize = 8.sp,
+            lineHeight = 9.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
@@ -2041,17 +2040,17 @@ private fun CompactAccountOverview(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1.3f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("BALANCE", color = muted, fontSize = 7.sp, lineHeight = 7.sp, fontWeight = FontWeight.SemiBold)
-                Text(inrFormat.format(balanceInr), color = muted, fontSize = 14.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+                Text("BALANCE", color = muted, fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold)
+                Text(inrFormat.format(balanceInr), color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
             }
             Column(Modifier.weight(0.9f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("POSITION P/L", color = muted, fontSize = 7.sp, lineHeight = 7.sp, fontWeight = FontWeight.Bold)
+                Text("POSITION P/L", color = muted, fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
                     color = if (fxAvailable) pnlColor else muted,
-                    fontSize = 15.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
             }
