@@ -2027,15 +2027,15 @@ private fun CompactAccountOverview(
         Text(
             "POSITION P/L",
             color = muted,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
+            fontSize = 14.sp,
+            lineHeight = 17.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
             if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
             color = if (fxAvailable) pnlColor else muted,
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
+            fontSize = 17.sp,
+            lineHeight = 21.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
