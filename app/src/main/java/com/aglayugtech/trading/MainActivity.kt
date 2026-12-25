@@ -2329,7 +2329,31 @@ private fun TradingDashboard(
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
-                Spacer(Modifier.height(40.dp))
+                // Fixed disclaimer card above the account panel; it does not scroll or animate.
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .height(62.dp),
+                    shape = RoundedCornerShape(6.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF8A6508)),
+                    border = BorderStroke(1.dp, Color(0xFFFFC857))
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions.",
+                            color = Color.White,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            maxLines = 5,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
                 CompactAccountOverview(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
                     balanceInr = demoBalanceInr,
@@ -2429,67 +2453,6 @@ private fun TradingDashboard(
                                     fontWeight = FontWeight.Black,
                                     letterSpacing = 0.8.sp,
                                     maxLines = 1
-                                )
-                            }
-                        }
-                        // Seamless continuous ticker: repeat the complete message strip with no empty interval.
-                        val tickerMessages = listOf(
-                            "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. It indicates probabilities, not guarantees; analysis, indicators and signals may be inaccurate or delayed. Demo trades are simulated only to demonstrate results, not promised profits. Learn the app, backtest setups and practise in demo mode before considering live trading. Cryptocurrency and derivatives trading involve substantial risk, including loss of capital. Always do your own research and make independent decisions. Trade at your own risk. AGLAYUG TECH is not responsible for trading losses. AGLAYUG TECH is not a SEBI-registered investment adviser.",
-                            "STEP 1 - TREND: Identify the market trend on your selected timeframe.",
-                            "STEP 2 - PRESSURE: Check buying and selling pressure using candle bodies and wicks.",
-                            "STEP 3 - SUPPORT / RESISTANCE: Identify confirmed support and resistance levels.",
-                            "STEP 4 - TRADE SETUP: Combine trend, pressure and confirmed levels before considering an entry, stop-loss and target."
-                        )
-                        val tickerStrip = tickerMessages.joinToString("     •     ") + "     •     "
-                        var tickerTextWidthPx by remember { mutableIntStateOf(0) }
-                        val tickerOffset = remember { androidx.compose.animation.core.Animatable(0f) }
-                        val tickerDensity = LocalDensity.current
-                        LaunchedEffect(tickerTextWidthPx) {
-                            if (tickerTextWidthPx > 0) {
-                                tickerOffset.snapTo(0f)
-                                while (true) {
-                                    tickerOffset.animateTo(
-                                        targetValue = tickerTextWidthPx.toFloat(),
-                                        animationSpec = tween(
-                                            durationMillis = (tickerTextWidthPx * 14).coerceAtLeast(5000),
-                                            easing = LinearEasing
-                                        )
-                                    )
-                                    // The second identical copy is now in the first copy's exact position.
-                                    tickerOffset.snapTo(0f)
-                                }
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(28.dp)
-                                .clipToBounds()
-                                // Uniform gold background: no bright center or shimmer gradient.
-                                .background(Color(0xFFB8860B)),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .wrapContentWidth(unbounded = true)
-                                    .offset(x = -with(tickerDensity) { tickerOffset.value.toDp() })
-                            ) {
-                                Text(
-                                    tickerStrip,
-                                    modifier = Modifier.onSizeChanged { tickerTextWidthPx = it.width },
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Text(
-                                    tickerStrip,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false
                                 )
                             }
                         }
