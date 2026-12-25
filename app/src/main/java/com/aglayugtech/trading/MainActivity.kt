@@ -2346,7 +2346,7 @@ private fun TradingDashboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp, vertical = 2.dp)
-                        .height(76.dp)
+                        .height(50.dp)
                         .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFF073D35))
                         .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(7.dp))
@@ -2388,9 +2388,11 @@ private fun TradingDashboard(
                             Spacer(Modifier.width(7.dp))
                             Text("✅ Easy KYC", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
-                        // Row 2: WhatsApp number remains fixed.
+                        // Row 2: WhatsApp stays fixed; only the disclaimer moves.
                         Row(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
@@ -2414,40 +2416,43 @@ private fun TradingDashboard(
                                     softWrap = false
                                 )
                             }
-                        }
-                        // Row 3: Full detailed disclaimer scrolls continuously.
-                        Box(
-                            modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
+                            Text("|", color = Color.White, fontSize = 11.sp)
+                            Spacer(Modifier.width(6.dp))
+                            Box(
                                 modifier = Modifier
-                                    .wrapContentWidth(unbounded = true)
-                                    .graphicsLayer { translationX = disclaimerOffset },
-                                verticalAlignment = Alignment.CenterVertically
+                                    .weight(1f)
+                                    .clipToBounds(),
+                                contentAlignment = Alignment.CenterStart
                             ) {
-                                Text(
-                                    disclaimerTickerText,
+                                Row(
                                     modifier = Modifier
                                         .wrapContentWidth(unbounded = true)
-                                        .onSizeChanged { disclaimerTickerWidth = it.width },
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    lineHeight = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Spacer(Modifier.width(36.dp))
-                                Text(
-                                    disclaimerTickerText,
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    lineHeight = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                        .graphicsLayer { translationX = disclaimerOffset },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        disclaimerTickerText,
+                                        modifier = Modifier
+                                            .wrapContentWidth(unbounded = true)
+                                            .onSizeChanged { disclaimerTickerWidth = it.width },
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Spacer(Modifier.width(36.dp))
+                                    Text(
+                                        disclaimerTickerText,
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
