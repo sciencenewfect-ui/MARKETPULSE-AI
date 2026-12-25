@@ -2327,14 +2327,17 @@ private fun TradingDashboard(
                 val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
                 var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
                 var disclaimerTextWidth by remember { mutableIntStateOf(0) }
+                val whatsappNumberPanelWidth = 150.dp
+                val whatsappNumberPanelPx = with(LocalDensity.current) { whatsappNumberPanelWidth.toPx() }
+                val disclaimerTravelDistance = (whatsappNumberPanelPx + disclaimerTextWidth).toInt()
                 val disclaimerTransition = rememberInfiniteTransition(label = "whatsappDisclaimerMarquee")
                 val disclaimerOffset by disclaimerTransition.animateFloat(
-                    initialValue = disclaimerViewportWidth.toFloat(),
+                    initialValue = whatsappNumberPanelPx,
                     targetValue = -disclaimerTextWidth.toFloat(),
                     animationSpec = infiniteRepeatable(
                         animation = tween(
-                            durationMillis = (((disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1) /
-                                (LocalDensity.current.density * 60f)) * 1000f).toInt().coerceAtLeast(1000),
+                            durationMillis = (((disclaimerTravelDistance.coerceAtLeast(1) /
+                                (LocalDensity.current.density * 60f)) * 1000f).toInt().coerceAtLeast(1000)),
                             easing = LinearEasing
                         ),
                         repeatMode = RepeatMode.Restart
@@ -2379,7 +2382,7 @@ private fun TradingDashboard(
                     // Fixed opaque number panel stays visible while ticker passes underneath it.
                     Box(
                         modifier = Modifier
-                            .width(136.dp)
+                            .width(150.dp)
                             .fillMaxHeight()
                             .background(Color(0xFF073D35))
                             .padding(start = 2.dp),
@@ -2388,8 +2391,8 @@ private fun TradingDashboard(
                         Text(
                             "+91 8306939090",
                             color = Color.White,
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
+                            fontSize = 15.sp,
+                            lineHeight = 18.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
