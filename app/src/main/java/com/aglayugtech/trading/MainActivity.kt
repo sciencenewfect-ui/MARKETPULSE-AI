@@ -2021,7 +2021,7 @@ private fun CompactAccountOverview(
             // Slightly round all four corners while preserving the existing card size.
             .clip(RoundedCornerShape(6.dp))
             .background(background)
-            .border(1.dp, Color(0xFFD9574F), RoundedCornerShape(6.dp))
+            .border(2.dp, Color(0xFFD9574F), RoundedCornerShape(6.dp))
             .padding(horizontal = 22.dp, vertical = 5.dp)
     ) {
         // Keep the account content close to the top edge; remove the extra blank band.
