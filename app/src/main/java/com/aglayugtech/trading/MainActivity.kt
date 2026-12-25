@@ -2018,7 +2018,7 @@ private fun CompactAccountOverview(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(Color.White)
+            .background(Color(0xFFE6E8EB))
             .border(2.dp, Color(0xFFD9574F), RoundedCornerShape(6.dp))
             .padding(horizontal = 12.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
