@@ -2315,16 +2315,16 @@ private fun TradingDashboard(
                 // Keep the centered P/L card fixed above the disclaimer strip.
                 Spacer(Modifier.height(58.dp))
                 CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().offset(y = 10.dp),
+                    modifier = Modifier.fillMaxWidth().offset(y = 15.dp),
                     balanceInr = demoBalanceInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
                     fxAvailable = fx != null,
                     hasOpenPosition = demoOpenTrade != null
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(3.dp))
                 // Fixed broker benefits and WhatsApp number; only the disclaimer scrolls.
-                val disclaimerTickerText = "Trades are simulated values only, not real funds or broker balances. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Do your own research and manage risk."
+                val disclaimerTickerText = "MARKETPULSE AI is for informational and educational purposes only. Trading involves substantial risk and may result in loss of capital. All displayed balances, positions and P/L are simulated values only and do not represent real funds or broker balances. Signals and analysis indicate probabilities, not guarantees, and may be inaccurate or delayed. Verify market prices independently, use suitable risk management, and make your own trading decisions. No investment or financial advice is provided."
                 var disclaimerTickerWidth by remember { mutableIntStateOf(0) }
                 val tickerGapPx = with(LocalDensity.current) { 36.dp.toPx() }
                 val disclaimerCycleWidth = (disclaimerTickerWidth + tickerGapPx).coerceAtLeast(1f)
@@ -2436,8 +2436,8 @@ private fun TradingDashboard(
                                             .wrapContentWidth(unbounded = true)
                                             .onSizeChanged { disclaimerTickerWidth = it.width },
                                         color = Color.White,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
+                                        fontSize = 12.sp,
+                                        lineHeight = 14.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         softWrap = false
