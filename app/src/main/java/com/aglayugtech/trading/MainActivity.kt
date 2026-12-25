@@ -2009,10 +2009,12 @@ private fun CompactAccountOverview(
     balanceInr: Double,
     floatingPnlInr: Double,
     realizedPnlInr: Double,
-    fxAvailable: Boolean
+    fxAvailable: Boolean,
+    hasOpenPosition: Boolean
 ) {
     val muted = Color(0xFF737B80)
-    val pnlColor = if (floatingPnlInr >= 0.0) Color(0xFF159B62) else Color(0xFFD84A55)
+    val pnlColor = if (!hasOpenPosition) Color.Black
+        else if (floatingPnlInr >= 0.0) Color(0xFF159B62) else Color(0xFFD84A55)
     val inrFormat = remember { java.text.NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
     Column(
         modifier = modifier
@@ -2317,7 +2319,8 @@ private fun TradingDashboard(
                     balanceInr = demoBalanceInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
-                    fxAvailable = fx != null
+                    fxAvailable = fx != null,
+                    hasOpenPosition = demoOpenTrade != null
                 )
                 Spacer(Modifier.height(8.dp))
                 // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
