@@ -2011,55 +2011,34 @@ private fun CompactAccountOverview(
     realizedPnlInr: Double,
     fxAvailable: Boolean
 ) {
-    val background = Color(0xFFFFFFFF)
     val muted = Color(0xFF737B80)
-    val white = Color(0xFF171C20)
     val pnlColor = if (floatingPnlInr >= 0.0) Color(0xFF159B62) else Color(0xFFD84A55)
     val inrFormat = remember { java.text.NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // Slightly round all four corners while preserving the existing card size.
             .clip(RoundedCornerShape(6.dp))
-            .background(background)
+            .background(Color.White)
             .border(2.dp, Color(0xFFD9574F), RoundedCornerShape(6.dp))
-            .padding(horizontal = 22.dp, vertical = 5.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        // Keep the account content close to the top edge; remove the extra blank band.
-        Column(
-            modifier = Modifier.padding(top = 0.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
         Text(
-            "Standard #344467567 MT5",
-            color = white,
+            "POSITION P/L",
+            color = muted,
             fontSize = 12.sp,
-            lineHeight = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            lineHeight = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
+            color = if (fxAvailable) pnlColor else muted,
+            fontSize = 22.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1.3f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("ACCOUNT EQUITY", color = muted, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(inrFormat.format(balanceInr), color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
-            }
-            Column(Modifier.weight(0.9f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("POSITION P/L", color = muted, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
-                    color = if (fxAvailable) pnlColor else muted,
-                    fontSize = 18.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
-        }
-        }
     }
 }
 
@@ -2330,13 +2309,6 @@ private fun TradingDashboard(
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
-                CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
-                    balanceInr = demoBalanceInr,
-                    floatingPnlInr = dashboardFloatingPnlInr,
-                    realizedPnlInr = dashboardRealizedPnlInr,
-                    fxAvailable = fx != null
-                )
                 // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
                 val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
                 var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
@@ -2380,6 +2352,7 @@ private fun TradingDashboard(
                         Text(
                             disclaimerText,
                             modifier = Modifier
+                                .wrapContentWidth(unbounded = true)
                                 .onSizeChanged { disclaimerTextWidth = it.width }
                                 .graphicsLayer { translationX = disclaimerOffset },
                             color = Color.White,
@@ -2720,6 +2693,16 @@ private fun TradingDashboard(
                     Text(
                         "Informational analysis only. No orders, deposits, or guaranteed signals. Always verify market data and test before risking capital.",
                         style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                item {
+                    CompactAccountOverview(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
+                        balanceInr = demoBalanceInr,
+                        floatingPnlInr = dashboardFloatingPnlInr,
+                        realizedPnlInr = dashboardRealizedPnlInr,
+                        fxAvailable = fx != null
                     )
                 }
                 }
