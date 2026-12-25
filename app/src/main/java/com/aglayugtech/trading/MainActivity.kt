@@ -2042,7 +2042,7 @@ private fun CompactAccountOverview(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1.3f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("BALANCE", color = muted, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("ACCOUNT EQUITY", color = muted, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)
                 Text(inrFormat.format(balanceInr), color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
             }
             Column(Modifier.weight(0.9f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -2129,7 +2129,20 @@ private fun TradingDashboard(
     // It is deliberately separate from the automatic analysis position engine.
     var demoOpenTrade by remember { mutableStateOf<DemoTrade?>(null) }
     val demoTradeHistory = remember { mutableStateListOf<DemoTrade>() }
-    var demoRealizedUsdt by remember { mutableDoubleStateOf(0.0) }
+    // Keep cumulative closed-trade P/L across app restarts.
+    val demoAccountPrefs = remember(alertContext) {
+        alertContext.getSharedPreferences("marketpulse_demo_account", android.content.Context.MODE_PRIVATE)
+    }
+    var demoRealizedUsdt by remember {
+        mutableDoubleStateOf(
+            demoAccountPrefs.getString("realized_pnl_usdt", null)?.toDoubleOrNull() ?: 0.0
+        )
+    }
+    LaunchedEffect(demoRealizedUsdt) {
+        demoAccountPrefs.edit()
+            .putString("realized_pnl_usdt", demoRealizedUsdt.toString())
+            .apply()
+    }
     var usdtInrRate by remember { mutableStateOf<Double?>(null) }
 
     // A separate confirmed Support/Resistance selection is retained per timeframe.
