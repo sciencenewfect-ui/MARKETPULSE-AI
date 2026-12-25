@@ -2309,6 +2309,17 @@ private fun TradingDashboard(
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
+
+                // Keep the centered P/L card fixed above the disclaimer strip.
+                Spacer(Modifier.height(14.dp))
+                CompactAccountOverview(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    balanceInr = demoBalanceInr,
+                    floatingPnlInr = dashboardFloatingPnlInr,
+                    realizedPnlInr = dashboardRealizedPnlInr,
+                    fxAvailable = fx != null
+                )
+                Spacer(Modifier.height(8.dp))
                 // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
                 val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
                 var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
@@ -2696,15 +2707,6 @@ private fun TradingDashboard(
                     )
                 }
 
-                item {
-                    CompactAccountOverview(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
-                        balanceInr = demoBalanceInr,
-                        floatingPnlInr = dashboardFloatingPnlInr,
-                        realizedPnlInr = dashboardRealizedPnlInr,
-                        fxAvailable = fx != null
-                    )
-                }
                 }
             }
         }
