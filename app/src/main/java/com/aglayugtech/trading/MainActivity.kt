@@ -2671,7 +2671,9 @@ private fun TradingDashboard(
 
                 item {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.5.dp, Color(0xFF55D6BE), RoundedCornerShape(12.dp)),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF000000)),
                         shape = RoundedCornerShape(12.dp)
                     ) {
