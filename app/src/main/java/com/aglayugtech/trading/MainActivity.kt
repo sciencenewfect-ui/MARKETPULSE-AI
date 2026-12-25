@@ -2348,7 +2348,7 @@ private fun TradingDashboard(
                     animationSpec = infiniteRepeatable(
                         animation = tween(
                             durationMillis = (((disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1) /
-                                (LocalDensity.current.density * 42f)) * 1000f).toInt().coerceAtLeast(1000),
+                                (LocalDensity.current.density * 60f)) * 1000f).toInt().coerceAtLeast(1000),
                             easing = LinearEasing
                         ),
                         repeatMode = RepeatMode.Restart
