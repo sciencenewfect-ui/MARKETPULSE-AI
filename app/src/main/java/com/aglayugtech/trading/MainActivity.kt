@@ -4579,6 +4579,9 @@ private fun CompactTrendPressurePanel(
                     PressureLine("TOTAL BUYING", overallPressure.first, accent)
                     PressureLine("TOTAL SELLING", overallPressure.second, red, isDominant = sellerStrengthConfirmed, marker = if (sellerStrengthConfirmed) "✓" else null)
                 }
+                }
+            }
+        }
                 CompactAccountOverview(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
                     balanceInr = demoBalanceInr,
@@ -4657,8 +4660,5 @@ private fun CompactTrendPressurePanel(
                             softWrap = false
                         )
                     }
-                }
-            }
-        }
     }
 }
