@@ -2310,6 +2310,7 @@ private fun TradingDashboard(
                     else (open.entryPrice - live) * DEMO_LOT_BTC
                 } ?: 0.0
                 val fx = usdtInrRate
+                val alertContext = LocalContext.current
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
@@ -4350,83 +4351,90 @@ private fun StructureLineChart(
                         color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                 }
             }
-                CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
-                    balanceInr = demoBalanceInr,
-                    floatingPnlInr = dashboardFloatingPnlInr,
-                    realizedPnlInr = dashboardRealizedPnlInr,
-                    fxAvailable = fx != null
-                )
-                // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
-                val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
-                var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
-                var disclaimerTextWidth by remember { mutableIntStateOf(0) }
-                val disclaimerTransition = rememberInfiniteTransition(label = "whatsappDisclaimerMarquee")
-                val disclaimerOffset by disclaimerTransition.animateFloat(
-                    initialValue = disclaimerViewportWidth.toFloat(),
-                    targetValue = -disclaimerTextWidth.toFloat(),
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(
-                            durationMillis = (((disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1) /
-                                (LocalDensity.current.density * 60f)) * 1000f).toInt().coerceAtLeast(1000),
-                            easing = LinearEasing
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                    CompactAccountOverview(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
+                        balanceInr = demoBalanceInr,
+                        floatingPnlInr = dashboardFloatingPnlInr,
+                        realizedPnlInr = dashboardRealizedPnlInr,
+                        fxAvailable = fx != null
+                    )
+                    // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
+                    val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
+                    var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
+                    var disclaimerTextWidth by remember { mutableIntStateOf(0) }
+                    val disclaimerTransition = rememberInfiniteTransition(label = "whatsappDisclaimerMarquee")
+                    val disclaimerOffset by disclaimerTransition.animateFloat(
+                        initialValue = disclaimerViewportWidth.toFloat(),
+                        targetValue = -disclaimerTextWidth.toFloat(),
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(
+                                durationMillis = (((disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1) /
+                                    (LocalDensity.current.density * 60f)) * 1000f).toInt().coerceAtLeast(1000),
+                                easing = LinearEasing
+                            ),
+                            repeatMode = RepeatMode.Restart
                         ),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "whatsappDisclaimerOffset"
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF073D35))
-                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
-                        .clickable {
-                            val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                            alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                        }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
+                        label = "whatsappDisclaimerOffset"
+                    )
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .clipToBounds()
-                            .onSizeChanged { disclaimerViewportWidth = it.width },
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            disclaimerText,
-                            modifier = Modifier
-                                .wrapContentWidth(unbounded = true)
-                                .onSizeChanged { disclaimerTextWidth = it.width }
-                                .graphicsLayer { translationX = disclaimerOffset },
-                            color = Color.White,
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    // Fixed opaque number panel stays visible while ticker passes underneath it.
-                    Box(
-                        modifier = Modifier
-                            .width(128.dp)
-                            .fillMaxHeight()
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFF073D35))
-                            .padding(start = 2.dp),
+                            .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
+                            .clickable {
+                                val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                                alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                            }
+                            .padding(horizontal = 6.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(
-                            "+91 8306939090",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds()
+                                .onSizeChanged { disclaimerViewportWidth = it.width },
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                disclaimerText,
+                                modifier = Modifier
+                                    .wrapContentWidth(unbounded = true)
+                                    .onSizeChanged { disclaimerTextWidth = it.width }
+                                    .graphicsLayer { translationX = disclaimerOffset },
+                                color = Color.White,
+                                fontSize = 8.sp,
+                                lineHeight = 10.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        // Fixed opaque number panel stays visible while ticker passes underneath it.
+                        Box(
+                            modifier = Modifier
+                                .width(128.dp)
+                                .fillMaxHeight()
+                                .background(Color(0xFF073D35))
+                                .padding(start = 2.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                "+91 8306939090",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                     }
                 }
         }
