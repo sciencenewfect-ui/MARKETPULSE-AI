@@ -2022,7 +2022,7 @@ private fun CompactAccountOverview(
             .clip(RoundedCornerShape(6.dp))
             .background(Color(0xFFF5F5F5))
             .border(2.dp, Color(0xFFD9574F), RoundedCornerShape(6.dp))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -2322,7 +2322,7 @@ private fun TradingDashboard(
                     fxAvailable = fx != null,
                     hasOpenPosition = demoOpenTrade != null
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(22.dp))
                 // Fixed broker benefits and WhatsApp number; only the disclaimer scrolls.
                 val disclaimerTickerText = "MARKETPULSE AI is an informational and educational analysis tool only; it is not a broker, exchange, investment adviser, or portfolio manager. All balances, positions, account figures, and profit or loss displayed in this app are simulated values only and do not represent real funds, deposits, withdrawals, or actual broker account balances. The app does not place live exchange or broker orders. Cryptocurrency and other financial markets are volatile, and trading can result in partial or total loss of capital. Leverage can increase losses. Market prices, candles, indicators, analysis, and signals may be delayed, incomplete, or inaccurate because of data-source or connectivity issues. Signals show probabilities, not certainty, and past performance does not guarantee future results. Always verify prices and information independently, understand fees and risks, use appropriate position sizing and stop-loss protection, and never risk money you cannot afford to lose. Make your own decisions; this content is not financial, investment, or trading advice. Seek independent professional guidance when needed."
                 var disclaimerTickerWidth by remember { mutableIntStateOf(0) }
