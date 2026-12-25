@@ -2022,7 +2022,7 @@ private fun CompactAccountOverview(
             .clip(RoundedCornerShape(6.dp))
             .background(Color(0xFFF5F5F5))
             .border(2.dp, Color(0xFFD9574F), RoundedCornerShape(6.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(start = 12.dp, top = 15.dp, end = 12.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
