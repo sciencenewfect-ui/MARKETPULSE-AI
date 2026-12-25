@@ -2379,21 +2379,26 @@ private fun TradingDashboard(
                             softWrap = false
                         )
                     }
-                    // Fixed opaque number panel stays visible while ticker passes underneath it.
+                    // Fixed WhatsApp action button stays above the moving disclaimer ticker.
                     Box(
                         modifier = Modifier
                             .width(150.dp)
                             .fillMaxHeight()
-                            .background(Color(0xFF073D35))
-                            .padding(start = 2.dp),
-                        contentAlignment = Alignment.CenterStart
+                            .padding(end = 3.dp, top = 2.dp, bottom = 2.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xFF128C4A))
+                            .clickable {
+                                val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                                alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             "+91 8306939090",
                             color = Color.White,
                             fontSize = 15.sp,
                             lineHeight = 18.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             softWrap = false
                         )
