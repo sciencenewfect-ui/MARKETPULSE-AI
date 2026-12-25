@@ -2018,9 +2018,10 @@ private fun CompactAccountOverview(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // Keep the white account surface in its original position.
+            // Slightly round all four corners while preserving the existing card size.
+            .clip(RoundedCornerShape(6.dp))
             .background(background)
-            .border(1.dp, Color(0xFFD9574F))
+            .border(1.dp, Color(0xFFD9574F), RoundedCornerShape(6.dp))
             .padding(horizontal = 22.dp, vertical = 5.dp)
     ) {
         // Keep the account content close to the top edge; remove the extra blank band.
@@ -2666,6 +2667,45 @@ private fun TradingDashboard(
                     HorizontalDivider()
                     Text("MEMBERSHIP", style = MaterialTheme.typography.titleMedium)
                     Text("Your membership is active.", color = dark.primary)
+                }
+
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF000000)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "NEED HELP WITH MARKETPULSE AI?",
+                                color = Color(0xFF55D6BE),
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                "Want to learn how to use the app? Send us a WhatsApp message. We will guide you and share the application link.",
+                                color = Color(0xFFE8EEF8),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Button(
+                                onClick = {
+                                    val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF128C4A),
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text("+91 8306939090  •  WHATSAPP", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
 
                 item {
