@@ -2334,10 +2334,10 @@ private fun TradingDashboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
-                        .height(62.dp),
+                        .height(62.dp)
+                        .border(1.dp, Color(0xFFFFC857), RoundedCornerShape(6.dp)),
                     shape = RoundedCornerShape(6.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF8A6508)),
-                    border = BorderStroke(1.dp, Color(0xFFFFC857))
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF8A6508))
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 5.dp),
@@ -2348,8 +2348,7 @@ private fun TradingDashboard(
                             color = Color.White,
                             fontSize = 8.sp,
                             lineHeight = 10.sp,
-                            maxLines = 5,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 5
                         )
                     }
                 }
