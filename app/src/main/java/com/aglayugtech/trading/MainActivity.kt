@@ -2323,108 +2323,134 @@ private fun TradingDashboard(
                     hasOpenPosition = demoOpenTrade != null
                 )
                 Spacer(Modifier.height(8.dp))
-                // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
-                val disclaimerText = "BEST BROKER: COINSWITCH • Explore crypto on CoinSwitch using the referral link in MARKETPULSE AI. • DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions. • WHATSAPP SUPPORT: +91 8306939090 • Tap the green WhatsApp button to contact us."
-                var disclaimerTextWidth by remember { mutableIntStateOf(0) }
-                val whatsappNumberPanelWidth = 150.dp
-                val whatsappNumberPanelPx = with(LocalDensity.current) { whatsappNumberPanelWidth.toPx() }
-                val disclaimerGapPx = with(LocalDensity.current) { 36.dp.toPx() }
-                val disclaimerCycleWidth = (disclaimerTextWidth + disclaimerGapPx).coerceAtLeast(1f)
-                val disclaimerTransition = rememberInfiniteTransition(label = "whatsappDisclaimerMarquee")
-                val disclaimerOffset by disclaimerTransition.animateFloat(
+                // Two-line compact information ticker matching the user's reference screenshot.
+                val brokerTickerText = "🔵 BEST BROKER: COINSWITCH   |   ✅ Low Fees   ✅ Easy KYC   |   Explore crypto on CoinSwitch."
+                val disclaimerTickerText = "🟢 WhatsApp: +91 8306939090   |   Trades are simulated values only, not real funds or broker balances.   |   MARKETPULSE AI is educational information, not financial advice. Trading involves risk."
+                var brokerTickerWidth by remember { mutableIntStateOf(0) }
+                var disclaimerTickerWidth by remember { mutableIntStateOf(0) }
+                val tickerGapPx = with(LocalDensity.current) { 42.dp.toPx() }
+                val brokerCycleWidth = (brokerTickerWidth + tickerGapPx).coerceAtLeast(1f)
+                val disclaimerCycleWidth = (disclaimerTickerWidth + tickerGapPx).coerceAtLeast(1f)
+                val brokerTickerTransition = rememberInfiniteTransition(label = "brokerTicker")
+                val disclaimerTickerTransition = rememberInfiniteTransition(label = "disclaimerTicker")
+                val brokerTickerOffset by brokerTickerTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = -brokerCycleWidth,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(
+                            durationMillis = ((brokerCycleWidth /
+                                (LocalDensity.current.density * 34f)) * 1000f).toInt().coerceAtLeast(1000),
+                            easing = LinearEasing
+                        ),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "brokerTickerOffset"
+                )
+                val disclaimerTickerOffset by disclaimerTickerTransition.animateFloat(
                     initialValue = 0f,
                     targetValue = -disclaimerCycleWidth,
                     animationSpec = infiniteRepeatable(
                         animation = tween(
                             durationMillis = ((disclaimerCycleWidth /
-                                (LocalDensity.current.density * 42f)) * 1000f).toInt().coerceAtLeast(1000),
+                                (LocalDensity.current.density * 34f)) * 1000f).toInt().coerceAtLeast(1000),
                             easing = LinearEasing
                         ),
                         repeatMode = RepeatMode.Restart
                     ),
-                    label = "whatsappDisclaimerOffset"
+                    label = "disclaimerTickerOffset"
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp, vertical = 2.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFF073D35))
-                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp)),
+                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(7.dp))
+                        .clickable {
+                            val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                            alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                        }
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clipToBounds(),
-                        contentAlignment = Alignment.CenterStart
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .wrapContentWidth(unbounded = true)
-                                .graphicsLayer { translationX = whatsappNumberPanelPx + disclaimerOffset },
-                            verticalAlignment = Alignment.CenterVertically
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clipToBounds(),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Text(
-                                disclaimerText,
+                            Row(
                                 modifier = Modifier
                                     .wrapContentWidth(unbounded = true)
-                                    .onSizeChanged { disclaimerTextWidth = it.width },
-                                color = Color.White,
-                                fontSize = 8.sp,
-                                lineHeight = 10.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Spacer(Modifier.width(36.dp))
-                            Text(
-                                disclaimerText,
-                                color = Color.White,
-                                fontSize = 8.sp,
-                                lineHeight = 10.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                                    .graphicsLayer { translationX = brokerTickerOffset },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    brokerTickerText,
+                                    modifier = Modifier
+                                        .wrapContentWidth(unbounded = true)
+                                        .onSizeChanged { brokerTickerWidth = it.width },
+                                    color = Color(0xFFFFD54F),
+                                    fontSize = 11.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(Modifier.width(42.dp))
+                                Text(
+                                    brokerTickerText,
+                                    color = Color(0xFFFFD54F),
+                                    fontSize = 11.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
-                    }
-                    // Fixed WhatsApp action button stays above the moving disclaimer ticker.
-                    Box(
-                        modifier = Modifier
-                            .width(150.dp)
-                            .fillMaxHeight()
-                            .padding(end = 2.dp, top = 2.dp, bottom = 2.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF128C4A))
-                            .border(1.5.dp, Color.White, RoundedCornerShape(6.dp))
-                            .clickable {
-                                val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                                alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clipToBounds(),
+                            contentAlignment = Alignment.CenterStart
                         ) {
-                            Text(
-                                "WHATSAPP",
-                                color = Color.White,
-                                fontSize = 8.sp,
-                                lineHeight = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                "+91 8306939090",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .wrapContentWidth(unbounded = true)
+                                    .graphicsLayer { translationX = disclaimerTickerOffset },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    disclaimerTickerText,
+                                    modifier = Modifier
+                                        .wrapContentWidth(unbounded = true)
+                                        .onSizeChanged { disclaimerTickerWidth = it.width },
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(Modifier.width(42.dp))
+                                Text(
+                                    disclaimerTickerText,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
