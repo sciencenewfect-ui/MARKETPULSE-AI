@@ -2034,8 +2034,8 @@ private fun CompactAccountOverview(
         Text(
             if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
             color = if (fxAvailable) pnlColor else muted,
-            fontSize = 22.sp,
-            lineHeight = 26.sp,
+            fontSize = 20.sp,
+            lineHeight = 24.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
@@ -2311,7 +2311,7 @@ private fun TradingDashboard(
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
 
                 // Keep the centered P/L card fixed above the disclaimer strip.
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(42.dp))
                 CompactAccountOverview(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     balanceInr = demoBalanceInr,
@@ -2376,7 +2376,7 @@ private fun TradingDashboard(
                     // Fixed opaque number panel stays visible while ticker passes underneath it.
                     Box(
                         modifier = Modifier
-                            .width(116.dp)
+                            .width(136.dp)
                             .fillMaxHeight()
                             .background(Color(0xFF073D35))
                             .padding(start = 2.dp),
@@ -2385,7 +2385,8 @@ private fun TradingDashboard(
                         Text(
                             "+91 8306939090",
                             color = Color.White,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false
