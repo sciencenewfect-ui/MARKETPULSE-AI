@@ -2330,84 +2330,6 @@ private fun TradingDashboard(
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
-                CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
-                    balanceInr = demoBalanceInr,
-                    floatingPnlInr = dashboardFloatingPnlInr,
-                    realizedPnlInr = dashboardRealizedPnlInr,
-                    fxAvailable = fx != null
-                )
-                // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
-                val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
-                var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
-                var disclaimerTextWidth by remember { mutableIntStateOf(0) }
-                val disclaimerTransition = rememberInfiniteTransition(label = "whatsappDisclaimerMarquee")
-                val disclaimerOffset by disclaimerTransition.animateFloat(
-                    initialValue = disclaimerViewportWidth.toFloat(),
-                    targetValue = -disclaimerTextWidth.toFloat(),
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(
-                            durationMillis = (((disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1) /
-                                (LocalDensity.current.density * 60f)) * 1000f).toInt().coerceAtLeast(1000),
-                            easing = LinearEasing
-                        ),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "whatsappDisclaimerOffset"
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF073D35))
-                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
-                        .clickable {
-                            val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                            alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                        }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clipToBounds()
-                            .onSizeChanged { disclaimerViewportWidth = it.width },
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            disclaimerText,
-                            modifier = Modifier
-                                .onSizeChanged { disclaimerTextWidth = it.width }
-                                .graphicsLayer { translationX = disclaimerOffset },
-                            color = Color.White,
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    // Fixed opaque number panel stays visible while ticker passes underneath it.
-                    Box(
-                        modifier = Modifier
-                            .width(116.dp)
-                            .fillMaxHeight()
-                            .background(Color(0xFF073D35))
-                            .padding(start = 2.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            "+91 8306939090",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
                 LazyColumn(
                     userScrollEnabled = true,
                     modifier = Modifier
@@ -4657,387 +4579,86 @@ private fun CompactTrendPressurePanel(
                     PressureLine("TOTAL BUYING", overallPressure.first, accent)
                     PressureLine("TOTAL SELLING", overallPressure.second, red, isDominant = sellerStrengthConfirmed, marker = if (sellerStrengthConfirmed) "✓" else null)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TrendPressurePanel(
-    report: Step12Analysis,
-    timeframe: String,
-    candles: List<Candle>,
-    positionState: PositionEngineState,
-    selectedPivot: ManualPivotSelection?
-) {
-    val accent = Color(0xFF55D6BE)
-    val muted = Color(0xFF9FB0C8)
-    val panel = Color(0xFF111827)
-
-    // Closed-candle counts remain confirmed historical counts.
-    val activeTrendCandles = remember(selectedPivot, candles) {
-        val start = selectedPivot?.let { selection ->
-            candles.indexOfFirst { it.time == selection.candleTime }.let { if (it >= 0) it else candles.size }
-        } ?: candles.size
-        candles.drop(start).filter { it.isClosed }
-    }
-    val totalTrendCandles = activeTrendCandles.size
-    val greenCandles = activeTrendCandles.count { it.close > it.open }
-    val redCandles = activeTrendCandles.count { it.close < it.open }
-    val dojiCandles = activeTrendCandles.count { it.close == it.open }
-
-    // Pressure display includes the currently forming candle as well as all
-    // closed candles from the active trend origin. Binance kline updates refresh
-    // its OHLC values while the candle is live, so these cards update intrabar.
-    val liveTrendCandles = remember(selectedPivot, candles) {
-        val start = selectedPivot?.let { selection ->
-            candles.indexOfFirst { it.time == selection.candleTime }.let { if (it >= 0) it else candles.size }
-        } ?: candles.size
-        candles.drop(start).distinctBy { it.time }.sortedBy { it.time }
-    }
-    fun pressureFor(group: List<Candle>): Pair<Double, Double> {
-        var buy = 0.0
-        var sell = 0.0
-        var count = 0
-        group.forEach { candle ->
-            val range = (candle.high - candle.low).coerceAtLeast(0.0)
-            if (range <= 0.0 || candle.close == candle.open) return@forEach
-            val body = abs(candle.close - candle.open)
-            val upperWick = (candle.high - max(candle.open, candle.close)).coerceAtLeast(0.0)
-            val lowerWick = (min(candle.open, candle.close) - candle.low).coerceAtLeast(0.0)
-            val green = candle.close > candle.open
-            val buyers = if (green) body + lowerWick else lowerWick
-            val sellers = if (green) upperWick else body + upperWick
-            buy += buyers / range * 100.0
-            sell += sellers / range * 100.0
-            count++
-        }
-        return if (count == 0) 0.0 to 0.0 else (buy / count) to (sell / count)
-    }
-    val liveGreenCandles = liveTrendCandles.filter { it.close > it.open }
-    val liveRedCandles = liveTrendCandles.filter { it.close < it.open }
-    val liveGreenPressure = pressureFor(liveGreenCandles)
-    val liveRedPressure = pressureFor(liveRedCandles)
-    val liveOverallPressure = pressureFor(liveTrendCandles.filter { it.close != it.open })
-    val liveCandleInProgress = liveTrendCandles.lastOrNull()?.takeIf { !it.isClosed }
-
-    val tradeSetup = remember(report, candles) {
-        MarketPulseTradeSetupEngine.evaluate(candles, report)
-    }
-    val positionColor = when (positionState.side) {
-        PositionSide.BUY -> accent
-        PositionSide.SELL -> Color(0xFFFF7185)
-        PositionSide.FLAT -> Color(0xFFFFC16B)
-    }
-    val setupColor = when (tradeSetup.signal) {
-        "BUY SETUP" -> accent
-        "SELL SETUP" -> Color(0xFFFF7185)
-        else -> Color(0xFFFFC16B)
-    }
-    fun price(value: Double?): String =
-        value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
-    fun pct(value: Double): String = String.format(Locale.US, "%.1f%%", value)
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1726))
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("MARKETPULSE AI", color = accent, style = MaterialTheme.typography.titleMedium)
-                Text(timeframe, color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = panel),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("PIVOT-BASED ANALYSIS • $timeframe", color = accent, style = MaterialTheme.typography.labelSmall)
-                    if (selectedPivot == null) {
-                        Text("Select a confirmed Support (Low) or Resistance (High) marker on the chart.", color = muted)
-                    } else {
-                        Text(
-                            "Connected: ${if (selectedPivot.isHigh) "RESISTANCE HIGH" else "SUPPORT LOW"} • Price: ${price(selectedPivot.price)}",
-                            color = Color.White
-                        )
-                        Text(
-                            if (selectedPivot.isHigh) "DOWNTREND • RED CANDLES are counted separately from GREEN"
-                            else "UPTREND • GREEN CANDLES are counted separately from RED",
-                            color = muted
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("PIVOT PRICE", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(price(selectedPivot?.price), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("CLOSED CANDLES FROM PIVOT", color = muted, style = MaterialTheme.typography.labelSmall)
-                            Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            }
-
-            Text("ACTIVE TREND CANDLE COUNT", color = accent, style = MaterialTheme.typography.titleSmall)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("TOTAL", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text(totalTrendCandles.toString(), color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                        Text("Closed candles", color = muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("GREEN", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text(greenCandles.toString(), color = accent, style = MaterialTheme.typography.headlineMedium)
-                        Text("Bullish candles", color = muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                Card(
-                    modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF3A202B))
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("RED", color = muted, style = MaterialTheme.typography.labelSmall)
-                        Text(redCandles.toString(), color = Color(0xFFFF7185), style = MaterialTheme.typography.headlineMedium)
-                        Text("Bearish candles", color = muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-            if (dojiCandles > 0) {
-                Text("Doji / unchanged candles: $dojiCandles", color = muted, style = MaterialTheme.typography.labelSmall)
-            }
-
-            Text("CANDLE-COLOUR PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
-
-            // The selected trend-origin pivot determines which candle-colour group is the focus.
-            // Support (Low) = UPTREND -> GREEN candles; Resistance (High) = DOWNTREND -> RED candles.
-            val focusGreenPressure = selectedPivot != null && !selectedPivot.isHigh
-            val focusRedPressure = selectedPivot != null && selectedPivot.isHigh
-
-            @Composable
-            fun PressurePair(
-                title: String,
-                buying: Double,
-                selling: Double,
-                titleColor: Color,
-                isTrendFocus: Boolean
-            ) {
-                // Highlight only through a tasteful trend-coloured card background.
-                // No star, extra label, thick border or layout change.
-                val focusBackground = when {
-                    !isTrendFocus -> panel
-                    titleColor == accent -> Color(0xFF123D38) // Soft deep teal for uptrend
-                    else -> Color(0xFF3B2633)                 // Soft deep wine for downtrend
-                }
-                val focusTitleColor = when {
-                    !isTrendFocus -> titleColor
-                    titleColor == accent -> Color(0xFF72E3CF)
-                    else -> Color(0xFFFF91A3)
-                }
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = focusBackground),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        titleColor.copy(alpha = if (isTrendFocus) 0.38f else 0.55f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(
-                            title,
-                            color = focusTitleColor,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Buying", color = accent)
-                            Text(pct(buying), color = Color.White)
-                        }
-                        LinearProgressIndicator(
-                            progress = { (buying / 100.0).toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = accent,
-                            trackColor = Color(0xFF263548)
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Selling", color = Color(0xFFFF7185))
-                            Text(pct(selling), color = Color.White)
-                        }
-                        LinearProgressIndicator(
-                            progress = { (selling / 100.0).toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFFFF7185),
-                            trackColor = Color(0xFF263548)
-                        )
-                        Text(
-                            "Group total: ${(buying + selling).roundToInt()}%",
-                            color = muted,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("LIVE CANDLE PRESSURE", color = accent, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    if (liveCandleInProgress != null) "● LIVE" else "● CLOSED",
-                    color = if (liveCandleInProgress != null) accent else muted,
-                    style = MaterialTheme.typography.labelSmall
+                CompactAccountOverview(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
+                    balanceInr = demoBalanceInr,
+                    floatingPnlInr = dashboardFloatingPnlInr,
+                    realizedPnlInr = dashboardRealizedPnlInr,
+                    fxAvailable = fx != null
                 )
-            }
-            PressurePair(
-                "GREEN CANDLES • BUY / SELL",
-                liveGreenPressure.first,
-                liveGreenPressure.second,
-                accent,
-                isTrendFocus = focusGreenPressure
-            )
-            PressurePair(
-                "RED CANDLES • BUY / SELL",
-                liveRedPressure.first,
-                liveRedPressure.second,
-                Color(0xFFFF7185),
-                isTrendFocus = focusRedPressure
-            )
-
-            Text("OVERALL PRESSURE • GREEN + RED", color = accent, style = MaterialTheme.typography.titleSmall)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = panel),
-                border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Total Buying Pressure", color = accent)
-                        Text(pct(liveOverallPressure.first), color = Color.White)
+                // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
+                val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
+                var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
+                var disclaimerTextWidth by remember { mutableIntStateOf(0) }
+                val disclaimerTransition = rememberInfiniteTransition(label = "whatsappDisclaimerMarquee")
+                val disclaimerOffset by disclaimerTransition.animateFloat(
+                    initialValue = disclaimerViewportWidth.toFloat(),
+                    targetValue = -disclaimerTextWidth.toFloat(),
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(
+                            durationMillis = (((disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1) /
+                                (LocalDensity.current.density * 60f)) * 1000f).toInt().coerceAtLeast(1000),
+                            easing = LinearEasing
+                        ),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "whatsappDisclaimerOffset"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF073D35))
+                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
+                        .clickable {
+                            val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                            alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                        }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .onSizeChanged { disclaimerViewportWidth = it.width },
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            disclaimerText,
+                            modifier = Modifier
+                                .wrapContentWidth(unbounded = true)
+                                .onSizeChanged { disclaimerTextWidth = it.width }
+                                .graphicsLayer { translationX = disclaimerOffset },
+                            color = Color.White,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
-                    LinearProgressIndicator(
-                        progress = { (liveOverallPressure.first / 100.0).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = accent,
-                        trackColor = Color(0xFF263548)
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Total Selling Pressure", color = Color(0xFFFF7185))
-                        Text(pct(liveOverallPressure.second), color = Color.White)
+                    // Fixed opaque number panel stays visible while ticker passes underneath it.
+                    Box(
+                        modifier = Modifier
+                            .width(128.dp)
+                            .fillMaxHeight()
+                            .background(Color(0xFF073D35))
+                            .padding(start = 2.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            "+91 8306939090",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
-                    LinearProgressIndicator(
-                        progress = { (liveOverallPressure.second / 100.0).toFloat().coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFFFF7185),
-                        trackColor = Color(0xFF263548)
-                    )
-                    Text(
-                        "BUY + SELL = ${(liveOverallPressure.first + liveOverallPressure.second).roundToInt()}% • " +
-                            (if (liveOverallPressure.first > liveOverallPressure.second) "BUYERS"
-                            else if (liveOverallPressure.second > liveOverallPressure.first) "SELLERS" else "BALANCED"),
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "Live strength: ${classifyPressure(liveOverallPressure.first).displayName()} BUY / " +
-                            "${classifyPressure(liveOverallPressure.second).displayName()} SELL",
-                        color = muted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
             }
-
-            Text("KEY PRICE LEVELS", color = accent, style = MaterialTheme.typography.titleSmall)
-            Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Resistance", color = Color(0xFFFFC16B))
-                        Text(price(report.resistanceLevel), color = Color.White)
-                    }
-                    Divider(color = Color(0xFF34445C))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Support", color = accent)
-                        Text(price(report.supportLevel), color = Color.White)
-                    }
-                }
-            }
-
-            Text("REVERSAL SETUP", color = accent, style = MaterialTheme.typography.titleSmall)
-            Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tradeSetup.signal, color = setupColor, style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Pattern", color = muted)
-                        Text(tradeSetup.pattern, color = Color.White)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Pattern volume", color = muted)
-                        Text(price(tradeSetup.patternVolume), color = Color.White)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Active-trend avg. volume", color = muted)
-                        Text(price(tradeSetup.trendAverageVolume), color = Color.White)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Volume confirmed", color = muted)
-                        Text(if (tradeSetup.volumeConfirmed) "YES" else "NO", color = if (tradeSetup.volumeConfirmed) accent else Color(0xFFFFC16B))
-                    }
-                    Text(tradeSetup.reason, color = muted, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-
-            Text("ACTIVE POSITION", color = accent, style = MaterialTheme.typography.titleSmall)
-            Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(positionState.side.name, color = positionColor, style = MaterialTheme.typography.titleLarge)
-                        Text(positionState.lastAction, color = muted, style = MaterialTheme.typography.labelMedium)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Entry", color = muted)
-                        Text(price(positionState.entryPrice), color = Color.White)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Position SL", color = muted)
-                        Text(price(positionState.stopLoss), color = Color(0xFFFFC16B))
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Exit price", color = muted)
-                        Text(price(positionState.realizedExitPrice), color = Color.White)
-                    }
-                    Text(positionState.lastReason, color = muted, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-
-            Text(
-                "Candle count and pressure reset automatically when a new confirmed trend starts.",
-                color = muted,
-                style = MaterialTheme.typography.labelSmall
-            )
-            Text(
-                "Pressure: 0–59% Weak • 60–79% Medium • 80–100% Strong",
-                color = muted,
-                style = MaterialTheme.typography.labelSmall
-            )
-            Text(
-                "Analytical signals only — no live exchange orders are placed.",
-                color = Color(0xFFFFC16B),
-                style = MaterialTheme.typography.labelSmall
-            )
         }
     }
 }
