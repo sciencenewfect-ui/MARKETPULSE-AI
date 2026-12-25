@@ -2330,20 +2330,25 @@ private fun TradingDashboard(
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
-                // Fixed one-line disclaimer card; only its text scrolls right-to-left.
-                val disclaimerScrollState = rememberScrollState()
-                LaunchedEffect(disclaimerScrollState.maxValue) {
-                    if (disclaimerScrollState.maxValue > 0) {
-                        while (true) {
-                            disclaimerScrollState.scrollTo(0)
-                            disclaimerScrollState.animateScrollTo(
-                                disclaimerScrollState.maxValue,
-                                animationSpec = tween(durationMillis = 18000, easing = LinearEasing)
-                            )
-                            delay(500)
-                        }
-                    }
+                // Fixed-height disclaimer marquee: the complete single line crosses the full viewport.
+                val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
+                var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
+                var disclaimerTextWidth by remember { mutableIntStateOf(0) }
+                val disclaimerDensity = LocalDensity.current
+                val disclaimerTravel = (disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1)
+                val disclaimerDuration = with(disclaimerDensity) {
+                    ((disclaimerTravel / density) / 42f * 1000f).toInt().coerceAtLeast(1000)
                 }
+                val disclaimerTransition = rememberInfiniteTransition(label = "disclaimerMarquee")
+                val disclaimerOffset by disclaimerTransition.animateFloat(
+                    initialValue = disclaimerViewportWidth.toFloat(),
+                    targetValue = -disclaimerTextWidth.toFloat(),
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = disclaimerDuration, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "disclaimerOffset"
+                )
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2357,12 +2362,15 @@ private fun TradingDashboard(
                         modifier = Modifier
                             .fillMaxSize()
                             .clipToBounds()
-                            .horizontalScroll(disclaimerScrollState)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 8.dp)
+                            .onSizeChanged { disclaimerViewportWidth = it.width },
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions.",
+                            disclaimerText,
+                            modifier = Modifier
+                                .onSizeChanged { disclaimerTextWidth = it.width }
+                                .graphicsLayer { translationX = disclaimerOffset },
                             color = Color.White,
                             fontSize = 8.sp,
                             lineHeight = 10.sp,
