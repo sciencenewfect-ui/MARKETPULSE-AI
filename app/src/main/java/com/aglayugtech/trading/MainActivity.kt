@@ -2312,18 +2312,7 @@ private fun TradingDashboard(
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
 
-                // Keep the centered P/L card fixed above the disclaimer strip.
-                Spacer(Modifier.height(58.dp))
-                CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().offset(y = 15.dp),
-                    balanceInr = demoBalanceInr,
-                    floatingPnlInr = dashboardFloatingPnlInr,
-                    realizedPnlInr = dashboardRealizedPnlInr,
-                    fxAvailable = fx != null,
-                    hasOpenPosition = demoOpenTrade != null
-                )
-                Spacer(Modifier.height(17.dp))
-                // Fixed broker benefits and WhatsApp number; only the disclaimer scrolls.
+                // Full disclaimer ticker is placed in its own black card above P/L.
                 val disclaimerTickerText = "IMPORTANT DISCLAIMER: All trades and positions shown in MARKETPULSE AI and in AGLAYUG TECH videos are DEMO TRADES ONLY. They are simulated solely to test and measure the application’s analysis, signals, setup accuracy, and performance; they are not real-money trades, real deposits, or live broker orders. Our purpose is to share personal market-analysis experience and demonstrate educational methods for studying market behaviour and building trading setups. We do not ask, recommend, or encourage anyone to trade with real money based on this app, its signals, or our videos. First practise in demo mode, independently backtest the setup over sufficient historical and live-demo conditions, and understand the app’s limitations. No accuracy level, profit, or result is guaranteed. Prices, candles, indicators, and signals may be delayed, incomplete, or inaccurate due to market conditions, data sources, or connectivity. Crypto and derivatives trading are highly risky and can cause partial or total loss of capital; leverage can increase losses. Before considering real-money trading, consult a qualified independent financial advisor and assess your own finances and risk tolerance. Any decision to trade real money is entirely yours and your responsibility. MARKETPULSE AI and AGLAYUG TECH are not your broker, portfolio manager, or personal investment advisor, and this content is not financial, investment, or trading advice. Always verify information independently and never risk money you cannot afford to lose."
                 var disclaimerTickerWidth by remember { mutableIntStateOf(0) }
                 val tickerGapPx = with(LocalDensity.current) { 36.dp.toPx() }
@@ -2342,6 +2331,64 @@ private fun TradingDashboard(
                     ),
                     label = "disclaimerOffset"
                 )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(32.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp)
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black)
+                            .border(1.dp, Color(0xFF334155), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().clipToBounds(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .wrapContentWidth(unbounded = true)
+                                    .graphicsLayer { translationX = disclaimerOffset },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    disclaimerTickerText,
+                                    modifier = Modifier
+                                        .wrapContentWidth(unbounded = true)
+                                        .onSizeChanged { disclaimerTickerWidth = it.width },
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(Modifier.width(36.dp))
+                                Text(
+                                    disclaimerTickerText,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+                CompactAccountOverview(
+                    modifier = Modifier.fillMaxWidth().offset(y = 15.dp),
+                    balanceInr = demoBalanceInr,
+                    floatingPnlInr = dashboardFloatingPnlInr,
+                    realizedPnlInr = dashboardRealizedPnlInr,
+                    fxAvailable = fx != null,
+                    hasOpenPosition = demoOpenTrade != null
+                )
+                Spacer(Modifier.height(17.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2388,7 +2435,7 @@ private fun TradingDashboard(
                             Spacer(Modifier.width(7.dp))
                             Text("✅ Easy KYC", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
-                        // Row 2: WhatsApp stays fixed; only the disclaimer moves.
+                        // Row 2: WhatsApp remains exactly in its own fixed row.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2415,44 +2462,6 @@ private fun TradingDashboard(
                                     maxLines = 1,
                                     softWrap = false
                                 )
-                            }
-                            Text("|", color = Color.White, fontSize = 11.sp)
-                            Spacer(Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clipToBounds(),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .wrapContentWidth(unbounded = true)
-                                        .graphicsLayer { translationX = disclaimerOffset },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        disclaimerTickerText,
-                                        modifier = Modifier
-                                            .wrapContentWidth(unbounded = true)
-                                            .onSizeChanged { disclaimerTickerWidth = it.width },
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                    Spacer(Modifier.width(36.dp))
-                                    Text(
-                                        disclaimerTickerText,
-                                        color = Color.White,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
                             }
                         }
                     }
