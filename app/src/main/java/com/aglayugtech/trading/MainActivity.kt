@@ -2695,7 +2695,7 @@ private fun TradingDashboard(
                             Button(
                                 onClick = {
                                     val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                                    alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
