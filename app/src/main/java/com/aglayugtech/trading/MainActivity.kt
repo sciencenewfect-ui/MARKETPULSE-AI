@@ -2313,7 +2313,7 @@ private fun TradingDashboard(
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
 
                 // Keep the centered P/L card fixed above the disclaimer strip.
-                Spacer(Modifier.height(50.dp))
+                Spacer(Modifier.height(58.dp))
                 CompactAccountOverview(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     balanceInr = demoBalanceInr,
