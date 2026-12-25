@@ -2337,6 +2337,26 @@ private fun TradingDashboard(
                     realizedPnlInr = dashboardRealizedPnlInr,
                     fxAvailable = fx != null
                 )
+                // Fixed, single-line WhatsApp help strip directly below the account card.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF073D35))
+                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
+                        .clickable {
+                            val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                            alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                        }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("WHATSAPP HELP", color = Color(0xFFB8FFF0), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("+91 8306939090", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
                 LazyColumn(
                     userScrollEnabled = true,
                     modifier = Modifier
@@ -2496,10 +2516,6 @@ private fun TradingDashboard(
                         }
                     }
                 }
-                item {
-                    WhatsAppDisclaimerCard()
-                }
-
                 item {
                     Text("CRYPTO MARKET", style = MaterialTheme.typography.titleMedium, color = Color(0xFFE8EEF8))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
