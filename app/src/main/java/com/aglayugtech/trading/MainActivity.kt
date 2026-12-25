@@ -4350,7 +4350,6 @@ private fun StructureLineChart(
                     Text("SET LEVEL चुनें और किसी CONFIRMED SUPPORT (LOW) या RESISTANCE (HIGH) बिंदु को टैप करें। नीचे Dashboard उसी Pivot से सभी Pressure की गणना करेगा.",
                         color = Color(0xFF9AA9BF), style = MaterialTheme.typography.labelSmall)
                 }
-            }
                 item {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -4437,6 +4436,7 @@ private fun StructureLineChart(
                     }
                     }
                 }
+            }
         }
     }
 }
