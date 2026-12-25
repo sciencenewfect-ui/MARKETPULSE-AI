@@ -2337,12 +2337,12 @@ private fun TradingDashboard(
                     realizedPnlInr = dashboardRealizedPnlInr,
                     fxAvailable = fx != null
                 )
-                // Fixed, single-line WhatsApp help strip directly below the account card.
-                Row(
+                // Compact one-line WhatsApp strip directly below the account card.
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .height(42.dp)
+                        .height(36.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color(0xFF073D35))
                         .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
@@ -2350,12 +2350,17 @@ private fun TradingDashboard(
                             val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
                             alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
                         }
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("WHATSAPP HELP", color = Color(0xFFB8FFF0), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("+91 8306939090", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "WHATSAPP HELP  •  +91 8306939090",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
                 LazyColumn(
                     userScrollEnabled = true,
