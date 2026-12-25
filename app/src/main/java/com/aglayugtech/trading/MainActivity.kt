@@ -2324,7 +2324,7 @@ private fun TradingDashboard(
                 )
                 Spacer(Modifier.height(17.dp))
                 // Fixed broker benefits and WhatsApp number; only the disclaimer scrolls.
-                val disclaimerTickerText = "MARKETPULSE AI is an informational and educational analysis tool only; it is not a broker, exchange, investment adviser, or portfolio manager. All balances, positions, account figures, and profit or loss displayed in this app are simulated values only and do not represent real funds, deposits, withdrawals, or actual broker account balances. The app does not place live exchange or broker orders. Cryptocurrency and other financial markets are volatile, and trading can result in partial or total loss of capital. Leverage can increase losses. Market prices, candles, indicators, analysis, and signals may be delayed, incomplete, or inaccurate because of data-source or connectivity issues. Signals show probabilities, not certainty, and past performance does not guarantee future results. Always verify prices and information independently, understand fees and risks, use appropriate position sizing and stop-loss protection, and never risk money you cannot afford to lose. Make your own decisions; this content is not financial, investment, or trading advice. Seek independent professional guidance when needed."
+                val disclaimerTickerText = "IMPORTANT DISCLAIMER: All trades and positions shown in MARKETPULSE AI and in AGLAYUG TECH videos are DEMO TRADES ONLY. They are simulated solely to test and measure the application’s analysis, signals, setup accuracy, and performance; they are not real-money trades, real deposits, or live broker orders. Our purpose is to share personal market-analysis experience and demonstrate educational methods for studying market behaviour and building trading setups. We do not ask, recommend, or encourage anyone to trade with real money based on this app, its signals, or our videos. First practise in demo mode, independently backtest the setup over sufficient historical and live-demo conditions, and understand the app’s limitations. No accuracy level, profit, or result is guaranteed. Prices, candles, indicators, and signals may be delayed, incomplete, or inaccurate due to market conditions, data sources, or connectivity. Crypto and derivatives trading are highly risky and can cause partial or total loss of capital; leverage can increase losses. Before considering real-money trading, consult a qualified independent financial advisor and assess your own finances and risk tolerance. Any decision to trade real money is entirely yours and your responsibility. MARKETPULSE AI and AGLAYUG TECH are not your broker, portfolio manager, or personal investment advisor, and this content is not financial, investment, or trading advice. Always verify information independently and never risk money you cannot afford to lose."
                 var disclaimerTickerWidth by remember { mutableIntStateOf(0) }
                 val tickerGapPx = with(LocalDensity.current) { 36.dp.toPx() }
                 val disclaimerCycleWidth = (disclaimerTickerWidth + tickerGapPx).coerceAtLeast(1f)
@@ -2346,7 +2346,7 @@ private fun TradingDashboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp, vertical = 2.dp)
-                        .height(50.dp)
+                        .height(76.dp)
                         .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFF073D35))
                         .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(7.dp))
@@ -2388,11 +2388,9 @@ private fun TradingDashboard(
                             Spacer(Modifier.width(7.dp))
                             Text("✅ Easy KYC", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
-                        // Row 2: WhatsApp stays fixed; only the disclaimer moves.
+                        // Row 2: WhatsApp number remains fixed.
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                            modifier = Modifier.fillMaxWidth().weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
@@ -2416,43 +2414,40 @@ private fun TradingDashboard(
                                     softWrap = false
                                 )
                             }
-                            Text("|", color = Color.White, fontSize = 11.sp)
-                            Spacer(Modifier.width(6.dp))
-                            Box(
+                        }
+                        // Row 3: Full detailed disclaimer scrolls continuously.
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clipToBounds(),
-                                contentAlignment = Alignment.CenterStart
+                                    .wrapContentWidth(unbounded = true)
+                                    .graphicsLayer { translationX = disclaimerOffset },
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
+                                Text(
+                                    disclaimerTickerText,
                                     modifier = Modifier
                                         .wrapContentWidth(unbounded = true)
-                                        .graphicsLayer { translationX = disclaimerOffset },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        disclaimerTickerText,
-                                        modifier = Modifier
-                                            .wrapContentWidth(unbounded = true)
-                                            .onSizeChanged { disclaimerTickerWidth = it.width },
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                    Spacer(Modifier.width(36.dp))
-                                    Text(
-                                        disclaimerTickerText,
-                                        color = Color.White,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
+                                        .onSizeChanged { disclaimerTickerWidth = it.width },
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(Modifier.width(36.dp))
+                                Text(
+                                    disclaimerTickerText,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
