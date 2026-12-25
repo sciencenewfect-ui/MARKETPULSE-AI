@@ -2011,54 +2011,37 @@ private fun CompactAccountOverview(
     realizedPnlInr: Double,
     fxAvailable: Boolean
 ) {
-    val background = Color(0xFFFFFFFF)
-    val muted = Color(0xFF737B80)
-    val white = Color(0xFF171C20)
     val pnlColor = if (floatingPnlInr >= 0.0) Color(0xFF159B62) else Color(0xFFD84A55)
     val inrFormat = remember { java.text.NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            // Slightly round all four corners while preserving the existing card size.
             .clip(RoundedCornerShape(6.dp))
-            .background(background)
+            .background(Color.White)
             .border(2.dp, Color(0xFFD9574F), RoundedCornerShape(6.dp))
-            .padding(horizontal = 22.dp, vertical = 5.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center
     ) {
-        // Keep the account content close to the top edge; remove the extra blank band.
         Column(
-            modifier = Modifier.padding(top = 0.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-        Text(
-            "Standard #344467567 MT5",
-            color = white,
-            fontSize = 12.sp,
-            lineHeight = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1.3f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("ACCOUNT EQUITY", color = muted, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(inrFormat.format(balanceInr), color = white, fontSize = 16.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
-            }
-            Column(Modifier.weight(0.9f).padding(end = 10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("POSITION P/L", color = muted, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
-                    color = if (fxAvailable) pnlColor else muted,
-                    fontSize = 18.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
-        }
+            Text(
+                "POSITION P/L",
+                color = Color(0xFF737B80),
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
+                color = if (fxAvailable) pnlColor else Color(0xFF737B80),
+                fontSize = 22.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
