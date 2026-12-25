@@ -2324,7 +2324,7 @@ private fun TradingDashboard(
                 )
                 Spacer(Modifier.height(8.dp))
                 // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
-                val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
+                val disclaimerText = "BEST BROKER: COINSWITCH • Explore crypto on CoinSwitch using the referral link in MARKETPULSE AI. • DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions. • WHATSAPP SUPPORT: +91 8306939090 • Tap the green WhatsApp button to contact us."
                 var disclaimerTextWidth by remember { mutableIntStateOf(0) }
                 val whatsappNumberPanelWidth = 150.dp
                 val whatsappNumberPanelPx = with(LocalDensity.current) { whatsappNumberPanelWidth.toPx() }
