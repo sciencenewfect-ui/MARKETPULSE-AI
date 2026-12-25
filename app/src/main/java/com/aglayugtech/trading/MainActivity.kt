@@ -2330,18 +2330,35 @@ private fun TradingDashboard(
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
-                // Fixed disclaimer card above the account panel; it does not scroll or animate.
+                // Fixed one-line disclaimer card; only its text scrolls right-to-left.
+                val disclaimerScrollState = rememberScrollState()
+                LaunchedEffect(disclaimerScrollState.maxValue) {
+                    if (disclaimerScrollState.maxValue > 0) {
+                        while (true) {
+                            disclaimerScrollState.scrollTo(0)
+                            disclaimerScrollState.animateScrollTo(
+                                disclaimerScrollState.maxValue,
+                                animationSpec = tween(durationMillis = 18000, easing = LinearEasing)
+                            )
+                            delay(500)
+                        }
+                    }
+                }
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
-                        .height(62.dp)
+                        .height(34.dp)
                         .border(1.dp, Color(0xFFFFC857), RoundedCornerShape(6.dp)),
                     shape = RoundedCornerShape(6.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF8A6508))
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 5.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .horizontalScroll(disclaimerScrollState)
+                            .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
@@ -2349,7 +2366,8 @@ private fun TradingDashboard(
                             color = Color.White,
                             fontSize = 8.sp,
                             lineHeight = 10.sp,
-                            maxLines = 5
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
