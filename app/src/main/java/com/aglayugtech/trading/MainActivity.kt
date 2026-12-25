@@ -2347,16 +2347,11 @@ private fun TradingDashboard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
                         .height(36.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color(0xFF073D35))
-                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
-                        .clickable {
-                            val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                            alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                        }
-                        .padding(horizontal = 6.dp),
+                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp)),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Box(
@@ -2384,24 +2379,39 @@ private fun TradingDashboard(
                         modifier = Modifier
                             .width(150.dp)
                             .fillMaxHeight()
-                            .padding(end = 3.dp, top = 2.dp, bottom = 2.dp)
-                            .clip(RoundedCornerShape(5.dp))
+                            .padding(end = 2.dp, top = 2.dp, bottom = 2.dp)
+                            .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFF128C4A))
+                            .border(1.5.dp, Color.White, RoundedCornerShape(6.dp))
                             .clickable {
                                 val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
                                 alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            "+91 8306939090",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                "WHATSAPP",
+                                color = Color.White,
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                "+91 8306939090",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
                 LazyColumn(
