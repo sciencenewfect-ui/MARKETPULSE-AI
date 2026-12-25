@@ -4660,5 +4660,6 @@ private fun CompactTrendPressurePanel(
                             softWrap = false
                         )
                     }
+                }
     }
 }
