@@ -2325,19 +2325,19 @@ private fun TradingDashboard(
                 Spacer(Modifier.height(8.dp))
                 // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
                 val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
-                var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
                 var disclaimerTextWidth by remember { mutableIntStateOf(0) }
                 val whatsappNumberPanelWidth = 150.dp
                 val whatsappNumberPanelPx = with(LocalDensity.current) { whatsappNumberPanelWidth.toPx() }
-                val disclaimerTravelDistance = (whatsappNumberPanelPx + disclaimerTextWidth).toInt()
+                val disclaimerGapPx = with(LocalDensity.current) { 36.dp.toPx() }
+                val disclaimerCycleWidth = (disclaimerTextWidth + disclaimerGapPx).coerceAtLeast(1f)
                 val disclaimerTransition = rememberInfiniteTransition(label = "whatsappDisclaimerMarquee")
                 val disclaimerOffset by disclaimerTransition.animateFloat(
-                    initialValue = whatsappNumberPanelPx,
-                    targetValue = -disclaimerTextWidth.toFloat(),
+                    initialValue = 0f,
+                    targetValue = -disclaimerCycleWidth,
                     animationSpec = infiniteRepeatable(
                         animation = tween(
-                            durationMillis = (((disclaimerTravelDistance.coerceAtLeast(1) /
-                                (LocalDensity.current.density * 60f)) * 1000f).toInt().coerceAtLeast(1000)),
+                            durationMillis = ((disclaimerCycleWidth /
+                                (LocalDensity.current.density * 42f)) * 1000f).toInt().coerceAtLeast(1000),
                             easing = LinearEasing
                         ),
                         repeatMode = RepeatMode.Restart
@@ -2357,22 +2357,36 @@ private fun TradingDashboard(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clipToBounds()
-                            .onSizeChanged { disclaimerViewportWidth = it.width },
+                            .clipToBounds(),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(
-                            disclaimerText,
+                        Row(
                             modifier = Modifier
                                 .wrapContentWidth(unbounded = true)
-                                .onSizeChanged { disclaimerTextWidth = it.width }
-                                .graphicsLayer { translationX = disclaimerOffset },
-                            color = Color.White,
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                                .graphicsLayer { translationX = whatsappNumberPanelPx + disclaimerOffset },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                disclaimerText,
+                                modifier = Modifier
+                                    .wrapContentWidth(unbounded = true)
+                                    .onSizeChanged { disclaimerTextWidth = it.width },
+                                color = Color.White,
+                                fontSize = 8.sp,
+                                lineHeight = 10.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Spacer(Modifier.width(36.dp))
+                            Text(
+                                disclaimerText,
+                                color = Color.White,
+                                fontSize = 8.sp,
+                                lineHeight = 10.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                     // Fixed WhatsApp action button stays above the moving disclaimer ticker.
                     Box(
