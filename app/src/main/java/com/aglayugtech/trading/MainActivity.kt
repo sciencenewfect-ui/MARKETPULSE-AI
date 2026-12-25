@@ -2029,8 +2029,8 @@ private fun CompactAccountOverview(
         Text(
             "POSITION P/L",
             color = muted,
-            fontSize = 14.sp,
-            lineHeight = 17.sp,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
