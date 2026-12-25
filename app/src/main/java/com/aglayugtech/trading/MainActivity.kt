@@ -2315,7 +2315,7 @@ private fun TradingDashboard(
                 // Keep the centered P/L card fixed above the disclaimer strip.
                 Spacer(Modifier.height(58.dp))
                 CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).offset(y = 4.dp),
+                    modifier = Modifier.fillMaxWidth().offset(y = 4.dp),
                     balanceInr = demoBalanceInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
