@@ -2330,39 +2330,50 @@ private fun TradingDashboard(
                 val dashboardFloatingPnlInr = dashboardFloatingPnlUsdt * (fx ?: 0.0)
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
-                // Fixed-height disclaimer marquee: the complete single line crosses the full viewport.
+                CompactAccountOverview(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
+                    balanceInr = demoBalanceInr,
+                    floatingPnlInr = dashboardFloatingPnlInr,
+                    realizedPnlInr = dashboardRealizedPnlInr,
+                    fxAvailable = fx != null
+                )
+                // One fixed WhatsApp strip: stable phone label overlays the moving disclaimer ticker.
                 val disclaimerText = "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. Demo trades and displayed balance/P&L are simulated values only, not real funds or broker balances. Crypto and derivatives involve substantial risk, including loss of capital. Do your own research and make independent decisions."
                 var disclaimerViewportWidth by remember { mutableIntStateOf(0) }
                 var disclaimerTextWidth by remember { mutableIntStateOf(0) }
-                val disclaimerDensity = LocalDensity.current
-                val disclaimerTravel = (disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1)
-                val disclaimerDuration = with(disclaimerDensity) {
-                    ((disclaimerTravel / density) / 42f * 1000f).toInt().coerceAtLeast(1000)
-                }
-                val disclaimerTransition = rememberInfiniteTransition(label = "disclaimerMarquee")
+                val disclaimerTransition = rememberInfiniteTransition(label = "whatsappDisclaimerMarquee")
                 val disclaimerOffset by disclaimerTransition.animateFloat(
                     initialValue = disclaimerViewportWidth.toFloat(),
                     targetValue = -disclaimerTextWidth.toFloat(),
                     animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = disclaimerDuration, easing = LinearEasing),
+                        animation = tween(
+                            durationMillis = (((disclaimerViewportWidth + disclaimerTextWidth).coerceAtLeast(1) /
+                                (LocalDensity.current.density * 42f)) * 1000f).toInt().coerceAtLeast(1000),
+                            easing = LinearEasing
+                        ),
                         repeatMode = RepeatMode.Restart
                     ),
-                    label = "disclaimerOffset"
+                    label = "whatsappDisclaimerOffset"
                 )
-                Card(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .height(34.dp)
-                        .border(1.dp, Color(0xFFFFC857), RoundedCornerShape(6.dp)),
-                    shape = RoundedCornerShape(6.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF8A6508))
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF073D35))
+                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
+                        .clickable {
+                            val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                            alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                        }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .clipToBounds()
-                            .padding(horizontal = 8.dp)
                             .onSizeChanged { disclaimerViewportWidth = it.width },
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -2378,39 +2389,24 @@ private fun TradingDashboard(
                             softWrap = false
                         )
                     }
-                }
-                Spacer(Modifier.height(4.dp))
-                CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 1.dp),
-                    balanceInr = demoBalanceInr,
-                    floatingPnlInr = dashboardFloatingPnlInr,
-                    realizedPnlInr = dashboardRealizedPnlInr,
-                    fxAvailable = fx != null
-                )
-                // Compact one-line WhatsApp strip directly below the account card.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF073D35))
-                        .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(6.dp))
-                        .clickable {
-                            val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                            alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                        }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "WHATSAPP HELP  •  +91 8306939090",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    // Fixed opaque number panel stays visible while ticker passes underneath it.
+                    Box(
+                        modifier = Modifier
+                            .width(116.dp)
+                            .fillMaxHeight()
+                            .background(Color(0xFF073D35))
+                            .padding(start = 2.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            "+91 8306939090",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
                 LazyColumn(
                     userScrollEnabled = true,
