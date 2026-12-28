@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // This UID matches the Admin UID currently used by MARKETPULSE AI.
+    function isAdmin() {
+      return signedIn() && request.auth.uid == "633wZSCp4rYXP9hcPtn3rAZsoiL2";
+    }
+
+    match /users/{userId} {
+      // Customers can read only their own membership profile.
+      // Admin can read the customer directory.
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == userId);
+
+      // A new customer profile can only start inactive.
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          "subscriptionStatus", "plan", "email"
+        ])
+        && request.resource.data.subscriptionStatus == "inactive"
+        && request.resource.data.plan == "none"
+        && request.resource.data.email == request.auth.token.email;
+
+      // Customers may only keep their email synchronized.
+      // Membership status, plan, expiry and lifetime flags are Admin-only.
+      allow update: if isAdmin()
+        || (
+          signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(["email"])
+          && request.resource.data.email == request.auth.token.email
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    match /paymentRequests/{requestId} {
+      // A customer may submit only their own pending payment request.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          "uid", "email", "plan", "amount", "utr", "status", "createdAt"
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == "pending"
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.utr is string
+        && request.resource.data.utr.size() >= 8
+        && request.resource.data.utr.size() <= 30
+        && (
+          (request.resource.data.plan == "quarterly"
+            && request.resource.data.amount == 4500)
+          || (request.resource.data.plan == "yearly"
+            && request.resource.data.amount == 15000)
+          || (request.resource.data.plan == "lifetime"
+            && request.resource.data.amount == 35000)
+        );
+
+      // Payment requests and their approval status are Admin-controlled.
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Deny access to every collection not explicitly listed above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
