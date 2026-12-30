@@ -4039,6 +4039,14 @@ private fun StructureLineChart(
                 color = trendColor,
                 style = MaterialTheme.typography.labelMedium
             )
+            manualLevelPrice?.let { selectedPrice ->
+                Text(
+                    "${if (manualLevelIsHigh == true) "SELECTED RESISTANCE" else "SELECTED SUPPORT"}  •  ${String.format(Locale.US, "%,.2f", selectedPrice)}",
+                    color = if (manualLevelIsHigh == true) resistanceColor else supportColor,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Text("CONNECTED SWING STRUCTURE + SEPARATE HIGH/HIGH & LOW/LOW LINES", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
