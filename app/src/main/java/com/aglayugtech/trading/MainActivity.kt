@@ -2332,7 +2332,7 @@ private fun TradingDashboard(
                     label = "disclaimerOffset"
                 )
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(42.dp))
+                    Spacer(Modifier.height(48.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2360,8 +2360,8 @@ private fun TradingDashboard(
                                         .wrapContentWidth(unbounded = true)
                                         .onSizeChanged { disclaimerTickerWidth = it.width },
                                     color = Color.White,
-                                    fontSize = 9.sp,
-                                    lineHeight = 11.sp,
+                                    fontSize = 8.sp,
+                                    lineHeight = 10.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false
@@ -2370,8 +2370,8 @@ private fun TradingDashboard(
                                 Text(
                                     disclaimerTickerText,
                                     color = Color.White,
-                                    fontSize = 9.sp,
-                                    lineHeight = 11.sp,
+                                    fontSize = 8.sp,
+                                    lineHeight = 10.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false
