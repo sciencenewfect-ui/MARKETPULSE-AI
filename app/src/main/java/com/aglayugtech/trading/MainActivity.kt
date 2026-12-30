@@ -2036,8 +2036,8 @@ private fun CompactAccountOverview(
         Text(
             if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
             color = if (fxAvailable) pnlColor else muted,
-            fontSize = 17.sp,
-            lineHeight = 21.sp,
+            fontSize = 22.sp,
+            lineHeight = 26.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
@@ -2053,7 +2053,7 @@ private fun DemoTradeButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(26.dp),
         shape = RoundedCornerShape(50),
         contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
@@ -2647,7 +2647,7 @@ private fun TradingDashboard(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             DemoTradeButton(
                                 color = Color(0xFF16A36A),
@@ -2664,7 +2664,6 @@ private fun TradingDashboard(
                                     }
                                 }
                             )
-                            Spacer(Modifier.width(8.dp))
                             DemoTradeButton(
                                 color = Color(0xFFD94350),
                                 enabled = price != null && (demoOpenTrade == null || demoOpenTrade?.side == DemoTradeSide.SELL),
