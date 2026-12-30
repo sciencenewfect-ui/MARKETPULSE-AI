@@ -2353,7 +2353,12 @@ private fun TradingDashboard(
                     label = "disclaimerOffset"
                 )
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(48.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .background(Color(0xFF26364A))
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
