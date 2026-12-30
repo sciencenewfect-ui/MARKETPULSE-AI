@@ -2036,8 +2036,8 @@ private fun CompactAccountOverview(
         Text(
             if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
             color = if (fxAvailable) pnlColor else muted,
-            fontSize = 22.sp,
-            lineHeight = 26.sp,
+            fontSize = 20.sp,
+            lineHeight = 24.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
@@ -2332,7 +2332,7 @@ private fun TradingDashboard(
                     label = "disclaimerOffset"
                 )
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(42.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2360,8 +2360,8 @@ private fun TradingDashboard(
                                         .wrapContentWidth(unbounded = true)
                                         .onSizeChanged { disclaimerTickerWidth = it.width },
                                     color = Color.White,
-                                    fontSize = 12.sp,
-                                    lineHeight = 14.sp,
+                                    fontSize = 9.sp,
+                                    lineHeight = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false
@@ -2370,8 +2370,8 @@ private fun TradingDashboard(
                                 Text(
                                     disclaimerTickerText,
                                     color = Color.White,
-                                    fontSize = 12.sp,
-                                    lineHeight = 14.sp,
+                                    fontSize = 9.sp,
+                                    lineHeight = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false
