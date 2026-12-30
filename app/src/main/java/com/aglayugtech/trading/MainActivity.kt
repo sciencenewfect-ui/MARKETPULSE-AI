@@ -2440,11 +2440,11 @@ private fun TradingDashboard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .width(202.dp)
                                     .clip(RoundedCornerShape(5.dp))
                                     .clickable {
                                         val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
@@ -2457,7 +2457,7 @@ private fun TradingDashboard(
                                 Text(
                                     "WhatsApp: +91 8306939090",
                                     color = Color.White,
-                                    fontSize = 11.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false
