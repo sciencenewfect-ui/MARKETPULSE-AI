@@ -2321,14 +2321,14 @@ private fun TradingDashboard(
                 }
                 val whatsappTransition = rememberInfiniteTransition(label = "whatsappTicker")
                 val whatsappOffset by whatsappTransition.animateFloat(
-                    initialValue = 0f,
+                    initialValue = whatsappTravel,
                     targetValue = -whatsappTravel,
                     animationSpec = infiniteRepeatable(
                         animation = tween(
-                            durationMillis = 16000,
+                            durationMillis = 22000,
                             easing = { fraction ->
-                                if (fraction <= 0.625f) 0f
-                                else (fraction - 0.625f) / 0.375f
+                                if (fraction <= 0.4545f) 0f
+                                else (fraction - 0.4545f) / 0.5455f
                             }
                         ),
                         repeatMode = RepeatMode.Restart
@@ -2407,14 +2407,14 @@ private fun TradingDashboard(
                     }
                 }
                 CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().offset(y = 15.dp),
+                    modifier = Modifier.fillMaxWidth().offset(y = 8.dp),
                     balanceInr = demoBalanceInr,
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
                     fxAvailable = fx != null,
                     hasOpenPosition = demoOpenTrade != null
                 )
-                Spacer(Modifier.height(17.dp))
+                Spacer(Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
