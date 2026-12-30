@@ -2312,93 +2312,11 @@ private fun TradingDashboard(
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
 
-                // Full disclaimer ticker is placed in its own black card above P/L.
-                val disclaimerTickerText = "IMPORTANT DISCLAIMER: All trades and positions shown in MARKETPULSE AI and in AGLAYUG TECH videos are DEMO TRADES ONLY. They are simulated solely to test and measure the application’s analysis, signals, setup accuracy, and performance; they are not real-money trades, real deposits, or live broker orders. Our purpose is to share personal market-analysis experience and demonstrate educational methods for studying market behaviour and building trading setups. We do not ask, recommend, or encourage anyone to trade with real money based on this app, its signals, or our videos. First practise in demo mode, independently backtest the setup over sufficient historical and live-demo conditions, and understand the app’s limitations. No accuracy level, profit, or result is guaranteed. Prices, candles, indicators, and signals may be delayed, incomplete, or inaccurate due to market conditions, data sources, or connectivity. Crypto and derivatives trading are highly risky and can cause partial or total loss of capital; leverage can increase losses. Before considering real-money trading, consult a qualified independent financial advisor and assess your own finances and risk tolerance. Any decision to trade real money is entirely yours and your responsibility. MARKETPULSE AI and AGLAYUG TECH are not your broker, portfolio manager, or personal investment advisor, and this content is not financial, investment, or trading advice. Always verify information independently and never risk money you cannot afford to lose."
-                var disclaimerTickerWidth by remember { mutableIntStateOf(0) }
-                val tickerGapPx = with(LocalDensity.current) { 36.dp.toPx() }
-                val disclaimerCycleWidth = (disclaimerTickerWidth + tickerGapPx).coerceAtLeast(1f)
-                val disclaimerTransition = rememberInfiniteTransition(label = "disclaimerTicker")
-                val disclaimerOffset by disclaimerTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = -disclaimerCycleWidth,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(
-                            durationMillis = ((disclaimerCycleWidth /
-                                (LocalDensity.current.density * 32f)) * 1000f).toInt().coerceAtLeast(1000),
-                            easing = LinearEasing
-                        ),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "disclaimerOffset"
-                )
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .background(Color(0xFF26364A))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 2.dp)
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black)
-                            .border(1.dp, Color(0xFF334155), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().clipToBounds(),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .wrapContentWidth(unbounded = true)
-                                    .graphicsLayer { translationX = disclaimerOffset },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    disclaimerTickerText,
-                                    modifier = Modifier
-                                        .wrapContentWidth(unbounded = true)
-                                        .onSizeChanged { disclaimerTickerWidth = it.width },
-                                    color = Color.White,
-                                    fontSize = 8.sp,
-                                    lineHeight = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Spacer(Modifier.width(36.dp))
-                                Text(
-                                    disclaimerTickerText,
-                                    color = Color.White,
-                                    fontSize = 8.sp,
-                                    lineHeight = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-                CompactAccountOverview(
-                    modifier = Modifier.fillMaxWidth().offset(y = 8.dp),
-                    balanceInr = demoBalanceInr,
-                    floatingPnlInr = dashboardFloatingPnlInr,
-                    realizedPnlInr = dashboardRealizedPnlInr,
-                    fxAvailable = fx != null,
-                    hasOpenPosition = demoOpenTrade != null
-                )
-                Spacer(Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp, vertical = 2.dp)
-                        .height(50.dp)
+                        .height(32.dp)
                         .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFF073D35))
                         .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(7.dp))
@@ -2439,32 +2357,6 @@ private fun TradingDashboard(
                             Text("✅ Low Fees", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Spacer(Modifier.width(7.dp))
                             Text("✅ Easy KYC", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
-                        // Row 2: WhatsApp contact stays fixed and centered; no scrolling.
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .clickable {
-                                    val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                                    alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("🟢", fontSize = 13.sp, maxLines = 1)
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    "WhatsApp: +91 8306939090",
-                                    color = Color.White,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
                         }
                     }
                 }
@@ -2647,41 +2539,6 @@ private fun TradingDashboard(
                             style = MaterialTheme.typography.titleMedium,
                             color = Color(0xFF7AA7FF)
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            DemoTradeButton(
-                                color = Color(0xFF16A36A),
-                                enabled = price != null && (demoOpenTrade == null || demoOpenTrade?.side == DemoTradeSide.BUY),
-                                onClick = {
-                                    val current = price ?: return@DemoTradeButton
-                                    val open = demoOpenTrade
-                                    if (open == null) demoOpenTrade = DemoTrade(DemoTradeSide.BUY, current, System.currentTimeMillis())
-                                    else if (open.side == DemoTradeSide.BUY) {
-                                        val pnl = (current - open.entryPrice) * DEMO_LOT_BTC
-                                        demoTradeHistory.add(0, open.copy(exitPrice = current, exitTime = System.currentTimeMillis(), pnlUsdt = pnl))
-                                        demoRealizedUsdt += pnl
-                                        demoOpenTrade = null
-                                    }
-                                }
-                            )
-                            DemoTradeButton(
-                                color = Color(0xFFD94350),
-                                enabled = price != null && (demoOpenTrade == null || demoOpenTrade?.side == DemoTradeSide.SELL),
-                                onClick = {
-                                    val current = price ?: return@DemoTradeButton
-                                    val open = demoOpenTrade
-                                    if (open == null) demoOpenTrade = DemoTrade(DemoTradeSide.SELL, current, System.currentTimeMillis())
-                                    else if (open.side == DemoTradeSide.SELL) {
-                                        val pnl = (open.entryPrice - current) * DEMO_LOT_BTC
-                                        demoTradeHistory.add(0, open.copy(exitPrice = current, exitTime = System.currentTimeMillis(), pnlUsdt = pnl))
-                                        demoRealizedUsdt += pnl
-                                        demoOpenTrade = null
-                                    }
-                                }
-                            )
-                        }
                         StructureLineChart(
                             timeframe = tf,
                             data = candles,
@@ -2720,15 +2577,6 @@ private fun TradingDashboard(
                     MarketPulseContactBadge()
                 }
 
-                item {
-                    HorizontalDivider(color = Color(0xFF334155), thickness = 1.dp)
-                    Text("MULTI-FACTOR AI ANALYSIS • $tf", style = MaterialTheme.typography.titleLarge, color = Color(0xFF55D6BE))
-                    MultiFactorAnalysisPage(
-                        initialSymbol = symbol,
-                        initialTimeframe = tf,
-                        selectedPivot = manualPivotSelections[activePivotKey]
-                    )
-                }
 
                 item {
                     HorizontalDivider()
@@ -2736,53 +2584,8 @@ private fun TradingDashboard(
                     Text("Your membership is active.", color = dark.primary)
                 }
 
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.5.dp, Color(0xFF55D6BE), RoundedCornerShape(12.dp)),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF000000)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                "NEED HELP WITH MARKETPULSE AI?",
-                                color = Color(0xFF55D6BE),
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                "Want to learn how to use the app? Send us a WhatsApp message. We will guide you and share the application link.",
-                                color = Color(0xFFE8EEF8),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Button(
-                                onClick = {
-                                    val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                                    alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF128C4A),
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Text("+91 8306939090  •  WHATSAPP", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
 
-                item {
-                    Text(
-                        "Informational analysis only. No orders, deposits, or guaranteed signals. Always verify market data and test before risking capital.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+
 
                 }
             }
