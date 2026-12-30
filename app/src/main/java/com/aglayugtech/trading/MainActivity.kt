@@ -2698,7 +2698,9 @@ private fun TradingDashboard(
                     CompactTrendPressurePanel(
                         timeframe = tf,
                         candles = candles,
-                        selectedPivot = manualPivotSelections[activePivotKey]
+                        selectedPivot = manualPivotSelections[activePivotKey],
+                        trend = effectiveReport.trend,
+                        trendOrigin = effectiveReport.trendStartLevel
                     )
                     MarketPulseContactBadge()
                 }
@@ -4025,28 +4027,6 @@ private fun StructureLineChart(
 
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val trendName = when (analysis.trend.uppercase(Locale.US)) {
-                "UPTREND" -> "UP TREND"
-                "DOWNTREND" -> "DOWN TREND"
-                else -> "TREND WAITING"
-            }
-            val trendColor = if (analysis.trend.equals("UPTREND", true)) supportColor else resistanceColor
-            val originDescription = analysis.trendStartLevel?.let {
-                "Origin: ${String.format(Locale.US, "%.2f", it)}"
-            } ?: "Origin: waiting for confirmation"
-            Text(
-                "$trendName  •  $originDescription",
-                color = trendColor,
-                style = MaterialTheme.typography.labelMedium
-            )
-            manualLevelPrice?.let { selectedPrice ->
-                Text(
-                    "${if (manualLevelIsHigh == true) "SELECTED RESISTANCE" else "SELECTED SUPPORT"}  •  ${String.format(Locale.US, "%,.2f", selectedPrice)}",
-                    color = if (manualLevelIsHigh == true) resistanceColor else supportColor,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
             Text("CONNECTED SWING STRUCTURE + SEPARATE HIGH/HIGH & LOW/LOW LINES", color = Color(0xFFE8EEF8), style = MaterialTheme.typography.labelMedium)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4521,7 +4501,9 @@ private fun StructureLineChart(
 private fun CompactTrendPressurePanel(
     timeframe: String,
     candles: List<Candle>,
-    selectedPivot: ManualPivotSelection?
+    selectedPivot: ManualPivotSelection?,
+    trend: String,
+    trendOrigin: Double?
 ) {
     val accent = Color(0xFF55D6BE)
     val red = Color(0xFFFF7185)
@@ -4630,11 +4612,44 @@ private fun CompactTrendPressurePanel(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("TREND SNAPSHOT • $timeframe", color = Color.White,
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                val trendLabel = when (trend.uppercase(Locale.US)) {
+                    "UPTREND" -> "UP TREND"
+                    "DOWNTREND" -> "DOWN TREND"
+                    else -> "TREND WAITING"
+                }
                 Text(
-                    if (selectedPivot == null) "SELECT LEVEL" else if (selectedPivot.isHigh) "DOWN TREND" else "UP TREND",
-                    color = if (selectedPivot?.isHigh == true) red else accent,
+                    trendLabel,
+                    color = if (trend.equals("UPTREND", true)) accent else red,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold
+                )
+            }
+
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF101820))
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Origin: ${trendOrigin?.let { String.format(Locale.US, "%,.2f", it) } ?: "Waiting"}",
+                    color = accent,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                selectedPivot?.let {
+                    Text(
+                        "${if (it.isHigh) "Resistance" else "Support"}: ${String.format(Locale.US, "%,.2f", it.price)}",
+                        color = if (it.isHigh) Color(0xFFFFC266) else accent,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                } ?: Text(
+                    "Select a pivot",
+                    color = Color(0xFF9FB0C8),
+                    style = MaterialTheme.typography.labelSmall
                 )
             }
 
