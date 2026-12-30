@@ -2314,6 +2314,27 @@ private fun TradingDashboard(
 
                 // Full disclaimer ticker is placed in its own black card above P/L.
                 val disclaimerTickerText = "IMPORTANT DISCLAIMER: All trades and positions shown in MARKETPULSE AI and in AGLAYUG TECH videos are DEMO TRADES ONLY. They are simulated solely to test and measure the application’s analysis, signals, setup accuracy, and performance; they are not real-money trades, real deposits, or live broker orders. Our purpose is to share personal market-analysis experience and demonstrate educational methods for studying market behaviour and building trading setups. We do not ask, recommend, or encourage anyone to trade with real money based on this app, its signals, or our videos. First practise in demo mode, independently backtest the setup over sufficient historical and live-demo conditions, and understand the app’s limitations. No accuracy level, profit, or result is guaranteed. Prices, candles, indicators, and signals may be delayed, incomplete, or inaccurate due to market conditions, data sources, or connectivity. Crypto and derivatives trading are highly risky and can cause partial or total loss of capital; leverage can increase losses. Before considering real-money trading, consult a qualified independent financial advisor and assess your own finances and risk tolerance. Any decision to trade real money is entirely yours and your responsibility. MARKETPULSE AI and AGLAYUG TECH are not your broker, portfolio manager, or personal investment advisor, and this content is not financial, investment, or trading advice. Always verify information independently and never risk money you cannot afford to lose."
+                var whatsappTickerWidth by remember { mutableIntStateOf(0) }
+                var whatsappViewportWidth by remember { mutableIntStateOf(0) }
+                val whatsappTravel = with(LocalDensity.current) {
+                    (whatsappViewportWidth / 2f + whatsappTickerWidth / 2f)
+                }
+                val whatsappTransition = rememberInfiniteTransition(label = "whatsappTicker")
+                val whatsappOffset by whatsappTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = -whatsappTravel,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(
+                            durationMillis = 16000,
+                            easing = { fraction ->
+                                if (fraction <= 0.625f) 0f
+                                else (fraction - 0.625f) / 0.375f
+                            }
+                        ),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "whatsappOffset"
+                )
                 var disclaimerTickerWidth by remember { mutableIntStateOf(0) }
                 val tickerGapPx = with(LocalDensity.current) { 36.dp.toPx() }
                 val disclaimerCycleWidth = (disclaimerTickerWidth + tickerGapPx).coerceAtLeast(1f)
@@ -2435,27 +2456,30 @@ private fun TradingDashboard(
                             Spacer(Modifier.width(7.dp))
                             Text("✅ Easy KYC", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
-                        // Row 2: WhatsApp remains exactly in its own fixed row.
-                        Row(
+                        // Row 2: centered WhatsApp number pauses for about 10 seconds, then scrolls right-to-left.
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
+                                .weight(1f)
+                                .clipToBounds()
+                                .clickable {
+                                    val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                                    alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                                }
+                                .onSizeChanged { whatsappViewportWidth = it.width },
+                            contentAlignment = Alignment.Center
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .clickable {
-                                        val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
-                                        alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                                    },
+                                    .wrapContentWidth(unbounded = true)
+                                    .graphicsLayer { translationX = whatsappOffset },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("🟢", fontSize = 13.sp, maxLines = 1)
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     "WhatsApp: +91 8306939090",
+                                    modifier = Modifier.onSizeChanged { whatsappTickerWidth = it.width },
                                     color = Color.White,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
