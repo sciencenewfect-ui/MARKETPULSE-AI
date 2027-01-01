@@ -2011,9 +2011,7 @@ private fun CompactAccountOverview(
     floatingPnlInr: Double,
     realizedPnlInr: Double,
     fxAvailable: Boolean,
-    hasOpenPosition: Boolean,
-    onBuy: () -> Unit,
-    onSell: () -> Unit
+    hasOpenPosition: Boolean
 ) {
     val muted = Color(0xFF737B80)
     val pnlColor = if (!hasOpenPosition) Color.Black
@@ -2029,39 +2027,21 @@ private fun CompactAccountOverview(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DemoTradeButton(
-                color = Color(0xFF20C997),
-                enabled = !hasOpenPosition,
-                onClick = onBuy,
-                dotSize = 16.dp
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "POSITION P/L",
+                color = muted,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Bold
             )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    "POSITION P/L",
-                    color = muted,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
-                    color = if (fxAvailable) pnlColor else muted,
-                    fontSize = 18.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
-            DemoTradeButton(
-                color = Color(0xFFFF6677),
-                enabled = !hasOpenPosition,
-                onClick = onSell,
-                dotSize = 16.dp
+            Text(
+                if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
+                color = if (fxAvailable) pnlColor else muted,
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
     }
@@ -2463,25 +2443,7 @@ private fun TradingDashboard(
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
                     fxAvailable = fx != null,
-                    hasOpenPosition = demoOpenTrade != null,
-                    onBuy = {
-                        if (demoOpenTrade == null && price != null) {
-                            val opened = DemoTrade(DemoTradeSide.BUY, price!!, System.currentTimeMillis())
-                            val saved = JSONObject().put("side", opened.side.name)
-                                .put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
-                            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
-                            demoOpenTrade = opened
-                        }
-                    },
-                    onSell = {
-                        if (demoOpenTrade == null && price != null) {
-                            val opened = DemoTrade(DemoTradeSide.SELL, price!!, System.currentTimeMillis())
-                            val saved = JSONObject().put("side", opened.side.name)
-                                .put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
-                            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
-                            demoOpenTrade = opened
-                        }
-                    }
+                    hasOpenPosition = demoOpenTrade != null
                 )
                 Spacer(Modifier.height(8.dp))
                 Box(
@@ -2626,7 +2588,61 @@ private fun TradingDashboard(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val openSide = demoOpenTrade?.side
+                            DemoTradeButton(
+                                color = Color(0xFF00E676),
+                                enabled = true,
+                                onClick = {
+                                    val open = demoOpenTrade
+                                    if (open?.side == DemoTradeSide.BUY) {
+                                        val live = price
+                                        if (live != null) {
+                                            val closedPnl = (live - open.entryPrice) * DEMO_LOT_BTC
+                                            demoRealizedUsdt += closedPnl
+                                            demoTradeHistory.add(open.copy(exitPrice = live, exitTime = System.currentTimeMillis(), pnlUsdt = closedPnl))
+                                            demoAccountPrefs.edit().remove("open_demo_trade").commit()
+                                            demoOpenTrade = null
+                                        }
+                                    } else if (open == null && price != null) {
+                                        val opened = DemoTrade(DemoTradeSide.BUY, price!!, System.currentTimeMillis())
+                                        val saved = JSONObject().put("side", opened.side.name).put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
+                                        demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
+                                        demoOpenTrade = opened
+                                    }
+                                },
+                                dotSize = 30.dp
+                            )
+                            DemoTradeButton(
+                                color = Color(0xFFFF1744),
+                                enabled = true,
+                                onClick = {
+                                    val open = demoOpenTrade
+                                    if (open?.side == DemoTradeSide.SELL) {
+                                        val live = price
+                                        if (live != null) {
+                                            val closedPnl = (open.entryPrice - live) * DEMO_LOT_BTC
+                                            demoRealizedUsdt += closedPnl
+                                            demoTradeHistory.add(open.copy(exitPrice = live, exitTime = System.currentTimeMillis(), pnlUsdt = closedPnl))
+                                            demoAccountPrefs.edit().remove("open_demo_trade").commit()
+                                            demoOpenTrade = null
+                                        }
+                                    } else if (open == null && price != null) {
+                                        val opened = DemoTrade(DemoTradeSide.SELL, price!!, System.currentTimeMillis())
+                                        val saved = JSONObject().put("side", opened.side.name).put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
+                                        demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
+                                        demoOpenTrade = opened
+                                    }
+                                },
+                                dotSize = 30.dp
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
                         Button(
                             onClick = onOpenCoinSwitch,
                             modifier = Modifier.fillMaxWidth(),
