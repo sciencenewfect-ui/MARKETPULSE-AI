@@ -2010,7 +2010,9 @@ private fun CompactAccountOverview(
     floatingPnlInr: Double,
     realizedPnlInr: Double,
     fxAvailable: Boolean,
-    hasOpenPosition: Boolean
+    hasOpenPosition: Boolean,
+    onBuy: () -> Unit,
+    onSell: () -> Unit
 ) {
     val muted = Color(0xFF737B80)
     val pnlColor = if (!hasOpenPosition) Color.Black
@@ -2026,21 +2028,41 @@ private fun CompactAccountOverview(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            "POSITION P/L",
-            color = muted,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
-            color = if (fxAvailable) pnlColor else muted,
-            fontSize = 18.sp,
-            lineHeight = 22.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DemoTradeButton(
+                color = Color(0xFF20C997),
+                enabled = !hasOpenPosition,
+                onClick = onBuy,
+                dotSize = 16.dp
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "POSITION P/L",
+                    color = muted,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (fxAvailable) "${if (floatingPnlInr >= 0) "+" else ""}${inrFormat.format(floatingPnlInr)}" else "FX rate pending",
+                    color = if (fxAvailable) pnlColor else muted,
+                    fontSize = 18.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            DemoTradeButton(
+                color = Color(0xFFFF6677),
+                enabled = !hasOpenPosition,
+                onClick = onSell,
+                dotSize = 16.dp
+            )
+        }
     }
 }
 
@@ -2048,12 +2070,13 @@ private fun CompactAccountOverview(
 private fun DemoTradeButton(
     color: Color,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    dotSize: Dp = 26.dp
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(26.dp),
+        modifier = Modifier.size(dotSize),
         shape = RoundedCornerShape(50),
         contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
@@ -2132,13 +2155,13 @@ private fun TradingDashboard(
     LaunchedEffect(demoOpenTrade) {
         val open = demoOpenTrade
         if (open == null) {
-            demoAccountPrefs.edit().remove("open_demo_trade").apply()
+            demoAccountPrefs.edit().remove("open_demo_trade").commit()
         } else {
             val saved = JSONObject()
                 .put("side", open.side.name)
                 .put("entryPrice", open.entryPrice)
                 .put("entryTime", open.entryTime)
-            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).apply()
+            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
         }
     }
     val demoTradeHistory = remember { mutableStateListOf<DemoTrade>() }
@@ -2439,7 +2462,25 @@ private fun TradingDashboard(
                     floatingPnlInr = dashboardFloatingPnlInr,
                     realizedPnlInr = dashboardRealizedPnlInr,
                     fxAvailable = fx != null,
-                    hasOpenPosition = demoOpenTrade != null
+                    hasOpenPosition = demoOpenTrade != null,
+                    onBuy = {
+                        if (demoOpenTrade == null && price != null) {
+                            val opened = DemoTrade(DemoTradeSide.BUY, price!!, System.currentTimeMillis())
+                            val saved = JSONObject().put("side", opened.side.name)
+                                .put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
+                            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
+                            demoOpenTrade = opened
+                        }
+                    },
+                    onSell = {
+                        if (demoOpenTrade == null && price != null) {
+                            val opened = DemoTrade(DemoTradeSide.SELL, price!!, System.currentTimeMillis())
+                            val saved = JSONObject().put("side", opened.side.name)
+                                .put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
+                            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
+                            demoOpenTrade = opened
+                        }
+                    }
                 )
                 Spacer(Modifier.height(8.dp))
                 Box(
@@ -2488,30 +2529,22 @@ private fun TradingDashboard(
                             Spacer(Modifier.width(7.dp))
                             Text("✅ Easy KYC", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
-                        // Row 2: centered WhatsApp number pauses for about 10 seconds, then scrolls right-to-left.
+                        // Row 2: WhatsApp contact remains fixed and centered.
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
-                                .clipToBounds()
                                 .clickable {
                                     val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
                                     alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
-                                }
-                                .onSizeChanged { whatsappViewportWidth = it.width },
+                                },
                             contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .wrapContentWidth(unbounded = true)
-                                    .graphicsLayer { translationX = whatsappOffset },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("🟢", fontSize = 13.sp, maxLines = 1)
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     "WhatsApp: +91 8306939090",
-                                    modifier = Modifier.onSizeChanged { whatsappTickerWidth = it.width },
                                     color = Color.White,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
