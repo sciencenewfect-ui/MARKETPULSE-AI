@@ -2592,29 +2592,31 @@ private fun TradingDashboard(
                                     )
                                 }
                             }
-                            DemoTradeButton(
-                                color = Color(0xFF00E676),
-                                enabled = true,
-                                onClick = {
-                                    val open = demoOpenTrade
-                                    if (open?.side == DemoTradeSide.BUY) {
-                                        val live = price
-                                        if (live != null) {
-                                            val closedPnl = (live - open.entryPrice) * DEMO_LOT_BTC
-                                            demoRealizedUsdt += closedPnl
-                                            demoTradeHistory.add(open.copy(exitPrice = live, exitTime = System.currentTimeMillis(), pnlUsdt = closedPnl))
-                                            demoAccountPrefs.edit().remove("open_demo_trade").commit()
-                                            demoOpenTrade = null
+                            Box(modifier = Modifier.align(Alignment.CenterStart)) {
+                                DemoTradeButton(
+                                    color = Color(0xFF00E676),
+                                    enabled = true,
+                                    onClick = {
+                                        val open = demoOpenTrade
+                                        if (open?.side == DemoTradeSide.BUY) {
+                                            val live = price
+                                            if (live != null) {
+                                                val closedPnl = (live - open.entryPrice) * DEMO_LOT_BTC
+                                                demoRealizedUsdt += closedPnl
+                                                demoTradeHistory.add(open.copy(exitPrice = live, exitTime = System.currentTimeMillis(), pnlUsdt = closedPnl))
+                                                demoAccountPrefs.edit().remove("open_demo_trade").commit()
+                                                demoOpenTrade = null
+                                            }
+                                        } else if (open == null && price != null) {
+                                            val opened = DemoTrade(DemoTradeSide.BUY, price!!, System.currentTimeMillis())
+                                            val saved = JSONObject().put("side", opened.side.name).put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
+                                            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
+                                            demoOpenTrade = opened
                                         }
-                                    } else if (open == null && price != null) {
-                                        val opened = DemoTrade(DemoTradeSide.BUY, price!!, System.currentTimeMillis())
-                                        val saved = JSONObject().put("side", opened.side.name).put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
-                                        demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
-                                        demoOpenTrade = opened
-                                    }
-                                },
-                                dotSize = 15.dp
-                            )
+                                    },
+                                    dotSize = 15.dp
+                                )
+                            }
                             Box(modifier = Modifier.align(Alignment.CenterEnd)) {
                                 DemoTradeButton(
                                     color = Color(0xFFFF1744),
