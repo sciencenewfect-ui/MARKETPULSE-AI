@@ -2109,13 +2109,40 @@ private fun TradingDashboard(
     // Independent stateful position lifecycle for every symbol/timeframe.
     val positionStates = remember { mutableStateMapOf<String, PositionEngineState>() }
     // Manual Demo Trade is one global position across all symbols/timeframes.
-    // It is deliberately separate from the automatic analysis position engine.
-    var demoOpenTrade by remember { mutableStateOf<DemoTrade?>(null) }
-    val demoTradeHistory = remember { mutableStateListOf<DemoTrade>() }
-    // Keep cumulative closed-trade P/L across app restarts.
+    // Persist the open simulated position so closing/reopening the app does not
+    // silently reset an active demo trade.
     val demoAccountPrefs = remember(alertContext) {
         alertContext.getSharedPreferences("marketpulse_demo_account", android.content.Context.MODE_PRIVATE)
     }
+    var demoOpenTrade by remember {
+        mutableStateOf(
+            runCatching {
+                val saved = demoAccountPrefs.getString("open_demo_trade", null)
+                if (saved.isNullOrBlank()) null else {
+                    val json = JSONObject(saved)
+                    DemoTrade(
+                        side = DemoTradeSide.valueOf(json.getString("side")),
+                        entryPrice = json.getDouble("entryPrice"),
+                        entryTime = json.getLong("entryTime")
+                    )
+                }
+            }.getOrNull()
+        )
+    }
+    LaunchedEffect(demoOpenTrade) {
+        val open = demoOpenTrade
+        if (open == null) {
+            demoAccountPrefs.edit().remove("open_demo_trade").apply()
+        } else {
+            val saved = JSONObject()
+                .put("side", open.side.name)
+                .put("entryPrice", open.entryPrice)
+                .put("entryTime", open.entryTime)
+            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).apply()
+        }
+    }
+    val demoTradeHistory = remember { mutableStateListOf<DemoTrade>() }
+    // Keep cumulative closed-trade P/L across app restarts.
     var demoRealizedUsdt by remember {
         mutableDoubleStateOf(
             demoAccountPrefs.getString("realized_pnl_usdt", null)?.toDoubleOrNull() ?: 0.0
@@ -3647,8 +3674,8 @@ private fun WhatsAppDisclaimerCard() {
             Text(
                 "DISCLAIMER: MARKETPULSE AI is an educational and analytical tool only, not financial, investment or trading advice. Signals indicate probabilities, not guarantees, and may be inaccurate or delayed. The displayed balance and profit/loss are demo values only; they are not real funds or broker account balances. Demo trades are simulated and do not promise profits. Crypto and derivatives trading involve substantial risk, including loss of capital. Do your own research and make independent decisions. AGLAYUG TECH is not responsible for trading losses and is not a SEBI-registered investment adviser.",
                 color = Color(0xFFB8B8B8),
-                fontSize = 8.sp,
-                lineHeight = 10.sp
+                fontSize = 10.sp,
+                lineHeight = 13.sp
             )
         }
     }
