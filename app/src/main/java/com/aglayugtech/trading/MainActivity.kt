@@ -2339,11 +2339,88 @@ private fun TradingDashboard(
                 val dashboardRealizedPnlInr = demoRealizedUsdt * (fx ?: 0.0)
                 val demoBalanceInr = DEMO_START_BALANCE_INR + dashboardRealizedPnlInr + dashboardFloatingPnlInr
 
+                // Full disclaimer ticker is placed in its own black card above P/L.
+                val disclaimerTickerText = "IMPORTANT DISCLAIMER: All trades and positions shown in MARKETPULSE AI and in AGLAYUG TECH videos are DEMO TRADES ONLY. They are simulated solely to test and measure the application’s analysis, signals, setup accuracy, and performance; they are not real-money trades, real deposits, or live broker orders. Our purpose is to share personal market-analysis experience and demonstrate educational methods for studying market behaviour and building trading setups. We do not ask, recommend, or encourage anyone to trade with real money based on this app, its signals, or our videos. First practise in demo mode, independently backtest the setup over sufficient historical and live-demo conditions, and understand the app’s limitations. No accuracy level, profit, or result is guaranteed. Prices, candles, indicators, and signals may be delayed, incomplete, or inaccurate due to market conditions, data sources, or connectivity. Crypto and derivatives trading are highly risky and can cause partial or total loss of capital; leverage can increase losses. Before considering real-money trading, consult a qualified independent financial advisor and assess your own finances and risk tolerance. Any decision to trade real money is entirely yours and your responsibility. MARKETPULSE AI and AGLAYUG TECH are not your broker, portfolio manager, or personal investment advisor, and this content is not financial, investment, or trading advice. Always verify information independently and never risk money you cannot afford to lose."
+                var disclaimerTickerWidth by remember { mutableIntStateOf(0) }
+                val tickerGapPx = with(LocalDensity.current) { 36.dp.toPx() }
+                val disclaimerCycleWidth = (disclaimerTickerWidth + tickerGapPx).coerceAtLeast(1f)
+                val disclaimerTransition = rememberInfiniteTransition(label = "disclaimerTicker")
+                val disclaimerOffset by disclaimerTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = -disclaimerCycleWidth,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(
+                            durationMillis = ((disclaimerCycleWidth /
+                                (LocalDensity.current.density * 32f)) * 1000f).toInt().coerceAtLeast(1000),
+                            easing = LinearEasing
+                        ),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "disclaimerOffset"
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(32.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp)
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black)
+                            .border(1.dp, Color(0xFF334155), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().clipToBounds(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .wrapContentWidth(unbounded = true)
+                                    .graphicsLayer { translationX = disclaimerOffset },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    disclaimerTickerText,
+                                    modifier = Modifier
+                                        .wrapContentWidth(unbounded = true)
+                                        .onSizeChanged { disclaimerTickerWidth = it.width },
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Spacer(Modifier.width(36.dp))
+                                Text(
+                                    disclaimerTickerText,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+                CompactAccountOverview(
+                    modifier = Modifier.fillMaxWidth().offset(y = 15.dp),
+                    balanceInr = demoBalanceInr,
+                    floatingPnlInr = dashboardFloatingPnlInr,
+                    realizedPnlInr = dashboardRealizedPnlInr,
+                    fxAvailable = fx != null,
+                    hasOpenPosition = demoOpenTrade != null
+                )
+                Spacer(Modifier.height(17.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp, vertical = 2.dp)
-                        .height(32.dp)
+                        .height(50.dp)
                         .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFF073D35))
                         .border(2.dp, Color(0xFF55D6BE), RoundedCornerShape(7.dp))
@@ -2384,6 +2461,35 @@ private fun TradingDashboard(
                             Text("✅ Low Fees", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Spacer(Modifier.width(7.dp))
                             Text("✅ Easy KYC", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        // Row 2: WhatsApp remains exactly in its own fixed row.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .width(202.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .clickable {
+                                        val helpUri = Uri.parse("https://wa.me/918306939090?text=Hello%2C%20I%20want%20to%20learn%20how%20to%20use%20MARKETPULSE%20AI%20and%20get%20the%20app%20link.")
+                                        alertContext.startActivity(Intent(Intent.ACTION_VIEW, helpUri))
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("🟢", fontSize = 13.sp, maxLines = 1)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "WhatsApp: +91 8306939090",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
