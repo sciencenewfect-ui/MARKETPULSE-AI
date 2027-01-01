@@ -2536,65 +2536,62 @@ private fun TradingDashboard(
                             modifier = Modifier.fillMaxWidth().padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(15.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFF55D6BE), Color(0xFF3B82F6))
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "MP",
-                                    color = Color(0xFF081321),
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = (-1).sp
-                                )
-                            }
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    "MARKETPULSE",
-                                    color = Color(0xFFE8F5FF),
-                                    fontSize = 24.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontStyle = FontStyle.Italic,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 1.1.sp,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    "AI",
-                                    color = Color(0xFF55D6BE),
-                                    fontSize = 24.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontStyle = FontStyle.Italic,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 0.8.sp,
-                                    maxLines = 1
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF55D6BE), Color(0xFF3B82F6))
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "MP",
+                                        color = Color(0xFF081321),
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = (-1).sp
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        "MARKETPULSE",
+                                        color = Color(0xFFE8F5FF),
+                                        fontSize = 24.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontStyle = FontStyle.Italic,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 1.1.sp,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        "AI",
+                                        color = Color(0xFF55D6BE),
+                                        fontSize = 24.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontStyle = FontStyle.Italic,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 0.8.sp,
+                                        maxLines = 1
+                                    )
+                                }
                             }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val openSide = demoOpenTrade?.side
                             DemoTradeButton(
                                 color = Color(0xFF00E676),
                                 enabled = true,
@@ -2616,31 +2613,33 @@ private fun TradingDashboard(
                                         demoOpenTrade = opened
                                     }
                                 },
-                                dotSize = 30.dp
+                                dotSize = 15.dp
                             )
-                            DemoTradeButton(
-                                color = Color(0xFFFF1744),
-                                enabled = true,
-                                onClick = {
-                                    val open = demoOpenTrade
-                                    if (open?.side == DemoTradeSide.SELL) {
-                                        val live = price
-                                        if (live != null) {
-                                            val closedPnl = (open.entryPrice - live) * DEMO_LOT_BTC
-                                            demoRealizedUsdt += closedPnl
-                                            demoTradeHistory.add(open.copy(exitPrice = live, exitTime = System.currentTimeMillis(), pnlUsdt = closedPnl))
-                                            demoAccountPrefs.edit().remove("open_demo_trade").commit()
-                                            demoOpenTrade = null
+                            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                                DemoTradeButton(
+                                    color = Color(0xFFFF1744),
+                                    enabled = true,
+                                    onClick = {
+                                        val open = demoOpenTrade
+                                        if (open?.side == DemoTradeSide.SELL) {
+                                            val live = price
+                                            if (live != null) {
+                                                val closedPnl = (open.entryPrice - live) * DEMO_LOT_BTC
+                                                demoRealizedUsdt += closedPnl
+                                                demoTradeHistory.add(open.copy(exitPrice = live, exitTime = System.currentTimeMillis(), pnlUsdt = closedPnl))
+                                                demoAccountPrefs.edit().remove("open_demo_trade").commit()
+                                                demoOpenTrade = null
+                                            }
+                                        } else if (open == null && price != null) {
+                                            val opened = DemoTrade(DemoTradeSide.SELL, price!!, System.currentTimeMillis())
+                                            val saved = JSONObject().put("side", opened.side.name).put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
+                                            demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
+                                            demoOpenTrade = opened
                                         }
-                                    } else if (open == null && price != null) {
-                                        val opened = DemoTrade(DemoTradeSide.SELL, price!!, System.currentTimeMillis())
-                                        val saved = JSONObject().put("side", opened.side.name).put("entryPrice", opened.entryPrice).put("entryTime", opened.entryTime)
-                                        demoAccountPrefs.edit().putString("open_demo_trade", saved.toString()).commit()
-                                        demoOpenTrade = opened
-                                    }
-                                },
-                                dotSize = 30.dp
-                            )
+                                    },
+                                    dotSize = 15.dp
+                                )
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         Button(
